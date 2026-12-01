@@ -55,8 +55,7 @@ static uint32_t utf8_decode(const char* s, size_t len, size_t& i) {
 static int color_index(const Json* c, const std::string& fmt) {
     if (!c || c->type != Json::JArr || c->size() < 1) return 7;
     int idx = (int)c->arr[0].asNum(7);
-    /* 16-colour mode stores index 1..16; map to 0..15. */
-    if (fmt == "16" && idx >= 1 && idx <= 16) idx -= 1;
+    /* durdraw v7/v8 store the palette index directly (16: 0..15, 256: 0..255). */
     if (idx < 0) idx = 0;
     if (idx > 255) idx = 255;
     return idx;
@@ -131,11 +130,7 @@ bool parse_dur(const uint8_t* data, size_t len, DurMovieData& out) {
                     }
                     if (cell) {
                         fg = color_index(cell, colorFormat);
-                        if (cell->size() > 1) {
-                            int bgv = (int)cell->arr[1].asNum(0);
-                            if (colorFormat == "16" && bgv >= 1 && bgv <= 16) bgv -= 1;
-                            bg = bgv;
-                        }
+                        if (cell->size() > 1) bg = (int)cell->arr[1].asNum(0);
                     }
                 }
                 RetroCell& c2 = df.cells[(size_t)line * cols + col];

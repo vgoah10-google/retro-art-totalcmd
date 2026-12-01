@@ -61,8 +61,47 @@ static int grid_grow(std::vector<RetroCell>& grid, int* cols, int* rows,
     return 1;
 }
 
+/* DEC special graphics (VT100 alt charset) -> CP437 glyph. */
+static uint8_t dec_graphics(uint8_t c) {
+    switch (c) {
+        case 0x60: return 0x04; /* diamond */
+        case 0x61: return 0xB1; /* checkerboard */
+        case 0x62: return 0x09;
+        case 0x63: return 0x0C;
+        case 0x64: return 0x0D;
+        case 0x65: return 0x0A;
+        case 0x66: return 0xF8; /* degree */
+        case 0x67: return 0xF1; /* plus/minus */
+        case 0x68: return 0x0A;
+        case 0x69: return 0x0B;
+        case 0x6A: return 0xD9; /* lower-right */
+        case 0x6B: return 0xBF; /* lower-left */
+        case 0x6C: return 0xDA; /* upper-left */
+        case 0x6D: return 0xC0; /* upper-right */
+        case 0x6E: return 0xC5; /* cross */
+        case 0x6F: return 0xC4; /* horizontal scan line 1 */
+        case 0x70: return 0xC4; /* horizontal scan line 3 */
+        case 0x71: return 0xC4; /* horizontal line */
+        case 0x72: return 0xC4; /* horizontal scan line 7 */
+        case 0x73: return 0xC4; /* horizontal scan line 9 */
+        case 0x74: return 0xC3; /* tee down */
+        case 0x75: return 0xB4; /* tee up */
+        case 0x76: return 0xC1; /* tee right */
+        case 0x77: return 0xC2; /* tee left */
+        case 0x78: return 0xB3; /* vertical line */
+        case 0x79: return 0xEC; /* <= */
+        case 0x7A: return 0xED; /* >= */
+        case 0x7B: return 0xE3; /* pi */
+        case 0x7C: return 0xE2; /* != */
+        case 0x7D: return 0x9C; /* pound */
+        case 0x7E: return 0xFA; /* middle dot */
+        default: return c;
+    }
+}
+
 static void put_cell(RetroTerm* t, std::vector<RetroCell>& grid,
                      int* cols, int* rows, int x, int y, uint8_t code) {
+    if (t->charset == 1) code = dec_graphics(code);
     if (x < 0 || y < 0) return;
     if (y >= *rows || x >= *cols) {
         if (x >= 4096 || y >= 32768) return;
@@ -198,13 +237,20 @@ int retro_ansi_feed(RetroTerm* t, std::vector<RetroCell>& grid,
             continue;
         }
 
-        /* Other ESC sequences (charset designators etc.): skip. */
+        /* Charset designators: ESC ( 0 = DEC special graphics, others = ASCII. */
         if (b == 0x1B) {
             i++;
             if (i < len) {
                 uint8_t nx = data[i];
-                if (nx == '(' || nx == ')') i++;
-                i++;
+                if (nx == '(' || nx == ')') {
+                    i++;
+                    if (i < len) {
+                        uint8_t cs = data[i];
+                        t->charset = (nx == '(' && cs == '0') ? 1 : 0;
+                    }
+                } else {
+                    i++; /* unknown ESC seq */
+                }
             }
             continue;
         }

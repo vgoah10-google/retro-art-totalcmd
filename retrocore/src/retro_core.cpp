@@ -413,8 +413,7 @@ static int parse_ans_static(RetroContext* c, const uint8_t* data, size_t len,
     if (isNfo) {
         for (auto& cell : grid) {
             cell.bg = term.defBg;
-            if (cell.code >= 0xB0 && cell.code <= 0xDF) cell.fg = 256;
-            else cell.fg = 0;
+            cell.fg = 0;   /* iNFekt renders NFO as pure black-on-white */
         }
     }
 
