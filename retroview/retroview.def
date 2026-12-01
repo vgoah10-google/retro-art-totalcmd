@@ -1,0 +1,10 @@
+LIBRARY RetroArtView
+EXPORTS
+    ListLoad
+    ListLoadW
+    ListCloseWindow
+    ListGetDetectString
+    ListSearchText
+    ListSearchTextW
+    ListSendCommand
+    ListSetDefaultParams

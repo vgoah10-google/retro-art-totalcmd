@@ -1,0 +1,39 @@
+; RetroArtView plugin options.
+;
+; Total Commander reads plugin settings from the ini file whose path is given
+; to the plugin via ListSetDefaultParams (the "default ini name", usually the
+; TC wincmd.ini). A plugin may also keep its own ini next to the plugin, e.g.
+; RetroArtView.ini. Copy this file to either location (or merge the [Settings]
+; section into your wincmd.ini) and adjust to taste.
+;
+; Colour values may be decimal 0..16777215 or hex RRGGBB. Aliases BgColor /
+; FgColor are accepted alongside Background / Text.
+
+[Settings]
+; Center the content in the window when it is smaller than the view.
+; 1 = centered (default), 0 = top-left aligned.
+Center=1
+
+; Default background colour for the area around the art. Leave empty for the
+; default white window background.
+Background=
+
+; Default text colour (used when the art itself has no explicit colour).
+; Leave empty for black.
+Text=
+
+; Start in fit-to-window mode. 0 = natural 100% size (default).
+FitToWindow=0
+
+; ------------------------------------------------------------------
+; Animation playback (only relevant for animated .ans / .cast / .vt files)
+; ------------------------------------------------------------------
+; Initial playback speed multiplier: 0.5, 1, 2 or 4 (default 1).
+; Can be cycled at runtime with the toolbar speed button.
+Speed=1
+
+; ------------------------------------------------------------------
+; Aliases (accepted but Background / Text above take precedence).
+; ------------------------------------------------------------------
+; BgColor=
+; FgColor=

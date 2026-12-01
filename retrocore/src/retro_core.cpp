@@ -1,0 +1,862 @@
+/*
+ * retro_core.cpp - RetroArtCore unified engine.
+ *
+ * Owns the document model (grid / palette / font), the format parsers
+ * and the unified BGRA rasterizer. Frontends (Total Commander .wlx,
+ * Yazi CLI) link against this.
+ */
+#include "retro_core.h"
+#include "retro_internal.h"
+#include "retro_font.h"
+
+#include <cstring>
+#include <cstdio>
+#include <cstdlib>
+#include <string>
+#include <vector>
+#include <map>
+
+#ifdef _WIN32
+#  include <windows.h>
+#endif
+
+/* ------------------------------------------------------------------ */
+/* Default VGA 16-color palette (RGB).                                 */
+/* ------------------------------------------------------------------ */
+static const RetroRGB k_vga[16] = {
+    {0x00,0x00,0x00}, {0x00,0x00,0xAA}, {0x00,0xAA,0x00}, {0x00,0xAA,0xAA},
+    {0xAA,0x00,0x00}, {0xAA,0x00,0xAA}, {0xAA,0x55,0x00}, {0xAA,0xAA,0xAA},
+    {0x55,0x55,0x55}, {0x55,0x55,0xFF}, {0x55,0xFF,0x55}, {0x55,0xFF,0xFF},
+    {0xFF,0x55,0x55}, {0xFF,0x55,0xFF}, {0xFF,0xFF,0x55}, {0xFF,0xFF,0xFF}
+};
+
+/* ------------------------------------------------------------------ */
+/* Context                                                             */
+/* ------------------------------------------------------------------ */
+struct RetroContext {
+    RetroKind kind = RetroKind::Unknown;
+    std::string error;
+
+    /* Document model */
+    int cols = 0, rows = 0;
+    int fontW = 8, fontH = 16;
+    bool iceColors = false;
+    bool ninePixel = false;
+    bool animated = false;
+    std::vector<RetroCell> grid;
+    RetroRGB palette[16];
+    const uint8_t* font = retro_font_cp437_8x16; /* embedded CP437 by default */
+    size_t fontLen = 4096;
+
+    /* Animation state */
+    std::vector<uint8_t> stream;   /* raw byte stream (ANS anim / CAST payload) */
+    size_t streamPos = 0;          /* bytes consumed so far */
+    int baudRate = 14400;          /* virtual baud for ANSImation */
+    RetroTerm term;                /* live ANSI terminal for animation */
+    double streamT = 0.0, streamDur = 0.0;
+    bool dirty = true;
+
+    /* Rendered raster (BGRA). */
+    std::vector<uint8_t> pixels;
+};
+
+/* ------------------------------------------------------------------ */
+/* Helpers                                                             */
+/* ------------------------------------------------------------------ */
+static void set_error(RetroContext* c, const char* msg) {
+    c->error = msg ? msg : "unknown error";
+}
+
+static int clamp_int(int v, int lo, int hi) {
+    if (v < lo) return lo;
+    if (v > hi) return hi;
+    return v;
+}
+
+static void init_palette(RetroContext* c) {
+    memcpy(c->palette, k_vga, sizeof(k_vga));
+}
+
+/* ------------------------------------------------------------------ */
+/* Sniff                                                               */
+/* ------------------------------------------------------------------ */
+RetroKind retro_sniff(const uint8_t* data, size_t len) {
+    if (!data || len < 5) return RetroKind::Nfo;
+    if (memcmp(data, "XBIN\x1a", 5) == 0) return RetroKind::XBin;
+    if (memcmp(data, "!|", 2) == 0) return RetroKind::Rip;
+    if (data[0] == '[' || (len >= 4 && data[0] == ' ' && data[1] == '{'))
+        return RetroKind::Cast;
+    return RetroKind::Ans; /* ANS / NFO both go through the ANSI state machine */
+}
+
+/* ------------------------------------------------------------------ */
+/* SAUCE stripping                                                     */
+/* ------------------------------------------------------------------ */
+void retro_strip_sauce(const uint8_t* data, size_t len,
+                       size_t* outLen, RetroSauce* sauce) {
+    *outLen = len;
+    if (!sauce) return;
+    if (!data || len == 0) return;
+
+    size_t start = (size_t)-1;
+    if (len >= 128 && memcmp(data + len - 128, "SAUCE00", 7) == 0) {
+        start = len - 128;
+    } else {
+        size_t scanFrom = (len > 128 + 64) ? len - (128 + 64) : 0;
+        if (len >= 7) {
+            for (size_t i = len - 7; ; i--) {
+                if (memcmp(data + i, "SAUCE00", 7) == 0) { start = i; break; }
+                if (i == scanFrom) break;
+            }
+        }
+    }
+    if (start == (size_t)-1) return;
+
+    const uint8_t* r = data + start;
+    sauce->present = true;
+    sauce->dataType = r[94];
+    sauce->fileType = r[95];
+    unsigned w = (unsigned)r[96] | ((unsigned)r[97] << 8);
+    unsigned h = (unsigned)r[98] | ((unsigned)r[99] << 8);
+    if (w > 0 && w <= 4096) sauce->columns = (int)w;
+    if (h > 0 && h <= 32768) sauce->rows = (int)h;
+    uint8_t fl = r[105];
+    sauce->iceColors = (fl & 0x01) == 1;
+    sauce->ninePixel = ((fl >> 1) & 0x02) == 2;
+
+    size_t dl = start;
+    while (dl > 0 && data[dl - 1] == 0x1A) dl--;
+    *outLen = dl;
+}
+
+/* ------------------------------------------------------------------ */
+/* 6-bit -> 8-bit (XBin palette)                                       */
+/* ------------------------------------------------------------------ */
+static uint8_t conv6to8(uint8_t v) {
+    return (uint8_t)((v << 2) | ((v & 0x30) >> 4));
+}
+
+/* ------------------------------------------------------------------ */
+/* XBin parser                                                         */
+/* ------------------------------------------------------------------ */
+static int parse_xbin(RetroContext* c, const uint8_t* data, size_t len) {
+    if (len < 11 || memcmp(data, "XBIN\x1a", 5) != 0) {
+        set_error(c, "XBin: bad header");
+        return 0;
+    }
+    uint32_t width = (uint32_t)((data[6] << 8) + data[5]);
+    uint32_t height = (uint32_t)((data[8] << 8) + data[7]);
+    uint32_t fontH = data[9] ? data[9] : 16;
+    uint32_t flags = data[10];
+    if (width < 1 || width > 4096 || height < 1 || height > 32768 ||
+        fontH < 1 || fontH > 32) {
+        set_error(c, "XBin: out-of-range dimensions");
+        return 0;
+    }
+    size_t off = 11;
+    c->cols = (int)width;
+    c->rows = (int)height;
+    c->fontW = 8;
+    c->fontH = (int)fontH;
+    c->iceColors = (flags & 0x08) != 0;
+
+    /* palette */
+    init_palette(c);
+    if (flags & 0x01) {
+        if (off + 48 > len) { set_error(c, "XBin: truncated palette"); return 0; }
+        for (int i = 0; i < 16; i++) {
+            c->palette[i].r = conv6to8(data[off + i * 3]);
+            c->palette[i].g = conv6to8(data[off + i * 3 + 1]);
+            c->palette[i].b = conv6to8(data[off + i * 3 + 2]);
+        }
+        off += 48;
+    }
+
+    /* font */
+    bool font512 = (flags & 0x10) != 0;
+    if (font512) { set_error(c, "XBin: 512-char font unsupported"); return 0; }
+    if (flags & 0x02) {
+        size_t fontsz = fontH * 256;
+        if (off + fontsz > len) { set_error(c, "XBin: truncated font"); return 0; }
+        c->font = data + off;
+        c->fontLen = fontsz;
+        off += fontsz;
+    } else {
+        c->font = retro_font_cp437_8x16;
+        c->fontLen = 4096;
+        c->fontH = 16;
+    }
+
+    c->grid.assign((size_t)width * height, RetroCell{32, 7, 0});
+
+    /* data (RLE or raw) */
+    if (flags & 0x04) {
+        /* RLE compressed */
+        int column = 0, row = 0;
+        while (off + 1 < len && (uint32_t)row != height) {
+            uint32_t ctype = data[off] & 0xC0;
+            uint32_t counter = (data[off] & 0x3F) + 1;
+            int32_t character = -1, attribute = -1;
+            off++;
+            while (counter--) {
+                if (ctype == 0) {
+                    if (off + 1 >= len) return 0;
+                    character = data[off]; attribute = data[off + 1]; off += 2;
+                } else if (ctype == 0x40) {
+                    if (character == -1) { character = data[off]; off++; }
+                    if (off >= len) return 0;
+                    attribute = data[off]; off++;
+                } else if (ctype == 0x80) {
+                    if (attribute == -1) { attribute = data[off]; off++; }
+                    if (off >= len) return 0;
+                    character = data[off]; off++;
+                } else {
+                    if (character == -1) { character = data[off]; off++; }
+                    if (attribute == -1) { attribute = data[off]; off++; }
+                }
+                int bg = (attribute & 0xF0) >> 4;
+                int fg = attribute & 0x0F;
+                if (row < (int)height && column < (int)width)
+                    c->grid[(size_t)row * width + column] = RetroCell{(uint8_t)character, (uint8_t)fg, (uint8_t)bg};
+                column++;
+                if (column == (int)width) { column = 0; row++; }
+            }
+        }
+    } else {
+        size_t need = (size_t)width * height * 2;
+        if (off + need > len) { set_error(c, "XBin: truncated data"); return 0; }
+        for (size_t i = 0; i < (size_t)width * height; i++) {
+            uint8_t ch = data[off + i * 2];
+            uint8_t attr = data[off + i * 2 + 1];
+            c->grid[i] = RetroCell{ch, (uint8_t)(attr & 0x0F), (uint8_t)((attr & 0xF0) >> 4)};
+        }
+    }
+    c->kind = RetroKind::XBin;
+    c->animated = false;
+    return 1;
+}
+
+/* ------------------------------------------------------------------ */
+/* RIP parser (RIPscrip v1.5+ basic vector drawing)                    */
+/* ------------------------------------------------------------------ */
+static void rip_putpix(RetroContext* c, int x, int y, uint8_t fg) {
+    if (x < 0 || y < 0 || x >= c->cols || y >= c->rows) return;
+    c->grid[(size_t)y * c->cols + x].code = 219; /* full block */
+    c->grid[(size_t)y * c->cols + x].fg = fg;
+}
+
+static void rip_line(RetroContext* c, int x0, int y0, int x1, int y1, uint8_t fg) {
+    int dx = abs(x1 - x0), sx = x0 < x1 ? 1 : -1;
+    int dy = -abs(y1 - y0), sy = y0 < y1 ? 1 : -1;
+    int err = dx + dy;
+    for (;;) {
+        rip_putpix(c, x0, y0, fg);
+        if (x0 == x1 && y0 == y1) break;
+        int e2 = 2 * err;
+        if (e2 >= dy) { err += dy; x0 += sx; }
+        if (e2 <= dx) { err += dx; y0 += sy; }
+    }
+}
+
+static void rip_rect(RetroContext* c, int x0, int y0, int x1, int y1, uint8_t fg) {
+    rip_line(c, x0, y0, x1, y0, fg);
+    rip_line(c, x1, y0, x1, y1, fg);
+    rip_line(c, x1, y1, x0, y1, fg);
+    rip_line(c, x0, y1, x0, y0, fg);
+}
+
+static void rip_rect_fill(RetroContext* c, int x0, int y0, int x1, int y1, uint8_t fg) {
+    for (int y = y0; y <= y1; y++)
+        for (int x = x0; x <= x1; x++)
+            rip_putpix(c, x, y, fg);
+}
+
+static int base36(const uint8_t* p, size_t len, size_t* pos) {
+    int v = 0;
+    while (*pos < len) {
+        uint8_t ch = p[*pos];
+        int d;
+        if (ch >= '0' && ch <= '9') d = ch - '0';
+        else if (ch >= 'A' && ch <= 'Z') d = ch - 'A' + 10;
+        else if (ch >= 'a' && ch <= 'z') d = ch - 'a' + 10;
+        else break;
+        v = v * 36 + d;
+        (*pos)++;
+    }
+    return v;
+}
+
+static int parse_rip(RetroContext* c, const uint8_t* data, size_t len) {
+    /* RIPscrip: stream of "!|" commands. Coordinates in 640x350 space.
+       We render into a coarse 80x25 cell grid where each cell = 8x14 px. */
+    c->cols = 80;
+    c->rows = 25;
+    c->fontW = 8;
+    c->fontH = 14;
+    c->grid.assign((size_t)c->cols * c->rows, RetroCell{32, 7, 0});
+    init_palette(c);
+
+    uint8_t fg = 7, bg = 0;
+    size_t i = 0;
+    while (i + 1 < len) {
+        if (data[i] != '!' || data[i + 1] != '|') { i++; continue; }
+        i += 2;
+        if (i >= len) break;
+        uint8_t op = data[i++];
+        int a, b, cc, d, e;
+        switch (op) {
+            case 'A': /* line */
+                a = base36(data, len, &i); b = base36(data, len, &i);
+                cc = base36(data, len, &i); d = base36(data, len, &i);
+                e = base36(data, len, &i);
+                rip_line(c, a/8, b/14, cc/8, d/14, (uint8_t)(e & 15));
+                break;
+            case 'D': /* rectangle */
+                a = base36(data, len, &i); b = base36(data, len, &i);
+                cc = base36(data, len, &i); d = base36(data, len, &i);
+                e = base36(data, len, &i);
+                rip_rect(c, a/8, b/14, cc/8, d/14, (uint8_t)(e & 15));
+                break;
+            case 'E': /* filled rectangle */
+                a = base36(data, len, &i); b = base36(data, len, &i);
+                cc = base36(data, len, &i); d = base36(data, len, &i);
+                e = base36(data, len, &i);
+                rip_rect_fill(c, a/8, b/14, cc/8, d/14, (uint8_t)(e & 15));
+                break;
+            default:
+                /* Skip until next '!|' — keep it simple. */
+                break;
+        }
+    }
+    c->kind = RetroKind::Rip;
+    c->animated = false;
+    return 1;
+}
+
+/* ------------------------------------------------------------------ */
+/* CAST (asciicast v2) parser                                          */
+/* ------------------------------------------------------------------ */
+static int parse_cast(RetroContext* c, const uint8_t* data, size_t len) {
+    /* Minimal asciicast: read the JSON header line for cols/rows, then
+       accumulate the "o" payloads into the stream with their timestamps. */
+    (void)len;
+    /* Treat the whole file as one payload stream; the header is skipped by
+       finding the first newline and the stream feeds the ANSI emulator. */
+    size_t nl = 0;
+    while (nl < len && data[nl] != '\n') nl++;
+    size_t body = nl + 1;
+    c->stream.assign(data + body, data + len);
+    c->streamPos = 0;
+    c->cols = 80;
+    c->rows = 25;
+    c->fontW = 8; c->fontH = 16;
+    c->grid.clear();
+    c->term = RetroTerm();
+    c->animated = true;
+    c->streamDur = 0.0;
+    c->kind = RetroKind::Cast;
+    return 1;
+}
+
+/* ------------------------------------------------------------------ */
+/* ANS / NFO parse (static full feed)                                  */
+/* ------------------------------------------------------------------ */
+static int parse_ans_static(RetroContext* c, const uint8_t* data, size_t len,
+                            const RetroSauce* sauce, bool isNfo) {
+    c->cols = sauce && sauce->columns > 0 ? sauce->columns : (isNfo ? 80 : 80);
+    c->rows = sauce && sauce->rows > 0 ? sauce->rows : 0;
+    c->fontW = 8; c->fontH = 16;
+    c->iceColors = sauce ? sauce->iceColors : false;
+    c->ninePixel = sauce ? sauce->ninePixel : false;
+    init_palette(c);
+
+    std::vector<RetroCell> grid;
+    int gc = 0, gr = 0;
+    RetroTerm term;
+    term.defFg = isNfo ? 7 : 15;
+    term.defBg = 0;
+    term.fg = term.defFg; term.bg = term.defBg;
+    retro_ansi_feed(&term, grid, &gc, &gr, data, len);
+
+    /* Wrap each logical row at the canvas width (iNFekt behavior). */
+    int wrapW = c->cols > 0 ? c->cols : (gc > 0 ? gc : 80);
+    int logicalRows = gr > 0 ? gr : 1;
+    std::vector<int> rowEnd(logicalRows, 0);
+    for (int r = 0; r < logicalRows; r++) {
+        int last = -1;
+        for (int col = 0; col < gc; col++) {
+            const RetroCell& cell = grid[(size_t)r * gc + col];
+            if (!(cell.code == ' ' && cell.bg == term.defBg)) last = col;
+        }
+        rowEnd[r] = last + 1;
+    }
+    int outRows = 0;
+    for (int r = 0; r < logicalRows; r++) {
+        int end = rowEnd[r];
+        int n = end / wrapW + ((end % wrapW) ? 1 : 0);
+        if (n < 1) n = 1;
+        outRows += n;
+    }
+    if (outRows < 1) outRows = 1;
+    c->cols = wrapW;
+    c->rows = outRows;
+    c->grid.assign((size_t)c->cols * c->rows, RetroCell{32, term.defFg, term.defBg});
+    int outR = 0;
+    for (int r = 0; r < logicalRows && outR < c->rows; r++) {
+        int end = rowEnd[r];
+        if (end > gc) end = gc;
+        int pos = 0;
+        do {
+            for (int col = 0; col < c->cols; col++) {
+                int src = pos + col;
+                if (r < gr && src < end)
+                    c->grid[(size_t)outR * c->cols + col] = grid[(size_t)r * gc + src];
+            }
+            outR++;
+            pos += c->cols;
+        } while (pos < end && outR < c->rows);
+    }
+    c->kind = isNfo ? RetroKind::Nfo : RetroKind::Ans;
+    c->animated = false;
+    return 1;
+}
+
+/* ------------------------------------------------------------------ */
+/* ANSI animation setup                                                */
+/* ------------------------------------------------------------------ */
+static int parse_ans_anim(RetroContext* c, const uint8_t* data, size_t len,
+                          const RetroSauce* sauce) {
+    c->cols = sauce && sauce->columns > 0 ? sauce->columns : 80;
+    c->rows = sauce && sauce->rows > 0 ? sauce->rows : 25;
+    c->fontW = 8; c->fontH = 16;
+    c->iceColors = sauce ? sauce->iceColors : false;
+    c->ninePixel = sauce ? sauce->ninePixel : false;
+    init_palette(c);
+    c->stream.assign(data, data + len);
+    c->streamPos = 0;
+    c->term = RetroTerm();
+    c->term.defFg = 15; c->term.defBg = 0;
+    c->term.fg = c->term.defFg; c->term.bg = c->term.defBg;
+    c->animated = true;
+    c->kind = RetroKind::Ans;
+    return 1;
+}
+
+/* ------------------------------------------------------------------ */
+/* Rasterizer: grid -> BGRA                                            */
+/* ------------------------------------------------------------------ */
+static void rasterize(RetroContext* c) {
+    if (c->cols <= 0 || c->rows <= 0) { c->pixels.clear(); return; }
+    if (c->grid.size() < (size_t)c->cols * c->rows)
+        c->grid.resize((size_t)c->cols * c->rows, RetroCell{32, 15, 0});
+    int w = c->cols * c->fontW;
+    int h = c->rows * c->fontH;
+    c->pixels.assign((size_t)w * h * 4, 0);
+
+    for (int y = 0; y < h; y++) {
+        uint8_t* row = &c->pixels[(size_t)y * w * 4];
+        for (int x = 0; x < w; x++) {
+            row[x * 4 + 0] = 0; row[x * 4 + 1] = 0;
+            row[x * 4 + 2] = 0; row[x * 4 + 3] = 255;
+        }
+    }
+
+    for (int ry = 0; ry < c->rows; ry++) {
+        for (int cx = 0; cx < c->cols; cx++) {
+            const RetroCell& cell = c->grid[(size_t)ry * c->cols + cx];
+            const RetroRGB& fgc = c->palette[cell.fg & 15];
+            const RetroRGB& bgc = c->palette[cell.bg & 15];
+            int px = cx * c->fontW;
+            int py = ry * c->fontH;
+
+            /* background */
+            for (int yy = 0; yy < c->fontH; yy++) {
+                uint8_t* prow = &c->pixels[(size_t)(py + yy) * w * 4];
+                for (int xx = 0; xx < c->fontW; xx++) {
+                    size_t idx = (size_t)(px + xx) * 4;
+                    prow[idx + 0] = bgc.b; prow[idx + 1] = bgc.g;
+                    prow[idx + 2] = bgc.r; prow[idx + 3] = 255;
+                }
+            }
+            /* glyph */
+            for (int yy = 0; yy < c->fontH; yy++) {
+                uint8_t bits = c->font[yy + cell.code * c->fontH];
+                for (int xx = 0; xx < 8; xx++) {
+                    if (bits & (0x80 >> xx)) {
+                        size_t idx = (size_t)((py + yy) * w + (px + xx)) * 4;
+                        c->pixels[idx + 0] = fgc.b;
+                        c->pixels[idx + 1] = fgc.g;
+                        c->pixels[idx + 2] = fgc.r;
+                        c->pixels[idx + 3] = 255;
+                    }
+                }
+            }
+        }
+    }
+}
+
+/* ------------------------------------------------------------------ */
+/* Lifecycle                                                           */
+/* ------------------------------------------------------------------ */
+RetroContext* retro_create(void) {
+    RetroContext* c = new RetroContext();
+    init_palette(c);
+    return c;
+}
+
+void retro_destroy(RetroContext* c) {
+    delete c;
+}
+
+int retro_load_memory(RetroContext* c, const uint8_t* data, size_t len,
+                      RetroFormat hint) {
+    if (!c || !data) return 0;
+    c->error.clear();
+    c->grid.clear();
+    c->stream.clear();
+    c->streamPos = 0;
+    c->animated = false;
+    c->pixels.clear();
+    c->dirty = true;
+
+    RetroKind kind = RetroKind::Ans;
+    switch (hint) {
+        case RETRO_FMT_NFO: kind = RetroKind::Nfo; break;
+        case RETRO_FMT_ANS: kind = RetroKind::Ans; break;
+        case RETRO_FMT_XBIN: kind = RetroKind::XBin; break;
+        case RETRO_FMT_RIP: kind = RetroKind::Rip; break;
+        case RETRO_FMT_CAST: kind = RetroKind::Cast; break;
+        case RETRO_FMT_VT: kind = RetroKind::Ans; break; /* VT => animated ANSI */
+        default: kind = retro_sniff(data, len);
+    }
+
+    int ok;
+    if (kind == RetroKind::XBin) ok = parse_xbin(c, data, len);
+    else if (kind == RetroKind::Rip) ok = parse_rip(c, data, len);
+    else if (kind == RetroKind::Cast) ok = parse_cast(c, data, len);
+    else {
+        /* ANS / NFO: strip SAUCE, then decide static vs animation. */
+        size_t dataLen = len;
+        RetroSauce sauce;
+        retro_strip_sauce(data, len, &dataLen, &sauce);
+
+        bool isAnim = sauce.present && sauce.dataType == 1 && sauce.fileType == 2;
+        if (kind == RetroKind::Nfo) isAnim = false;
+        /* VT streams are timeline recordings: always play as animation. */
+        if (hint == RETRO_FMT_VT) isAnim = true;
+
+        if (isAnim) ok = parse_ans_anim(c, data, dataLen, &sauce);
+        else ok = parse_ans_static(c, data, dataLen, &sauce, kind == RetroKind::Nfo);
+    }
+    if (!ok) return 0;
+
+    rasterize(c);
+    return 1;
+}
+
+static int retro_load_stream(RetroContext* c, FILE* f, RetroFormat hint) {
+    if (fseek(f, 0, SEEK_END) != 0) { fclose(f); set_error(c, "cannot seek"); return 0; }
+    long sz = ftell(f);
+    if (sz < 0) { fclose(f); set_error(c, "cannot get size"); return 0; }
+    rewind(f);
+    size_t fsize = (size_t)sz;
+    if (fsize > 64ull * 1024 * 1024) fsize = 64ull * 1024 * 1024;
+    std::vector<uint8_t> buf(fsize);
+    size_t got = fread(buf.data(), 1, fsize, f);
+    fclose(f);
+    buf.resize(got);
+    return retro_load_memory(c, buf.data(), buf.size(), hint);
+}
+
+int retro_load_file(RetroContext* c, const wchar_t* path, RetroFormat hint) {
+    if (!c || !path) return 0;
+#ifdef _WIN32
+    HANDLE h = CreateFileW(path, GENERIC_READ, FILE_SHARE_READ, NULL,
+                           OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, NULL);
+    if (h == INVALID_HANDLE_VALUE) { set_error(c, "cannot open file"); return 0; }
+    LARGE_INTEGER li;
+    if (!GetFileSizeEx(h, &li)) { CloseHandle(h); set_error(c, "cannot get size"); return 0; }
+    size_t fsize = (size_t)li.QuadPart;
+    if (fsize > 64ull * 1024 * 1024) fsize = 64ull * 1024 * 1024;
+    std::vector<uint8_t> buf(fsize);
+    if (fsize > 0) {
+        DWORD read = 0;
+        if (!ReadFile(h, buf.data(), (DWORD)fsize, &read, NULL)) {
+            CloseHandle(h); set_error(c, "read failed"); return 0;
+        }
+        buf.resize(read);
+    }
+    CloseHandle(h);
+    /* Infer .vt from the wide path (case-insensitive). */
+    if (hint == RETRO_FMT_AUTO) {
+        size_t plen = wcslen(path);
+        if (plen >= 3 && (path[plen - 3] == L'.') &&
+            (path[plen - 2] == L'v' || path[plen - 2] == L'V') &&
+            (path[plen - 1] == L't' || path[plen - 1] == L'T'))
+            hint = RETRO_FMT_VT;
+    }
+    return retro_load_memory(c, buf.data(), buf.size(), hint);
+#else
+    /* POSIX: wchar_t is UTF-32. Convert to UTF-8 then fopen. */
+    std::string u8;
+    for (const wchar_t* p = path; *p; p++) {
+        uint32_t cp = (uint32_t)*p;
+        if (cp < 0x80) u8.push_back((char)cp);
+        else if (cp < 0x800) {
+            u8.push_back((char)(0xC0 | (cp >> 6)));
+            u8.push_back((char)(0x80 | (cp & 0x3F)));
+        } else if (cp < 0x10000) {
+            u8.push_back((char)(0xE0 | (cp >> 12)));
+            u8.push_back((char)(0x80 | ((cp >> 6) & 0x3F)));
+            u8.push_back((char)(0x80 | (cp & 0x3F)));
+        } else {
+            u8.push_back((char)(0xF0 | (cp >> 18)));
+            u8.push_back((char)(0x80 | ((cp >> 12) & 0x3F)));
+            u8.push_back((char)(0x80 | ((cp >> 6) & 0x3F)));
+            u8.push_back((char)(0x80 | (cp & 0x3F)));
+        }
+    }
+    FILE* f = fopen(u8.c_str(), "rb");
+    if (!f) { set_error(c, "cannot open file"); return 0; }
+    return retro_load_stream(c, f, hint);
+#endif
+}
+
+/* If the caller did not pick a format, infer one from the file extension so
+   that .vt streams are treated as timeline animations (they have no SAUCE
+   marker, so sniffing alone would mark them static). */
+static RetroFormat hint_from_path(const char* path, RetroFormat hint) {
+    if (hint != RETRO_FMT_AUTO) return hint;
+    const char* dot = strrchr(path, '.');
+    if (!dot) return hint;
+    /* Case-insensitive compare, portable (no strcasecmp on MSVC). */
+    if (dot[1] && dot[2] &&
+        (dot[1] == 'v' || dot[1] == 'V') &&
+        (dot[2] == 't' || dot[2] == 'T') && dot[3] == '\0')
+        return RETRO_FMT_VT;
+    return hint;
+}
+
+int retro_load_file_utf8(RetroContext* c, const char* path, RetroFormat hint) {
+    if (!c || !path) return 0;
+    hint = hint_from_path(path, hint);
+#ifdef _WIN32
+    int wlen = MultiByteToWideChar(CP_UTF8, 0, path, -1, NULL, 0);
+    if (wlen <= 0) { set_error(c, "invalid path"); return 0; }
+    std::vector<wchar_t> wbuf(wlen);
+    MultiByteToWideChar(CP_UTF8, 0, path, -1, wbuf.data(), wlen);
+    return retro_load_file(c, wbuf.data(), hint);
+#else
+    FILE* f = fopen(path, "rb");
+    if (!f) { set_error(c, "cannot open file"); return 0; }
+    return retro_load_stream(c, f, hint);
+#endif
+}
+
+const char* retro_last_error(const RetroContext* c) {
+    return c ? c->error.c_str() : "null context";
+}
+
+/* ------------------------------------------------------------------ */
+/* Getters                                                             */
+/* ------------------------------------------------------------------ */
+int retro_get_cols(const RetroContext* c) { return c ? c->cols : 0; }
+int retro_get_rows(const RetroContext* c) { return c ? c->rows : 0; }
+int retro_is_animated(const RetroContext* c) { return c && c->animated; }
+int retro_is_ice_colors(const RetroContext* c) { return c && c->iceColors; }
+int retro_get_font_width(const RetroContext* c) { return c ? c->fontW : 8; }
+int retro_get_font_height(const RetroContext* c) { return c ? c->fontH : 16; }
+int retro_get_width(const RetroContext* c) {
+    return c ? c->cols * c->fontW : 0;
+}
+int retro_get_height(const RetroContext* c) {
+    return c ? c->rows * c->fontH : 0;
+}
+const uint8_t* retro_get_pixels(const RetroContext* c) {
+    return (c && !c->pixels.empty()) ? c->pixels.data() : NULL;
+}
+
+/* ------------------------------------------------------------------ */
+/* Animation                                                           */
+/* ------------------------------------------------------------------ */
+int retro_tick(RetroContext* c, double delta_seconds) {
+    if (!c || !c->animated || c->stream.empty()) return 0;
+
+    /* Feed a chunk of the stream at the virtual baud rate. */
+    double bytesPerSec = (double)c->baudRate / 10.0;
+    double bytesNow = bytesPerSec * delta_seconds;
+    size_t chunk = (size_t)bytesNow;
+    if (chunk < 1) chunk = 1;
+
+    size_t start = c->streamPos;
+    size_t end = start + chunk;
+    if (end > c->stream.size()) end = c->stream.size();
+
+    if (start < end) {
+        retro_ansi_feed(&c->term, c->grid, &c->cols, &c->rows,
+                        c->stream.data() + start, end - start);
+        c->streamPos = end;
+        rasterize(c);
+        c->dirty = true;
+    }
+    /* 2 = reached the end of the stream (playback finished). */
+    if (c->streamPos >= c->stream.size()) return 2;
+    return c->dirty ? 1 : 0;
+}
+
+void retro_seek_percent(RetroContext* c, double percent) {
+    if (!c || !c->animated) return;
+    if (percent < 0) percent = 0;
+    if (percent > 1) percent = 1;
+    size_t target = (size_t)(percent * c->stream.size());
+    const uint8_t* sep = NULL;
+    /* For the very start, feed at least through the first frame separator
+       (0x1A) so the first frame is visible rather than a blank screen. For a
+       raw VT stream (no separators) show the first drawn content (like
+       theattyr's line-by-line playback) instead of a blank first frame. */
+    if (target == 0) {
+        sep = (const uint8_t*)memchr(c->stream.data(), 0x1A, c->stream.size());
+        if (sep) target = (size_t)(sep - c->stream.data()) + 1;
+        else target = (size_t)(c->stream.size() < 1024 ? c->stream.size() : 1024);
+    }
+    c->streamPos = 0;
+    c->term = RetroTerm();
+    c->term.defFg = 15; c->term.defBg = 0;
+    c->term.fg = c->term.defFg; c->term.bg = c->term.defBg;
+    c->grid.clear();
+    int gc = 0, gr = 0;
+    retro_ansi_feed(&c->term, c->grid, &gc, &gr,
+                    c->stream.data(), target);
+    c->cols = c->cols > 0 ? c->cols : (gc > 0 ? gc : 80);
+    c->rows = gr > 0 ? gr : c->rows;
+    if (c->grid.size() < (size_t)c->cols * c->rows)
+        c->grid.resize((size_t)c->cols * c->rows, RetroCell{32, 15, 0});
+    /* For a raw VT stream we pre-fed a small chunk so the first frame is
+       visible, but the playhead stays at 0 so playback starts from the very
+       beginning (matching theattyr). For framed streams the playhead is at
+       the end of the first frame. */
+    c->streamPos = sep ? target : 0;
+    rasterize(c);
+    c->dirty = true;
+}
+
+double retro_get_percent(const RetroContext* c) {
+    if (!c || !c->animated || c->stream.empty()) return 0.0;
+    return (double)c->streamPos / (double)c->stream.size();
+}
+
+int retro_get_frame_count(const RetroContext* c) {
+    if (!c || !c->animated || c->stream.empty()) return 0;
+    int n = 0;
+    for (uint8_t b : c->stream)
+        if (b == 0x1A) n++;
+    return n;
+}
+
+void retro_seek_frame(RetroContext* c, int frame) {
+    if (!c || !c->animated || c->stream.empty()) return;
+    if (frame < 0) frame = 0;
+    int count = retro_get_frame_count(c);
+    if (frame >= count && count > 0) frame = count - 1;
+
+    /* Find the end of the requested frame (after its 0x1A separator). */
+    size_t target = 0;
+    int seen = 0;
+    for (size_t i = 0; i < c->stream.size(); i++) {
+        if (c->stream[i] == 0x1A) {
+            if (seen == frame) { target = i + 1; break; }
+            seen++;
+        }
+    }
+    if (target == 0) {
+        /* No 0x1A frame separators (a raw VT100 stream). The stream may end
+           with a clear-screen (ESC[2J) that wipes the picture, so seek to the
+           last drawn content before a trailing clear, else to the end. */
+        size_t lastClear = 0;
+        for (size_t i = 3; i + 3 < c->stream.size(); i++) {
+            if (c->stream[i] == 0x1B && c->stream[i + 1] == '[' &&
+                c->stream[i + 2] == '2' && c->stream[i + 3] == 'J')
+                lastClear = i;
+        }
+        if (lastClear > 0 && lastClear < c->stream.size())
+            target = lastClear;
+        else
+            target = c->stream.size();
+    }
+
+    c->streamPos = 0;
+    c->term = RetroTerm();
+    c->term.defFg = 15; c->term.defBg = 0;
+    c->term.fg = c->term.defFg; c->term.bg = c->term.defBg;
+    c->grid.clear();
+    int gc = 0, gr = 0;
+    retro_ansi_feed(&c->term, c->grid, &gc, &gr,
+                    c->stream.data(), target);
+    c->cols = c->cols > 0 ? c->cols : (gc > 0 ? gc : 80);
+    /* Grow to the actual fed height so VT streams (no SAUCE rows) show all
+       their lines; keep the SAUCE height for fixed-canvas ANSImation. */
+    if (gr > c->rows) c->rows = gr;
+    if (c->rows < 1) c->rows = 1;
+    if (c->grid.size() < (size_t)c->cols * c->rows)
+        c->grid.resize((size_t)c->cols * c->rows, RetroCell{32, 15, 0});
+    c->streamPos = target;
+    rasterize(c);
+    c->dirty = true;
+}
+
+/* ------------------------------------------------------------------ */
+/* Text export                                                         */
+/* ------------------------------------------------------------------ */
+static void append_char(std::string& out, const char* utf8) {
+    out += utf8;
+}
+
+size_t retro_export_text(const RetroContext* c, char* out, size_t outcap,
+                         int skip_rows, int max_rows) {
+    if (!c || !out || outcap == 0) return 0;
+    std::string buf;
+    int start = skip_rows < 0 ? 0 : skip_rows;
+    int end = max_rows > 0 ? start + max_rows : c->rows;
+    if (end > c->rows) end = c->rows;
+
+    static const char* unicode[256] = {
+        "\x00","\x01","\x02","\x03","\x04","\x05","\x06","\x07","\x08","\x09","\x0A","\x0B","\x0C","\x0D","\x0E","\x0F",
+        "\x10","\x11","\x12","\x13","\x14","\x15","\x16","\x17","\x18","\x19","\x1A","\x1B","\x1C","\x1D","\x1E","\x1F",
+        " ","!","\"","#","$","%","&","'","(",")","*","+",",","-",".","/",
+        "0","1","2","3","4","5","6","7","8","9",":",";","<","=",">","?",
+        "@","A","B","C","D","E","F","G","H","I","J","K","L","M","N","O",
+        "P","Q","R","S","T","U","V","W","X","Y","Z","[","\\","]","^","_",
+        "`","a","b","c","d","e","f","g","h","i","j","k","l","m","n","o",
+        "p","q","r","s","t","u","v","w","x","y","z","{","|","}","~","\x7F",
+        "\xE2\x82\xAC","\x81","\xE2\x80\x9A","\xC6\x92","\xE2\x80\x9E","\xE2\x80\xA6","\xE2\x80\xA0","\xE2\x80\xA1","\xCB\x86","\xE2\x80\xB0","\xC5\xA0","\xE2\x80\xB9","\xC5\x92","\x8D","\xC5\xBD","\x8F",
+        "\x90","\xE2\x80\x98","\xE2\x80\x99","\xE2\x80\x9C","\xE2\x80\x9D","\xE2\x80\xA2","\xE2\x80\x93","\xE2\x80\x94","\xCB\x9C","\xE2\x84\xA2","\xC5\xA1","\xE2\x80\xBA","\xC5\x93","\x9D","\xC5\xBE","\x9F",
+        "\xC2\xA0","\xA1","\xA2","\xA3","\xA4","\xA5","\xA6","\xA7","\xA8","\xA9","\xAA","\xAB","\xAC","\xAD","\xAE","\xAF",
+        "\xB0","\xB1","\xB2","\xB3","\xB4","\xB5","\xB6","\xB7","\xB8","\xB9","\xBA","\xBB","\xBC","\xBD","\xBE","\xBF",
+        "\xC0","\xC1","\xC2","\xC3","\xC4","\xC5","\xC6","\xC7","\xC8","\xC9","\xCA","\xCB","\xCC","\xCD","\xCE","\xCF",
+        "\xD0","\xD1","\xD2","\xD3","\xD4","\xD5","\xD6","\xD7","\xD8","\xD9","\xDA","\xDB","\xDC","\xDD","\xDE","\xDF",
+        "\xE0","\xE1","\xE2","\xE3","\xE4","\xE5","\xE6","\xE7","\xE8","\xE9","\xEA","\xEB","\xEC","\xED","\xEE","\xEF",
+        "\xF0","\xF1","\xF2","\xF3","\xF4","\xF5","\xF6","\xF7","\xF8","\xF9","\xFA","\xFB","\xFC","\xFD","\xFE","\xFF"
+    };
+
+    for (int r = start; r < end; r++) {
+        for (int col = 0; col < c->cols; col++) {
+            const RetroCell& cell = c->grid[(size_t)r * c->cols + col];
+            append_char(buf, unicode[cell.code]);
+        }
+        if (r + 1 < end) buf += '\n';
+    }
+    if (buf.size() >= outcap) buf.resize(outcap - 1);
+    memcpy(out, buf.c_str(), buf.size());
+    out[buf.size()] = '\0';
+    return buf.size();
+}
+
+int retro_get_cell(const RetroContext* c, int col, int row,
+                   uint8_t* code, uint8_t* fg, uint8_t* bg) {
+    if (!c || col < 0 || row < 0 || col >= c->cols || row >= c->rows) return 0;
+    const RetroCell& cell = c->grid[(size_t)row * c->cols + col];
+    if (code) *code = cell.code;
+    if (fg) *fg = cell.fg;
+    if (bg) *bg = cell.bg;
+    return 1;
+}

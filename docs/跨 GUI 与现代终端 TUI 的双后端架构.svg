@@ -1,0 +1,108 @@
+<svg class="light" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 705 292" width="705" height="292" id="mc3afd0__root" data-diagram-type="ascii">
+  <style data-mercat-style="universal">.mercat text{font-family:'Google Sans',Roboto,Arial,sans-serif;fill:var(--m-text);dominant-baseline:central}.mercat .m-node .m-shape{fill:var(--m-node-fill);stroke:var(--m-node-stroke);stroke-width:1.5px}.mercat .m-edge .m-path{fill:none;stroke:var(--m-line);stroke-width:1.5px}.mercat .m-note .m-shape{fill:var(--m-note-fill);stroke:var(--m-note-stroke);stroke-width:1px}.mercat .m-note .m-label{fill:var(--m-note-text)}.mercat .t-label{font-size:13px;font-weight:500}</style>
+  <style data-mercat-style="theme-light">#mc3afd0__root{--m-bg:#ffffff;--m-text:#1f1f1f;--m-line:#545454;--m-node-fill:#f8f9fa;--m-node-stroke:#747775;--m-note-fill:#fef9e7;--m-note-stroke:#f39c12;--m-note-text:#1f1f1f}</style>
+  <style data-mercat-style="theme-dark">#mc3afd0__root.dark{--m-bg:#1f1f1f;--m-text:#e3e3e3;--m-line:#bfbfbf;--m-node-fill:#2d2e30;--m-node-stroke:#8e918f;--m-note-fill:#69550d;--m-note-stroke:#f39c12;--m-note-text:#e3e3e3}</style>
+  <style data-mercat-style="type">#mc3afd0__root .rect-pill,#mc3afd0__root .stadium-pill{fill:var(--m-bg);stroke:var(--m-node-stroke);stroke-width:1.5px}#mc3afd0__root .label-text{fill:var(--m-text);font-size:13px;font-weight:500;white-space:pre}#mc3afd0__root .arrow-line,#mc3afd0__root .bus-line{fill:none;stroke:var(--m-line);stroke-width:1.5px;stroke-linecap:round;stroke-linejoin:round}#mc3afd0__root .annotation-text{fill:var(--m-text);font-size:12px;font-weight:500;white-space:pre}</style>
+  <style data-mercat-style="diagram">#mc3afd0__root text{font-family:Google Sans Mono, Roboto Mono, monospace}</style>
+  <g class="mercat mercat-ascii">
+    <defs>
+      <marker id="mc3afd0__mk-arrow" refX="9.45" refY="3.4" markerWidth="10.8" markerHeight="6.8" markerUnits="userSpaceOnUse" orient="auto-start-reverse">
+        <path d="M 0 0 L 10.8 3.4 L 0 6.8 Z" class="m-marker" fill="var(--m-line)" stroke="none"/>
+      </marker>
+    </defs>
+    <g class="m-node shape inner" id="mc3afd0__node__n0" data-role="step">
+      <rect x="151" y="15" width="361.5" height="20" rx="3" ry="3" class="m-shape rect-pill"/>
+      <text x="331.75" y="25" class="m-label t-label label-text" text-anchor="middle">共享核心引擎： RetroArtCore (C ABI 导出 )</text>
+    </g>
+    <g class="m-node shape inner" id="mc3afd0__node__n1" data-role="step">
+      <rect x="15" y="169" width="302" height="20" rx="3" ry="3" class="m-shape rect-pill"/>
+      <text x="166" y="179" class="m-label t-label label-text" text-anchor="middle">Total Commander Lister 插件 (.wlx)</text>
+    </g>
+    <g class="m-node shape inner" id="mc3afd0__node__n2" data-role="step">
+      <rect x="346.5" y="169" width="285" height="20" rx="3" ry="3" class="m-shape rect-pill"/>
+      <text x="489" y="179" class="m-label t-label label-text" text-anchor="middle">Yazi 预览插件 (Lua + CLI 渲染器 )</text>
+    </g>
+    <g class="m-node shape inner" id="mc3afd0__node__n3" data-role="step">
+      <rect x="154.2" y="191" width="142.6" height="20" rx="10" ry="10" class="m-shape stadium-pill"/>
+      <text x="225.5" y="201" class="m-label t-label label-text" text-anchor="middle">或 Rust cdylib</text>
+    </g>
+    <g class="m-edge" id="mc3afd0__edge__pt__pt__0" data-role="connector">
+      <line x1="85.25" y1="135" x2="357.25" y2="135" class="m-path bus-line"/>
+    </g>
+    <g class="m-edge" id="mc3afd0__edge__n1__n3__0" data-role="connector">
+      <line x1="136.25" y1="201" x2="154.2" y2="201" class="m-path bus-line"/>
+    </g>
+    <g class="m-edge" id="mc3afd0__edge__pt__n1__0" data-role="connector">
+      <line x1="85.25" y1="135" x2="85.25" y2="167.65" class="m-path arrow-line" marker-end="url(#mc3afd0__mk-arrow)"/>
+    </g>
+    <g class="m-edge" id="mc3afd0__edge__n0__a1__0" data-role="connector">
+      <line x1="221.25" y1="35" x2="221.25" y2="39.6" class="m-path bus-line"/>
+    </g>
+    <g class="m-edge" id="mc3afd0__edge__a1__a3__0" data-role="connector">
+      <line x1="221.25" y1="54.4" x2="221.25" y2="61.6" class="m-path bus-line"/>
+    </g>
+    <g class="m-edge" id="mc3afd0__edge__a3__a6__0" data-role="connector">
+      <line x1="221.25" y1="76.4" x2="221.25" y2="83.6" class="m-path bus-line"/>
+    </g>
+    <g class="m-edge" id="mc3afd0__edge__a6__pt__0" data-role="connector">
+      <line x1="221.25" y1="98.4" x2="221.25" y2="135" class="m-path bus-line"/>
+    </g>
+    <g class="m-edge" id="mc3afd0__edge__pt__n2__0" data-role="connector">
+      <line x1="357.25" y1="135" x2="357.25" y2="167.65" class="m-path arrow-line" marker-end="url(#mc3afd0__mk-arrow)"/>
+    </g>
+    <g class="m-node m-note" id="mc3afd0__note__a0" data-role="annotation">
+      <text x="64" y="47" class="m-label t-label annotation-text" text-anchor="start">输入：文件路径</text>
+    </g>
+    <g class="m-node m-note" id="mc3afd0__note__a1" data-role="annotation">
+      <text x="191.5" y="47" class="m-label t-label annotation-text" text-anchor="start">/ 内存字节流 、视口尺寸 、缩放 /平移参数 、当前时间戳</text>
+    </g>
+    <g class="m-node m-note" id="mc3afd0__note__a2" data-role="annotation">
+      <text x="64" y="69" class="m-label t-label annotation-text" text-anchor="start">内部： SAUCE嗅探</text>
+    </g>
+    <g class="m-node m-note" id="mc3afd0__note__a3" data-role="annotation">
+      <text x="200" y="69" class="m-label t-label annotation-text" text-anchor="start">+ (.nfo/.ans/.xb/.rip/.cast) 解析器</text>
+    </g>
+    <g class="m-node m-note" id="mc3afd0__note__a4" data-role="annotation">
+      <text x="506" y="69" class="m-label t-label annotation-text" text-anchor="start">+ 统一字符 /矢量光栅器</text>
+    </g>
+    <g class="m-node m-note" id="mc3afd0__note__a5" data-role="annotation">
+      <text x="64" y="91" class="m-label t-label annotation-text" text-anchor="start">输出：统一</text>
+    </g>
+    <g class="m-node m-note" id="mc3afd0__note__a6" data-role="annotation">
+      <text x="157.5" y="91" class="m-label t-label annotation-text" text-anchor="start">32-bit RGBA/BGRA 像素帧缓冲</text>
+    </g>
+    <g class="m-node m-note" id="mc3afd0__note__a7" data-role="annotation">
+      <text x="395.5" y="91" class="m-label t-label annotation-text" text-anchor="start">(Pixel Framebuffer) + 动画状态</text>
+    </g>
+    <g class="m-node m-note" id="mc3afd0__note__a8" data-role="annotation">
+      <text x="38.5" y="201" class="m-label t-label annotation-text" text-anchor="start">语言： C / C</text>
+    </g>
+    <g class="m-node m-note" id="mc3afd0__note__a9" data-role="annotation">
+      <text x="370" y="201" class="m-label t-label annotation-text" text-anchor="start">语言： Rust / C CLI + Yazi Lua 脚本</text>
+    </g>
+    <g class="m-node m-note" id="mc3afd0__note__a10" data-role="annotation">
+      <text x="38.5" y="223" class="m-label t-label annotation-text" text-anchor="start">渲染： Win32 Memory DC + DIBSection</text>
+    </g>
+    <g class="m-node m-note" id="mc3afd0__note__a11" data-role="annotation">
+      <text x="370" y="223" class="m-label t-label annotation-text" text-anchor="start">渲染： Yazi 原生图像协议</text>
+    </g>
+    <g class="m-node m-note" id="mc3afd0__note__a12" data-role="annotation">
+      <text x="574" y="223" class="m-label t-label annotation-text" text-anchor="start">(Kitty/Sixel/</text>
+    </g>
+    <g class="m-node m-note" id="mc3afd0__note__a13" data-role="annotation">
+      <text x="81" y="245" class="m-label t-label annotation-text" text-anchor="start">+ StretchBlt (HALFTONE/最近邻 )</text>
+    </g>
+    <g class="m-node m-note" id="mc3afd0__note__a14" data-role="annotation">
+      <text x="412.5" y="245" class="m-label t-label annotation-text" text-anchor="start">iTerm2/Chafa半块 ) 或标准</text>
+    </g>
+    <g class="m-node m-note" id="mc3afd0__note__a15" data-role="annotation">
+      <text x="625" y="245" class="m-label t-label annotation-text" text-anchor="start">ANSI 文本</text>
+    </g>
+    <g class="m-node m-note" id="mc3afd0__note__a16" data-role="annotation">
+      <text x="38.5" y="267" class="m-label t-label annotation-text" text-anchor="start">交互：原生鼠标拖拽 、滚轮缩放 、定时器</text>
+    </g>
+    <g class="m-node m-note" id="mc3afd0__note__a17" data-role="annotation">
+      <text x="361.5" y="267" class="m-label t-label annotation-text" text-anchor="start">交互：方向键滚动 、快捷键切换参数 /播放</text>
+    </g>
+  </g>
+</svg>

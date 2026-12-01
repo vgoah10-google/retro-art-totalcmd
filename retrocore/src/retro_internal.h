@@ -1,0 +1,64 @@
+/*
+ * retro_internal.h - private shared declarations for RetroArtCore.
+ */
+#ifndef RETRO_INTERNAL_H
+#define RETRO_INTERNAL_H
+
+#include <stdint.h>
+#include <stddef.h>
+#include <vector>
+#include <string>
+#include <memory>
+
+#include "retro_core.h"
+
+/* One character cell. fg/bg are palette indices (0..15), or -1 to mean
+   "use the document default". code is a CP437 glyph index (0..255). */
+struct RetroCell {
+    uint8_t code;
+    uint8_t fg;
+    uint8_t bg;
+};
+
+struct RetroRGB { uint8_t r, g, b; };
+
+/* ANSI terminal emulator state. */
+struct RetroTerm {
+    int cx = 0, cy = 0;          /* cursor */
+    int saveCx = 0, saveCy = 0;  /* saved cursor (ESC[s / ESC[u) */
+    uint8_t fg = 7, bg = 0;      /* current SGR palette indices */
+    uint8_t defFg = 7, defBg = 0;
+    int bold = 0;
+    int wrapCols = 80;           /* terminal width used for autowrap */
+};
+
+/* Format detection result. */
+enum class RetroKind { Unknown, Nfo, Ans, XBin, Rip, Cast };
+
+/* Parsed SAUCE metadata (optional, trailing record). */
+struct RetroSauce {
+    bool present = false;
+    int columns = 0;
+    int rows = 0;
+    int dataType = 0;   /* 1=char, 6=xbin */
+    int fileType = 0;   /* 1=static, 2=ansimation */
+    bool iceColors = false;
+    bool ninePixel = false;
+};
+
+/* Sniff a byte buffer for a format. */
+RetroKind retro_sniff(const uint8_t* data, size_t len);
+
+/* Find and strip a trailing SAUCE record. On return, `outLen` is the
+   effective data length with SAUCE (+ trailing 0x1A) removed, and `sauce`
+   is filled when a record was found. */
+void retro_strip_sauce(const uint8_t* data, size_t len,
+                       size_t* outLen, RetroSauce* sauce);
+
+/* Feed one byte to the ANSI emulator. Writes visible cells into `grid`
+   (resizing it as needed). Returns 1 if the grid changed. */
+int retro_ansi_feed(RetroTerm* t, std::vector<RetroCell>& grid,
+                    int* gridCols, int* gridRows,
+                    const uint8_t* data, size_t len);
+
+#endif /* RETRO_INTERNAL_H */

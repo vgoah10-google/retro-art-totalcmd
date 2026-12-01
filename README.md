@@ -1,0 +1,196 @@
+# RetroArt - Unified Retro Art Engine for Total Commander & Yazi
+
+A single **C/C++ core engine** (`retrocore`) that parses retro text/vector art
+formats and rasterizes them into a shared 32-bit BGRA pixel framebuffer,
+driving **two frontends**:
+
+| Frontend | Target | Form |
+|----------|--------|------|
+| `retroview` | Total Commander / Double Commander Lister | `.wlx64` DLL (Windows) |
+| `retrobin`  | Yazi file manager preview pane | `retro_render` CLI + `retro-art.yazi` Lua plugin (cross-platform) |
+
+This matches the architecture in `docs/what.md`:
+- **Format parsing is the only per-format code.** NFO / ANS / XBin / RIP / CAST
+  all converge on a unified character grid → RGBA framebuffer.
+- Animation uses a virtual-clock ticker (baud-rate for ANSImation).
+- Both frontends consume the core's BGRA buffer (Win32 DIB for the Lister,
+  PNG for Yazi's image protocol).
+
+## Supported formats
+
+| Format | Type | Notes |
+|--------|------|-------|
+| `.nfo` / `.diz` | Static | CP437 text, wrapped at SAUCE width |
+| `.ans` | Static + **animated** | ANSI X3.64 state machine; SAUCE `FileType=2` → ANSImation |
+| `.xb` | Static | XBin binary snapshot (custom palette/font, RLE) |
+| `.rip` | Static | RIPscrip basic vector primitives (line/rect/fill) |
+| `.cast` | **animated** | asciicast v2 NDJSON timeline |
+| `.vt` | **animated** | VT100 stream, played as a timeline animation |
+
+## Project layout
+
+```
+retrocore/              Shared engine (static lib, C ABI)
+  include/retro_core.h  Public C API
+  src/retro_core.cpp    Context, format dispatch, rasterizer, animation
+  src/retro_ansi.cpp    ANSI X3.64 terminal state machine (NFO/ANS/CAST)
+  src/retro_font.h      Embedded CP437 8x16 font (from moebius CP437.F16)
+  build.bat             Builds retrocore.lib + retro_probe.exe
+retroview/              Total Commander Lister plugin
+  retroview.c           WLX v2.13 implementation, DIB + StretchBlt, zoom/pan
+  retroview.def         Exported WLX symbols
+  build.bat             Builds RetroArtView.wlx64
+retrobin/               Yazi plugin (cross-platform)
+  retro_render.cpp      CLI: renders any format to PNG / ANSI text
+  retro-art.yazi/init.lua  Yazi preview plugin
+  build.bat             Windows: builds retro_render.exe
+  build.sh              Linux/macOS: builds retro_render (ELF)
+```
+
+## Auto-install scripts
+
+| Script | Platform | Purpose |
+|--------|----------|---------|
+| `install_tc.bat` | Windows | Build `retroview` + package `dist/RetroArtView-<ver>.zip` auto-install package |
+| `install_yazi.bat` | Windows | Build + install `retro_render.exe`, copy plugin, configure `yazi.toml` |
+| `install_yazi.sh` | Linux/macOS | Build + install `retro_render`, copy plugin, configure `yazi.toml` |
+| `install_tc.sh` | Linux/macOS | Note: TC is Windows-only (no-op) |
+| `install_yazi_rules.ps1` | Windows | Helper: merge previewer rules into `yazi.toml` (avoids duplicate `[plugin]`) |
+| `make_tc_install.ps1` | Windows | Helper: write `pluginst.inf` (UTF-16 LE) + zip the TC auto-install package |
+
+Both Yazi installers merge the previewer rules into an existing `[plugin]`
+table (never creating a duplicate, which TOML forbids) and can be re-run
+safely (they detect an existing `retro-art` entry and skip).
+
+## Build
+
+### Windows (MSVC x64)
+
+1. Build the core:
+   ```
+   cd retrocore && build.bat
+   ```
+2. Build the Total Commander Lister plugin:
+   ```
+   cd retroview && build.bat      → build\RetroArtView.wlx64
+   ```
+3. Build the Yazi renderer:
+   ```
+   cd retrobin && build.bat       → build\retro_render.exe
+   ```
+
+Requires Visual Studio 2022 Community (or adjust `VSDIR` in each `build.bat`).
+
+### Linux / macOS (clang++ or g++)
+
+```
+cd retrobin && ./build.sh        → build/retro_render (ELF)
+```
+
+`build.sh` compiles the core + CLI together with `-std=c++17`, no external
+libraries. Set `CXX` to pick a compiler (`CXX=g++ ./build.sh`).
+
+### One-shot installers
+
+- Windows Total Commander: `install_tc.bat` → `dist/RetroArtView-<ver>.zip`
+- Windows Yazi: `install_yazi.bat`
+- Linux Yazi: `./install_yazi.sh`
+
+## Install
+
+### Total Commander
+
+**Auto-install (recommended):** run `install_tc.bat` to build
+`dist/RetroArtView-<ver>.zip`, then open that zip in Total Commander (>= 6.5)
+or double-click it. TC detects `pluginst.inf` and offers to install the plugin
+into `plugins\wlx\RetroArtView\` automatically.
+
+**Manual:** copy `retroview\build\RetroArtView.wlx64` to your Total Commander
+plugins directory, then add it as a Lister plugin (`Configuration > Options >
+Lister > Add`). The `ListGetDetectString` registers `.nfo/.ans/.xb/.rip/
+.cast/.diz/.vt`.
+
+Ini options (`[Settings]` section of the plugin ini):
+
+```ini
+Center=1            ; center when smaller than the window (default: on)
+Background=         ; empty = the default white window background
+Text=               ; empty = black (when the art has no explicit colour)
+FitToWindow=0       ; start in fit-to-window mode
+Speed=1             ; initial playback speed (0.5 / 1 / 2 / 4)
+```
+
+By default the area around the art is the **default white window background**
+(no Lister colour is read). Set `Background=RRGGBB` (or `BgColor=`) in the
+plugin ini to override. Colour values may be decimal 0..16777215 or hex RRGGBB.
+
+The plugin reads its settings from the TC default ini (wincmd.ini) or, if
+present, a `RetroArtView.ini` placed next to the plugin (see
+`retroview/RetroArtView.ini.example`).
+
+**Animation controls** (only shown for animated `.ans`/`.cast`/`.vt` files, on
+the toolbar):
+
+| Control | Function |
+|---------|----------|
+| `▶` / `⏸` | single play/pause toggle button |
+| `x1` Speed | cycle playback speed x0.5 → x1 → x2 → x4 |
+| time bar | drag to seek to any frame |
+
+When playback reaches the end of the stream it **stops automatically on the
+last frame** and the button returns to `▶`. `.vt` files play as a timeline
+animation from the beginning (like [theattyr](https://github.com/orhun/theattyr)).
+
+Keyboard: mouse wheel = scroll, `Ctrl`+wheel = zoom, `+`/`-`/`0` = zoom,
+`F` = fit, `Space` = play/pause animation.
+
+### Yazi
+
+1. Copy `retrobin\retro-art.yazi` to `~/.config/yazi/plugins/`.
+2. Put `retro_render.exe` on your `PATH` (or edit `RETRO_RENDER` in `init.lua`).
+3. Register the previewer in `~/.config/yazi/yazi.toml`:
+
+   ```toml
+   [plugin]
+   prepend_previewers = [
+     { name = "*.nfo", run = "retro-art" },
+     { name = "*.ans", run = "retro-art" },
+     { name = "*.xb",  run = "retro-art" },
+     { name = "*.rip", run = "retro-art" },
+     { name = "*.cast",run = "retro-art" },
+   ]
+   ```
+
+## Core API (retrocore/include/retro_core.h)
+
+```c
+RetroContext* retro_create(void);
+void          retro_destroy(RetroContext*);
+int  retro_load_file(RetroContext*, const wchar_t* path, RetroFormat hint);
+int  retro_load_file_utf8(RetroContext*, const char* utf8_path, RetroFormat hint);
+int  retro_load_memory(RetroContext*, const uint8_t* data, size_t len, RetroFormat hint);
+int  retro_is_animated(const RetroContext*);
+int  retro_tick(RetroContext*, double delta_seconds);   /* 1 = redraw */
+void retro_seek_percent(RetroContext*, double percent);
+void retro_seek_frame(RetroContext*, int frame);
+int  retro_get_frame_count(const RetroContext*);
+int  retro_get_width(const RetroContext*);               /* px */
+int  retro_get_height(const RetroContext*);              /* px */
+const uint8_t* retro_get_pixels(const RetroContext*);    /* BGRA, top-down */
+size_t retro_export_text(const RetroContext*, char* out, size_t cap,
+                         int skip_rows, int max_rows);
+```
+
+## Testing
+
+`retrocore\build\retro_probe.exe <file> [--text] [--out f.ppm]` (Windows) or
+`retrobin\build\retro_render <file> --probe` (Linux) dumps metadata and can
+render to PPM/PNG for inspection. Example outputs in `examples/`.
+
+## Reference implementations studied
+
+- `nfohex-tc` (github.com/vgoah10-google/nfohex-tc) — WLX Lister plugin,
+  off-screen DIB rasterization + HALFTONE StretchBlt, ANSI terminal emulator.
+- `moebiusXBIN` (in this repo) — XBin/font/palette parsing & rendering.
+- `libansilove` (github.com/ansilove/libansilove) — canonical XBin decoder
+  (attribute byte high-nibble=bg, low-nibble=fg; 6-bit→8-bit palette).

@@ -1,0 +1,41 @@
+# Third-party reference projects (not part of this repo)
+moebiusXBIN/
+riplib/
+
+# Build outputs
+build/
+build_out/
+dist/
+*.obj
+*.lib
+*.exe
+*.pdb
+*.ilk
+*.o
+*.a
+
+# Per-component build dirs
+retrocore/build/
+retroview/build/
+retrobin/build/
+
+# Test executables
+retroview/test_wlx_host.exe
+retroview/test_config_ini.exe
+
+# Temp
+*.tmp
+*.log
+*.bat~ 
+*~
+*.bak
+
+# Editor / OS
+.vscode/
+.idea/
+Thumbs.db
+.DS_Store
+
+# Python
+__pycache__/
+*.pyc

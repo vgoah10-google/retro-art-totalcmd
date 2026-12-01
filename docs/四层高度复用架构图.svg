@@ -1,0 +1,360 @@
+<svg class="light" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 806 446" width="806" height="446" id="m60c7ec__root" data-diagram-type="ascii">
+  <style data-mercat-style="universal">.mercat text{font-family:'Google Sans',Roboto,Arial,sans-serif;fill:var(--m-text);dominant-baseline:central}.mercat .m-node .m-shape{fill:var(--m-node-fill);stroke:var(--m-node-stroke);stroke-width:1.5px}.mercat .m-edge .m-path{fill:none;stroke:var(--m-line);stroke-width:1.5px}.mercat .m-note .m-shape{fill:var(--m-note-fill);stroke:var(--m-note-stroke);stroke-width:1px}.mercat .m-note .m-label{fill:var(--m-note-text)}.mercat .t-label{font-size:13px;font-weight:500}</style>
+  <style data-mercat-style="theme-light">#m60c7ec__root{--m-bg:#ffffff;--m-text:#1f1f1f;--m-line:#545454;--m-node-fill:#f8f9fa;--m-node-stroke:#747775;--m-note-fill:#fef9e7;--m-note-stroke:#f39c12;--m-note-text:#1f1f1f}</style>
+  <style data-mercat-style="theme-dark">#m60c7ec__root.dark{--m-bg:#1f1f1f;--m-text:#e3e3e3;--m-line:#bfbfbf;--m-node-fill:#2d2e30;--m-node-stroke:#8e918f;--m-note-fill:#69550d;--m-note-stroke:#f39c12;--m-note-text:#e3e3e3}</style>
+  <style data-mercat-style="type">#m60c7ec__root .rect-pill,#m60c7ec__root .stadium-pill{fill:var(--m-bg);stroke:var(--m-node-stroke);stroke-width:1.5px}#m60c7ec__root .hex-pill{fill:var(--m-bg);stroke:var(--m-node-stroke);stroke-width:1.5px;stroke-linecap:round;stroke-linejoin:round}#m60c7ec__root .label-text{fill:var(--m-text);font-size:13px;font-weight:500;white-space:pre}#m60c7ec__root .arrow-line,#m60c7ec__root .bus-line{fill:none;stroke:var(--m-line);stroke-width:1.5px;stroke-linecap:round;stroke-linejoin:round}#m60c7ec__root .annotation-text{fill:var(--m-text);font-size:12px;font-weight:500;white-space:pre}</style>
+  <style data-mercat-style="diagram">#m60c7ec__root text{font-family:Google Sans Mono, Roboto Mono, monospace}</style>
+  <g class="mercat mercat-ascii">
+    <defs>
+      <marker id="m60c7ec__mk-arrow" refX="9.45" refY="3.4" markerWidth="10.8" markerHeight="6.8" markerUnits="userSpaceOnUse" orient="auto-start-reverse">
+        <path d="M 0 0 L 10.8 3.4 L 0 6.8 Z" class="m-marker" fill="var(--m-line)" stroke="none"/>
+      </marker>
+    </defs>
+    <g class="m-node shape inner" id="m60c7ec__node__n0" data-role="step">
+      <rect x="15" y="15" width="361.5" height="20" rx="3" ry="3" class="m-shape rect-pill"/>
+      <text x="195.75" y="25" class="m-label t-label label-text" text-anchor="middle">1. 输入与时间调度层 (Timeline / Streamer)</text>
+    </g>
+    <g class="m-node shape inner" id="m60c7ec__node__n1" data-role="step">
+      <rect x="15" y="125" width="506" height="20" rx="3" ry="3" class="m-shape rect-pill"/>
+      <text x="268" y="135" class="m-label t-label label-text" text-anchor="middle">2. 格式前端解析层 (Parsers - 唯一需要分格式编写的轻量模块 )</text>
+    </g>
+    <g class="m-node shape inner" id="m60c7ec__node__n2" data-role="step">
+      <rect x="482.5" y="169" width="285" height="20" rx="10" ry="10" class="m-shape stadium-pill"/>
+      <text x="625" y="179" class="m-label t-label label-text" text-anchor="middle">读取头 、自定义字体 /调色板 、RLE解压</text>
+    </g>
+    <g class="m-node shape inner" id="m60c7ec__node__n3" data-role="step">
+      <rect x="15" y="235" width="472" height="20" rx="3" ry="3" class="m-shape rect-pill"/>
+      <text x="251" y="245" class="m-label t-label label-text" text-anchor="middle">3. 统一绘图与光栅化层 (Unified Rasterizer - 100% 复用 )</text>
+    </g>
+    <g class="m-node shape inner" id="m60c7ec__node__n4" data-role="decision">
+      <polygon points="261.5,267 270.5,257 410,257 419,267 410,277 270.5,277" class="m-shape hex-pill"/>
+      <text x="340.25" y="267" class="m-label t-label label-text" text-anchor="middle">char_id, fg, bg</text>
+    </g>
+    <g class="m-node shape inner" id="m60c7ec__node__n5" data-role="step">
+      <rect x="40.5" y="345" width="438" height="20" rx="3" ry="3" class="m-shape rect-pill"/>
+      <text x="259.5" y="355" class="m-label t-label label-text" text-anchor="middle">统一 RGBA 像素帧缓冲 (Pixel Framebuffer / Texture)</text>
+    </g>
+    <g class="m-node shape inner" id="m60c7ec__node__n6" data-role="step">
+      <rect x="15" y="389" width="412.5" height="20" rx="3" ry="3" class="m-shape rect-pill"/>
+      <text x="221.25" y="399" class="m-label t-label label-text" text-anchor="middle">4. 视口与播放控制层 (Viewport &amp; UI - 100% 复用 )</text>
+    </g>
+    <g class="m-edge" id="m60c7ec__edge__n0__a0__0" data-role="connector">
+      <line x1="42.75" y1="47" x2="59.75" y2="47" class="m-path bus-line"/>
+    </g>
+    <g class="m-edge" id="m60c7ec__edge__n0__a6__0" data-role="connector">
+      <line x1="361.5" y1="47" x2="385.65" y2="47" class="m-path arrow-line" marker-end="url(#m60c7ec__mk-arrow)"/>
+    </g>
+    <g class="m-edge" id="m60c7ec__edge__pt__a16__0" data-role="connector">
+      <line x1="42.75" y1="69" x2="59.75" y2="69" class="m-path bus-line"/>
+    </g>
+    <g class="m-edge" id="m60c7ec__edge__pt__a25__0" data-role="connector">
+      <line x1="370" y1="69" x2="394.15" y2="69" class="m-path arrow-line" marker-end="url(#m60c7ec__mk-arrow)"/>
+    </g>
+    <g class="m-edge" id="m60c7ec__edge__pt__a27__0" data-role="connector">
+      <line x1="42.75" y1="91" x2="59.75" y2="91" class="m-path bus-line"/>
+    </g>
+    <g class="m-edge" id="m60c7ec__edge__pt__a35__0" data-role="connector">
+      <line x1="361.5" y1="91" x2="385.65" y2="91" class="m-path arrow-line" marker-end="url(#m60c7ec__mk-arrow)"/>
+    </g>
+    <g class="m-edge" id="m60c7ec__edge__n1__a38__0" data-role="connector">
+      <line x1="42.75" y1="157" x2="59.75" y2="157" class="m-path bus-line"/>
+    </g>
+    <g class="m-edge" id="m60c7ec__edge__n1__a39__0" data-role="connector">
+      <line x1="259.5" y1="157" x2="283.65" y2="157" class="m-path arrow-line" marker-end="url(#m60c7ec__mk-arrow)"/>
+    </g>
+    <g class="m-edge" id="m60c7ec__edge__pt__a40__0" data-role="connector">
+      <line x1="42.75" y1="179" x2="59.75" y2="179" class="m-path bus-line"/>
+    </g>
+    <g class="m-edge" id="m60c7ec__edge__pt__a41__0" data-role="connector">
+      <line x1="259.5" y1="179" x2="283.65" y2="179" class="m-path arrow-line" marker-end="url(#m60c7ec__mk-arrow)"/>
+    </g>
+    <g class="m-edge" id="m60c7ec__edge__pt__a42__0" data-role="connector">
+      <line x1="42.75" y1="201" x2="59.75" y2="201" class="m-path bus-line"/>
+    </g>
+    <g class="m-edge" id="m60c7ec__edge__pt__a43__0" data-role="connector">
+      <line x1="259.5" y1="201" x2="283.65" y2="201" class="m-path arrow-line" marker-end="url(#m60c7ec__mk-arrow)"/>
+    </g>
+    <g class="m-edge" id="m60c7ec__edge__n3__a46__0" data-role="connector">
+      <line x1="42.75" y1="267" x2="59.75" y2="267" class="m-path bus-line"/>
+    </g>
+    <g class="m-edge" id="m60c7ec__edge__n3__a53__0" data-role="connector">
+      <line x1="200" y1="267" x2="232" y2="267" class="m-path arrow-line"/>
+    </g>
+    <g class="m-edge" id="m60c7ec__edge__n4__n3__0" data-role="connector">
+      <line x1="250.4" y1="267" x2="260.15" y2="267" class="m-path arrow-line" marker-end="url(#m60c7ec__mk-arrow)"/>
+    </g>
+    <g class="m-edge" id="m60c7ec__edge__pt__a69__0" data-role="connector">
+      <line x1="42.75" y1="289" x2="59.75" y2="289" class="m-path bus-line"/>
+    </g>
+    <g class="m-edge" id="m60c7ec__edge__pt__a75__0" data-role="connector">
+      <line x1="200" y1="289" x2="224.15" y2="289" class="m-path arrow-line" marker-end="url(#m60c7ec__mk-arrow)"/>
+    </g>
+    <g class="m-edge" id="m60c7ec__edge__n0__pt__0" data-role="connector">
+      <line x1="42.75" y1="35" x2="42.75" y2="91" class="m-path bus-line"/>
+    </g>
+    <g class="m-edge" id="m60c7ec__edge__n1__pt__0" data-role="connector">
+      <line x1="42.75" y1="145" x2="42.75" y2="201" class="m-path bus-line"/>
+    </g>
+    <g class="m-edge" id="m60c7ec__edge__n3__pt__0" data-role="connector">
+      <line x1="42.75" y1="255" x2="42.75" y2="289" class="m-path bus-line"/>
+    </g>
+    <g class="m-edge" id="m60c7ec__edge__n3__a48__0" data-role="connector">
+      <line x1="119.25" y1="255" x2="119.25" y2="259.6" class="m-path arrow-line"/>
+    </g>
+    <g class="m-edge" id="m60c7ec__edge__a48__a71__0" data-role="connector">
+      <line x1="119.25" y1="274.4" x2="119.25" y2="281.6" class="m-path arrow-line"/>
+    </g>
+    <g class="m-edge" id="m60c7ec__edge__a71__n5__0" data-role="connector">
+      <line x1="119.25" y1="296.4" x2="119.25" y2="343.65" class="m-path arrow-line" marker-end="url(#m60c7ec__mk-arrow)"/>
+    </g>
+    <g class="m-edge" id="m60c7ec__edge__n2__a44__0" data-role="connector">
+      <line x1="544.25" y1="190" x2="544.25" y2="212" class="m-path bus-line"/>
+    </g>
+    <g class="m-edge" id="m60c7ec__edge__n6__a76__0" data-role="connector">
+      <path d="M 42.75 409 L 42.75 421 L 59.75 421" class="m-path bus-line"/>
+    </g>
+    <g class="m-node m-note" id="m60c7ec__note__a0" data-role="annotation">
+      <text x="72.5" y="47" class="m-label t-label annotation-text" text-anchor="start">静</text>
+    </g>
+    <g class="m-node m-note" id="m60c7ec__note__a1" data-role="annotation">
+      <text x="89.5" y="47" class="m-label t-label annotation-text" text-anchor="start">态</text>
+    </g>
+    <g class="m-node m-note" id="m60c7ec__note__a2" data-role="annotation">
+      <text x="106.5" y="47" class="m-label t-label annotation-text" text-anchor="start">模</text>
+    </g>
+    <g class="m-node m-note" id="m60c7ec__note__a3" data-role="annotation">
+      <text x="123.5" y="47" class="m-label t-label annotation-text" text-anchor="start">式</text>
+    </g>
+    <g class="m-node m-note" id="m60c7ec__note__a4" data-role="annotation">
+      <text x="149" y="47" class="m-label t-label annotation-text" text-anchor="start">(.nfo / 静态</text>
+    </g>
+    <g class="m-node m-note" id="m60c7ec__note__a5" data-role="annotation">
+      <text x="259.5" y="47" class="m-label t-label annotation-text" text-anchor="start">.ans / .xb)</text>
+    </g>
+    <g class="m-node m-note" id="m60c7ec__note__a6" data-role="annotation">
+      <text x="395.5" y="47" class="m-label t-label annotation-text" text-anchor="start">一</text>
+    </g>
+    <g class="m-node m-note" id="m60c7ec__note__a7" data-role="annotation">
+      <text x="412.5" y="47" class="m-label t-label annotation-text" text-anchor="start">次</text>
+    </g>
+    <g class="m-node m-note" id="m60c7ec__note__a8" data-role="annotation">
+      <text x="429.5" y="47" class="m-label t-label annotation-text" text-anchor="start">性</text>
+    </g>
+    <g class="m-node m-note" id="m60c7ec__note__a9" data-role="annotation">
+      <text x="446.5" y="47" class="m-label t-label annotation-text" text-anchor="start">全</text>
+    </g>
+    <g class="m-node m-note" id="m60c7ec__note__a10" data-role="annotation">
+      <text x="463.5" y="47" class="m-label t-label annotation-text" text-anchor="start">量</text>
+    </g>
+    <g class="m-node m-note" id="m60c7ec__note__a11" data-role="annotation">
+      <text x="480.5" y="47" class="m-label t-label annotation-text" text-anchor="start">送</text>
+    </g>
+    <g class="m-node m-note" id="m60c7ec__note__a12" data-role="annotation">
+      <text x="497.5" y="47" class="m-label t-label annotation-text" text-anchor="start">入</text>
+    </g>
+    <g class="m-node m-note" id="m60c7ec__note__a13" data-role="annotation">
+      <text x="514.5" y="47" class="m-label t-label annotation-text" text-anchor="start">解</text>
+    </g>
+    <g class="m-node m-note" id="m60c7ec__note__a14" data-role="annotation">
+      <text x="531.5" y="47" class="m-label t-label annotation-text" text-anchor="start">析</text>
+    </g>
+    <g class="m-node m-note" id="m60c7ec__note__a15" data-role="annotation">
+      <text x="548.5" y="47" class="m-label t-label annotation-text" text-anchor="start">器</text>
+    </g>
+    <g class="m-node m-note" id="m60c7ec__note__a16" data-role="annotation">
+      <text x="72.5" y="69" class="m-label t-label annotation-text" text-anchor="start">波</text>
+    </g>
+    <g class="m-node m-note" id="m60c7ec__note__a17" data-role="annotation">
+      <text x="89.5" y="69" class="m-label t-label annotation-text" text-anchor="start">特</text>
+    </g>
+    <g class="m-node m-note" id="m60c7ec__note__a18" data-role="annotation">
+      <text x="106.5" y="69" class="m-label t-label annotation-text" text-anchor="start">率</text>
+    </g>
+    <g class="m-node m-note" id="m60c7ec__note__a19" data-role="annotation">
+      <text x="123.5" y="69" class="m-label t-label annotation-text" text-anchor="start">节</text>
+    </g>
+    <g class="m-node m-note" id="m60c7ec__note__a20" data-role="annotation">
+      <text x="140.5" y="69" class="m-label t-label annotation-text" text-anchor="start">流</text>
+    </g>
+    <g class="m-node m-note" id="m60c7ec__note__a21" data-role="annotation">
+      <text x="157.5" y="69" class="m-label t-label annotation-text" text-anchor="start">模</text>
+    </g>
+    <g class="m-node m-note" id="m60c7ec__note__a22" data-role="annotation">
+      <text x="174.5" y="69" class="m-label t-label annotation-text" text-anchor="start">式</text>
+    </g>
+    <g class="m-node m-note" id="m60c7ec__note__a23" data-role="annotation">
+      <text x="200" y="69" class="m-label t-label annotation-text" text-anchor="start">(动态</text>
+    </g>
+    <g class="m-node m-note" id="m60c7ec__note__a24" data-role="annotation">
+      <text x="251" y="69" class="m-label t-label annotation-text" text-anchor="start">.ans / .rip)</text>
+    </g>
+    <g class="m-node m-note" id="m60c7ec__note__a25" data-role="annotation">
+      <text x="404" y="69" class="m-label t-label annotation-text" text-anchor="start">按</text>
+    </g>
+    <g class="m-node m-note" id="m60c7ec__note__a26" data-role="annotation">
+      <text x="429.5" y="69" class="m-label t-label annotation-text" text-anchor="start">virtual_baud_rate 定时切片喂入字节</text>
+    </g>
+    <g class="m-node m-note" id="m60c7ec__note__a27" data-role="annotation">
+      <text x="72.5" y="91" class="m-label t-label annotation-text" text-anchor="start">时</text>
+    </g>
+    <g class="m-node m-note" id="m60c7ec__note__a28" data-role="annotation">
+      <text x="89.5" y="91" class="m-label t-label annotation-text" text-anchor="start">间</text>
+    </g>
+    <g class="m-node m-note" id="m60c7ec__note__a29" data-role="annotation">
+      <text x="106.5" y="91" class="m-label t-label annotation-text" text-anchor="start">戳</text>
+    </g>
+    <g class="m-node m-note" id="m60c7ec__note__a30" data-role="annotation">
+      <text x="123.5" y="91" class="m-label t-label annotation-text" text-anchor="start">驱</text>
+    </g>
+    <g class="m-node m-note" id="m60c7ec__note__a31" data-role="annotation">
+      <text x="140.5" y="91" class="m-label t-label annotation-text" text-anchor="start">动</text>
+    </g>
+    <g class="m-node m-note" id="m60c7ec__note__a32" data-role="annotation">
+      <text x="157.5" y="91" class="m-label t-label annotation-text" text-anchor="start">模</text>
+    </g>
+    <g class="m-node m-note" id="m60c7ec__note__a33" data-role="annotation">
+      <text x="174.5" y="91" class="m-label t-label annotation-text" text-anchor="start">式</text>
+    </g>
+    <g class="m-node m-note" id="m60c7ec__note__a34" data-role="annotation">
+      <text x="200" y="91" class="m-label t-label annotation-text" text-anchor="start">(.cast)</text>
+    </g>
+    <g class="m-node m-note" id="m60c7ec__note__a35" data-role="annotation">
+      <text x="395.5" y="91" class="m-label t-label annotation-text" text-anchor="start">按</text>
+    </g>
+    <g class="m-node m-note" id="m60c7ec__note__a36" data-role="annotation">
+      <text x="421" y="91" class="m-label t-label annotation-text" text-anchor="start">JSON 事件里的</text>
+    </g>
+    <g class="m-node m-note" id="m60c7ec__note__a37" data-role="annotation">
+      <text x="540" y="91" class="m-label t-label annotation-text" text-anchor="start">[timestamp] 精确定时喂入载荷</text>
+    </g>
+    <g class="m-node m-note" id="m60c7ec__note__a38" data-role="annotation">
+      <text x="72.5" y="157" class="m-label t-label annotation-text" text-anchor="start">NFO / ANS / CAST 共用</text>
+    </g>
+    <g class="m-node m-note" id="m60c7ec__note__a39" data-role="annotation">
+      <text x="293.5" y="157" class="m-label t-label annotation-text" text-anchor="start">【ANSI X3.64 终端状态机 】 (处理光标 、颜色 、清屏 )</text>
+    </g>
+    <g class="m-node m-note" id="m60c7ec__note__a40" data-role="annotation">
+      <text x="72.5" y="179" class="m-label t-label annotation-text" text-anchor="start">XBin 专用</text>
+    </g>
+    <g class="m-node m-note" id="m60c7ec__note__a41" data-role="annotation">
+      <text x="293.5" y="179" class="m-label t-label annotation-text" text-anchor="start">【XBin 二进制解包器 】</text>
+    </g>
+    <g class="m-node m-note" id="m60c7ec__note__a42" data-role="annotation">
+      <text x="72.5" y="201" class="m-label t-label annotation-text" text-anchor="start">RIP 专用</text>
+    </g>
+    <g class="m-node m-note" id="m60c7ec__note__a43" data-role="annotation">
+      <text x="293.5" y="201" class="m-label t-label annotation-text" text-anchor="start">【RIPscrip 指令解释器 】 (解析</text>
+    </g>
+    <g class="m-node m-note" id="m60c7ec__note__a44" data-role="annotation">
+      <text x="531.5" y="201" class="m-label t-label annotation-text" text-anchor="start">!</text>
+    </g>
+    <g class="m-node m-note" id="m60c7ec__note__a45" data-role="annotation">
+      <text x="557" y="201" class="m-label t-label annotation-text" text-anchor="start">矢量图元 、BGI字体 、Get/PutImage)</text>
+    </g>
+    <g class="m-node m-note" id="m60c7ec__note__a46" data-role="annotation">
+      <text x="72.5" y="267" class="m-label t-label annotation-text" text-anchor="start">字</text>
+    </g>
+    <g class="m-node m-note" id="m60c7ec__note__a47" data-role="annotation">
+      <text x="89.5" y="267" class="m-label t-label annotation-text" text-anchor="start">符</text>
+    </g>
+    <g class="m-node m-note" id="m60c7ec__note__a48" data-role="annotation">
+      <text x="106.5" y="267" class="m-label t-label annotation-text" text-anchor="start">网</text>
+    </g>
+    <g class="m-node m-note" id="m60c7ec__note__a49" data-role="annotation">
+      <text x="123.5" y="267" class="m-label t-label annotation-text" text-anchor="start">格</text>
+    </g>
+    <g class="m-node m-note" id="m60c7ec__note__a50" data-role="annotation">
+      <text x="140.5" y="267" class="m-label t-label annotation-text" text-anchor="start">光</text>
+    </g>
+    <g class="m-node m-note" id="m60c7ec__note__a51" data-role="annotation">
+      <text x="157.5" y="267" class="m-label t-label annotation-text" text-anchor="start">栅</text>
+    </g>
+    <g class="m-node m-note" id="m60c7ec__note__a52" data-role="annotation">
+      <text x="174.5" y="267" class="m-label t-label annotation-text" text-anchor="start">器</text>
+    </g>
+    <g class="m-node m-note" id="m60c7ec__note__a53" data-role="annotation">
+      <text x="234" y="267" class="m-label t-label annotation-text" text-anchor="start">将</text>
+    </g>
+    <g class="m-node m-note" id="m60c7ec__note__a54" data-role="annotation">
+      <text x="429.5" y="267" class="m-label t-label annotation-text" text-anchor="start">查</text>
+    </g>
+    <g class="m-node m-note" id="m60c7ec__note__a55" data-role="annotation">
+      <text x="446.5" y="267" class="m-label t-label annotation-text" text-anchor="start">字</text>
+    </g>
+    <g class="m-node m-note" id="m60c7ec__note__a56" data-role="annotation">
+      <text x="463.5" y="267" class="m-label t-label annotation-text" text-anchor="start">形</text>
+    </g>
+    <g class="m-node m-note" id="m60c7ec__note__a57" data-role="annotation">
+      <text x="480.5" y="267" class="m-label t-label annotation-text" text-anchor="start">位</text>
+    </g>
+    <g class="m-node m-note" id="m60c7ec__note__a58" data-role="annotation">
+      <text x="497.5" y="267" class="m-label t-label annotation-text" text-anchor="start">图</text>
+    </g>
+    <g class="m-node m-note" id="m60c7ec__note__a59" data-role="annotation">
+      <text x="514.5" y="267" class="m-label t-label annotation-text" text-anchor="start">与</text>
+    </g>
+    <g class="m-node m-note" id="m60c7ec__note__a60" data-role="annotation">
+      <text x="531.5" y="267" class="m-label t-label annotation-text" text-anchor="start">调</text>
+    </g>
+    <g class="m-node m-note" id="m60c7ec__note__a61" data-role="annotation">
+      <text x="548.5" y="267" class="m-label t-label annotation-text" text-anchor="start">色</text>
+    </g>
+    <g class="m-node m-note" id="m60c7ec__note__a62" data-role="annotation">
+      <text x="565.5" y="267" class="m-label t-label annotation-text" text-anchor="start">板</text>
+    </g>
+    <g class="m-node m-note" id="m60c7ec__note__a63" data-role="annotation">
+      <text x="582.5" y="267" class="m-label t-label annotation-text" text-anchor="start">写</text>
+    </g>
+    <g class="m-node m-note" id="m60c7ec__note__a64" data-role="annotation">
+      <text x="599.5" y="267" class="m-label t-label annotation-text" text-anchor="start">入</text>
+    </g>
+    <g class="m-node m-note" id="m60c7ec__note__a65" data-role="annotation">
+      <text x="616.5" y="267" class="m-label t-label annotation-text" text-anchor="start">像</text>
+    </g>
+    <g class="m-node m-note" id="m60c7ec__note__a66" data-role="annotation">
+      <text x="633.5" y="267" class="m-label t-label annotation-text" text-anchor="start">素</text>
+    </g>
+    <g class="m-node m-note" id="m60c7ec__note__a67" data-role="annotation">
+      <text x="650.5" y="267" class="m-label t-label annotation-text" text-anchor="start">缓</text>
+    </g>
+    <g class="m-node m-note" id="m60c7ec__note__a68" data-role="annotation">
+      <text x="667.5" y="267" class="m-label t-label annotation-text" text-anchor="start">冲</text>
+    </g>
+    <g class="m-node m-note" id="m60c7ec__note__a69" data-role="annotation">
+      <text x="72.5" y="289" class="m-label t-label annotation-text" text-anchor="start">2D</text>
+    </g>
+    <g class="m-node m-note" id="m60c7ec__note__a70" data-role="annotation">
+      <text x="98" y="289" class="m-label t-label annotation-text" text-anchor="start">矢</text>
+    </g>
+    <g class="m-node m-note" id="m60c7ec__note__a71" data-role="annotation">
+      <text x="115" y="289" class="m-label t-label annotation-text" text-anchor="start">量</text>
+    </g>
+    <g class="m-node m-note" id="m60c7ec__note__a72" data-role="annotation">
+      <text x="132" y="289" class="m-label t-label annotation-text" text-anchor="start">光</text>
+    </g>
+    <g class="m-node m-note" id="m60c7ec__note__a73" data-role="annotation">
+      <text x="149" y="289" class="m-label t-label annotation-text" text-anchor="start">栅</text>
+    </g>
+    <g class="m-node m-note" id="m60c7ec__note__a74" data-role="annotation">
+      <text x="166" y="289" class="m-label t-label annotation-text" text-anchor="start">器</text>
+    </g>
+    <g class="m-node m-note" id="m60c7ec__note__a75" data-role="annotation">
+      <text x="234" y="289" class="m-label t-label annotation-text" text-anchor="start">将点 、线 、多边形填充 、位图块直接写入同一块像素缓冲</text>
+    </g>
+    <g class="m-node m-note" id="m60c7ec__note__a76" data-role="annotation">
+      <text x="72.5" y="421" class="m-label t-label annotation-text" text-anchor="start">缩放</text>
+    </g>
+    <g class="m-node m-note" id="m60c7ec__note__a77" data-role="annotation">
+      <text x="115" y="421" class="m-label t-label annotation-text" text-anchor="start">(Zoom)、鼠标拖拽平移</text>
+    </g>
+    <g class="m-node m-note" id="m60c7ec__note__a78" data-role="annotation">
+      <text x="285" y="421" class="m-label t-label annotation-text" text-anchor="start">(Pan)、暂停 /倍速 、关键帧快照</text>
+    </g>
+    <g class="m-node m-note" id="m60c7ec__note__a79" data-role="annotation">
+      <text x="514.5" y="421" class="m-label t-label annotation-text" text-anchor="start">(Seek)、导出</text>
+    </g>
+    <g class="m-node m-note" id="m60c7ec__note__a80" data-role="annotation">
+      <text x="616.5" y="421" class="m-label t-label annotation-text" text-anchor="start">PNG/GIF</text>
+    </g>
+  </g>
+</svg>

@@ -1,0 +1,20 @@
+@echo off
+REM Build retrocore static library + probe with MSVC (x64).
+setlocal
+set "VSDIR=C:\Program Files\Microsoft Visual Studio\2022\Community\VC\Auxiliary\Build"
+call "%VSDIR%\vcvars64.bat" >nul 2>&1
+if errorlevel 1 (
+    echo [ERROR] Could not initialize x64 build environment.
+    exit /b 1
+)
+if not exist build mkdir build
+cl /nologo /O2 /W3 /EHsc /std:c++17 /DUNICODE /D_UNICODE /D_CRT_SECURE_NO_WARNINGS ^
+   /c src\retro_core.cpp /Fo:build\retro_core.obj /Iinclude /Isrc || exit /b 1
+cl /nologo /O2 /W3 /EHsc /std:c++17 /DUNICODE /D_UNICODE /D_CRT_SECURE_NO_WARNINGS ^
+   /c src\retro_ansi.cpp /Fo:build\retro_ansi.obj /Iinclude /Isrc || exit /b 1
+lib /nologo /out:build\retrocore.lib build\retro_core.obj build\retro_ansi.obj || exit /b 1
+cl /nologo /O2 /W3 /EHsc /std:c++17 /DUNICODE /D_UNICODE /D_CRT_SECURE_NO_WARNINGS ^
+   probe.cpp build\retrocore.lib /Fe:build\retro_probe.exe /Fo:build\probe.obj /Iinclude || exit /b 1
+echo.
+echo [OK] Built build\retrocore.lib and build\retro_probe.exe
+endlocal

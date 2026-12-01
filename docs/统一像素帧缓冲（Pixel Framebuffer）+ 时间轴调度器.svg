@@ -1,0 +1,157 @@
+<svg class="light" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 954.6 138" width="954.6" height="138" id="mcb2e21__root" data-diagram-type="ascii">
+  <style data-mercat-style="universal">.mercat text{font-family:'Google Sans',Roboto,Arial,sans-serif;fill:var(--m-text);dominant-baseline:central}.mercat .m-node .m-shape{fill:var(--m-node-fill);stroke:var(--m-node-stroke);stroke-width:1.5px}.mercat .m-edge .m-path{fill:none;stroke:var(--m-line);stroke-width:1.5px}.mercat .m-note .m-shape{fill:var(--m-note-fill);stroke:var(--m-note-stroke);stroke-width:1px}.mercat .m-note .m-label{fill:var(--m-note-text)}.mercat .t-label{font-size:13px;font-weight:500}</style>
+  <style data-mercat-style="theme-light">#mcb2e21__root{--m-bg:#ffffff;--m-text:#1f1f1f;--m-line:#545454;--m-node-fill:#f8f9fa;--m-node-stroke:#747775;--m-note-fill:#fef9e7;--m-note-stroke:#f39c12;--m-note-text:#1f1f1f}</style>
+  <style data-mercat-style="theme-dark">#mcb2e21__root.dark{--m-bg:#1f1f1f;--m-text:#e3e3e3;--m-line:#bfbfbf;--m-node-fill:#2d2e30;--m-node-stroke:#8e918f;--m-note-fill:#69550d;--m-note-stroke:#f39c12;--m-note-text:#e3e3e3}</style>
+  <style data-mercat-style="type">#mcb2e21__root .rect-pill{fill:var(--m-bg);stroke:var(--m-node-stroke);stroke-width:1.5px}#mcb2e21__root .label-text{fill:var(--m-text);font-size:13px;font-weight:500;white-space:pre}#mcb2e21__root .arrow-line,#mcb2e21__root .bus-line{fill:none;stroke:var(--m-line);stroke-width:1.5px;stroke-linecap:round;stroke-linejoin:round}#mcb2e21__root .annotation-text{fill:var(--m-text);font-size:12px;font-weight:500;white-space:pre}</style>
+  <style data-mercat-style="diagram">#mcb2e21__root text{font-family:Google Sans Mono, Roboto Mono, monospace}</style>
+  <g class="mercat mercat-ascii">
+    <defs>
+      <marker id="mcb2e21__mk-arrow" refX="9.45" refY="3.4" markerWidth="10.8" markerHeight="6.8" markerUnits="userSpaceOnUse" orient="auto-start-reverse">
+        <path d="M 0 0 L 10.8 3.4 L 0 6.8 Z" class="m-marker" fill="var(--m-line)" stroke="none"/>
+      </marker>
+    </defs>
+    <g class="m-node shape inner" id="mcb2e21__node__n0" data-role="step">
+      <rect x="15" y="15" width="157.5" height="20" rx="3" ry="3" class="m-shape rect-pill"/>
+      <text x="93.75" y="25" class="m-label t-label label-text" text-anchor="middle">输入文件 / 网络流</text>
+    </g>
+    <g class="m-node shape inner" id="mcb2e21__node__n1" data-role="step">
+      <rect x="270" y="37" width="132" height="20" rx="3" ry="3" class="m-shape rect-pill"/>
+      <text x="336" y="47" class="m-label t-label label-text" text-anchor="middle">字符网格状态机</text>
+    </g>
+    <g class="m-node shape inner" id="mcb2e21__node__n2" data-role="step">
+      <rect x="270" y="59" width="115" height="20" rx="3" ry="3" class="m-shape rect-pill"/>
+      <text x="327.5" y="69" class="m-label t-label label-text" text-anchor="middle">字符网格快照</text>
+    </g>
+    <g class="m-node shape inner" id="mcb2e21__node__n3" data-role="step">
+      <rect x="618.5" y="59" width="183" height="20" rx="3" ry="3" class="m-shape rect-pill"/>
+      <text x="710" y="69" class="m-label t-label label-text" text-anchor="middle">统一 RGBA 像素帧缓冲</text>
+    </g>
+    <g class="m-node shape inner" id="mcb2e21__node__n4" data-role="step">
+      <rect x="270" y="81" width="132" height="20" rx="3" ry="3" class="m-shape rect-pill"/>
+      <text x="336" y="91" class="m-label t-label label-text" text-anchor="middle">RIP 指令解释器</text>
+    </g>
+    <g class="m-edge" id="mcb2e21__edge__n0__a0__0" data-role="connector">
+      <line x1="42.75" y1="47" x2="59.75" y2="47" class="m-path bus-line"/>
+    </g>
+    <g class="m-edge" id="mcb2e21__edge__a0__n1__0" data-role="connector">
+      <line x1="234" y1="47" x2="268.65" y2="47" class="m-path arrow-line" marker-end="url(#mcb2e21__mk-arrow)"/>
+    </g>
+    <g class="m-edge" id="mcb2e21__edge__n1__a1__0" data-role="connector">
+      <line x1="402" y1="47" x2="436.65" y2="47" class="m-path arrow-line" marker-end="url(#mcb2e21__mk-arrow)"/>
+    </g>
+    <g class="m-edge" id="mcb2e21__edge__a6__pt__0" data-role="connector">
+      <line x1="561.25" y1="47" x2="578.25" y2="47" class="m-path bus-line"/>
+    </g>
+    <g class="m-edge" id="mcb2e21__edge__pt__a7__0" data-role="connector">
+      <line x1="42.75" y1="69" x2="59.75" y2="69" class="m-path bus-line"/>
+    </g>
+    <g class="m-edge" id="mcb2e21__edge__pt__n2__0" data-role="connector">
+      <line x1="234" y1="69" x2="268.65" y2="69" class="m-path arrow-line" marker-end="url(#mcb2e21__mk-arrow)"/>
+    </g>
+    <g class="m-edge" id="mcb2e21__edge__n2__a8__0" data-role="connector">
+      <line x1="385" y1="69" x2="436.65" y2="69" class="m-path arrow-line" marker-end="url(#mcb2e21__mk-arrow)"/>
+    </g>
+    <g class="m-edge" id="mcb2e21__edge__a13__n3__0" data-role="connector">
+      <line x1="557" y1="69" x2="617.15" y2="69" class="m-path arrow-line" marker-end="url(#mcb2e21__mk-arrow)"/>
+    </g>
+    <g class="m-edge" id="mcb2e21__edge__n3__a14__0" data-role="connector">
+      <line x1="801.5" y1="69" x2="836.15" y2="69" class="m-path arrow-line" marker-end="url(#mcb2e21__mk-arrow)"/>
+    </g>
+    <g class="m-edge" id="mcb2e21__edge__pt__a15__0" data-role="connector">
+      <line x1="42.75" y1="91" x2="59.75" y2="91" class="m-path bus-line"/>
+    </g>
+    <g class="m-edge" id="mcb2e21__edge__pt__n4__0" data-role="connector">
+      <line x1="234" y1="91" x2="268.65" y2="91" class="m-path arrow-line" marker-end="url(#mcb2e21__mk-arrow)"/>
+    </g>
+    <g class="m-edge" id="mcb2e21__edge__n4__a16__0" data-role="connector">
+      <line x1="402" y1="91" x2="436.65" y2="91" class="m-path arrow-line" marker-end="url(#mcb2e21__mk-arrow)"/>
+    </g>
+    <g class="m-edge" id="mcb2e21__edge__n0__pt__0" data-role="connector">
+      <line x1="42.75" y1="35" x2="42.75" y2="91" class="m-path bus-line"/>
+    </g>
+    <g class="m-edge" id="mcb2e21__edge__pt__pt__0" data-role="connector">
+      <line x1="578.25" y1="47" x2="578.25" y2="69" class="m-path bus-line"/>
+    </g>
+    <g class="m-edge" id="mcb2e21__edge__a24__pt__0" data-role="connector">
+      <line x1="671.75" y1="107.5" x2="671.75" y2="92.35" class="m-path arrow-line" marker-end="url(#mcb2e21__mk-arrow)"/>
+    </g>
+    <g class="m-edge" id="mcb2e21__edge__n4__a23__0" data-role="connector">
+      <path d="M 297.75 91 L 297.75 113 L 314.75 113" class="m-path bus-line"/>
+    </g>
+    <g class="m-node m-note" id="mcb2e21__note__a0" data-role="annotation">
+      <text x="72.5" y="47" class="m-label t-label annotation-text" text-anchor="start">.nfo / .ans parser</text>
+    </g>
+    <g class="m-node m-note" id="mcb2e21__note__a1" data-role="annotation">
+      <text x="446.5" y="47" class="m-label t-label annotation-text" text-anchor="start">字</text>
+    </g>
+    <g class="m-node m-note" id="mcb2e21__note__a2" data-role="annotation">
+      <text x="463.5" y="47" class="m-label t-label annotation-text" text-anchor="start">符</text>
+    </g>
+    <g class="m-node m-note" id="mcb2e21__note__a3" data-role="annotation">
+      <text x="480.5" y="47" class="m-label t-label annotation-text" text-anchor="start">光</text>
+    </g>
+    <g class="m-node m-note" id="mcb2e21__note__a4" data-role="annotation">
+      <text x="497.5" y="47" class="m-label t-label annotation-text" text-anchor="start">栅</text>
+    </g>
+    <g class="m-node m-note" id="mcb2e21__note__a5" data-role="annotation">
+      <text x="514.5" y="47" class="m-label t-label annotation-text" text-anchor="start">化</text>
+    </g>
+    <g class="m-node m-note" id="mcb2e21__note__a6" data-role="annotation">
+      <text x="531.5" y="47" class="m-label t-label annotation-text" text-anchor="start">器</text>
+    </g>
+    <g class="m-node m-note" id="mcb2e21__note__a7" data-role="annotation">
+      <text x="72.5" y="69" class="m-label t-label annotation-text" text-anchor="start">.xb parser</text>
+    </g>
+    <g class="m-node m-note" id="mcb2e21__note__a8" data-role="annotation">
+      <text x="446.5" y="69" class="m-label t-label annotation-text" text-anchor="start">字</text>
+    </g>
+    <g class="m-node m-note" id="mcb2e21__note__a9" data-role="annotation">
+      <text x="463.5" y="69" class="m-label t-label annotation-text" text-anchor="start">符</text>
+    </g>
+    <g class="m-node m-note" id="mcb2e21__note__a10" data-role="annotation">
+      <text x="480.5" y="69" class="m-label t-label annotation-text" text-anchor="start">光</text>
+    </g>
+    <g class="m-node m-note" id="mcb2e21__note__a11" data-role="annotation">
+      <text x="497.5" y="69" class="m-label t-label annotation-text" text-anchor="start">栅</text>
+    </g>
+    <g class="m-node m-note" id="mcb2e21__note__a12" data-role="annotation">
+      <text x="514.5" y="69" class="m-label t-label annotation-text" text-anchor="start">化</text>
+    </g>
+    <g class="m-node m-note" id="mcb2e21__note__a13" data-role="annotation">
+      <text x="531.5" y="69" class="m-label t-label annotation-text" text-anchor="start">器</text>
+    </g>
+    <g class="m-node m-note" id="mcb2e21__note__a14" data-role="annotation">
+      <text x="846" y="69" class="m-label t-label annotation-text" text-anchor="start">缩放 /平移显示</text>
+    </g>
+    <g class="m-node m-note" id="mcb2e21__note__a15" data-role="annotation">
+      <text x="72.5" y="91" class="m-label t-label annotation-text" text-anchor="start">.rip parser</text>
+    </g>
+    <g class="m-node m-note" id="mcb2e21__note__a16" data-role="annotation">
+      <text x="446.5" y="91" class="m-label t-label annotation-text" text-anchor="start">2D</text>
+    </g>
+    <g class="m-node m-note" id="mcb2e21__note__a17" data-role="annotation">
+      <text x="472" y="91" class="m-label t-label annotation-text" text-anchor="start">矢</text>
+    </g>
+    <g class="m-node m-note" id="mcb2e21__note__a18" data-role="annotation">
+      <text x="489" y="91" class="m-label t-label annotation-text" text-anchor="start">量</text>
+    </g>
+    <g class="m-node m-note" id="mcb2e21__note__a19" data-role="annotation">
+      <text x="506" y="91" class="m-label t-label annotation-text" text-anchor="start">光</text>
+    </g>
+    <g class="m-node m-note" id="mcb2e21__note__a20" data-role="annotation">
+      <text x="523" y="91" class="m-label t-label annotation-text" text-anchor="start">栅</text>
+    </g>
+    <g class="m-node m-note" id="mcb2e21__note__a21" data-role="annotation">
+      <text x="540" y="91" class="m-label t-label annotation-text" text-anchor="start">化</text>
+    </g>
+    <g class="m-node m-note" id="mcb2e21__note__a22" data-role="annotation">
+      <text x="557" y="91" class="m-label t-label annotation-text" text-anchor="start">器</text>
+    </g>
+    <g class="m-node m-note" id="mcb2e21__note__a23" data-role="annotation">
+      <text x="327.5" y="113" class="m-label t-label annotation-text" text-anchor="start">若遇到</text>
+    </g>
+    <g class="m-node m-note" id="mcb2e21__note__a24" data-role="annotation">
+      <text x="387" y="113" class="m-label t-label annotation-text" text-anchor="start">RIP 文本窗口指令，直接调用字符光栅化器画进指定矩形区域</text>
+    </g>
+  </g>
+</svg>

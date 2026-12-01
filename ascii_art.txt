@@ -1,0 +1,3200 @@
+ASCII Art 种类与规范 - Google Search
+
+
+ 跳到主要内容无障碍功能帮助
+
+ AI 模式
+
+ 全部
+
+ 图片
+
+ 视频
+
+ 新闻
+
+ 更多
+
+ 升级
+
+
+
+
+ 跳至设置
+
+
+ 笔记本电脑
+
+ 近期话题
+
+ 设置
+
+
+
+ AI 模式对话：ASCII Art 种类与规范
+
+ 您说：ascii art 各种种类,比较 xb ans nfo 格式规范,如何渲染显
+ 示,放大缩小,平移
+
+ ascii art 各种种类,比较 xb ans nfo 格式规范,如何渲染显示,放大缩小,平移
+
+ 下午3:47
+
+
+ AI 模式针对“ascii art 各种种类，比较 xb ans nfo 格式规范，如何渲染显示，放大缩
+ 小，平移”的回复
+字符画（ASCII Art）通常指用文本字符拼出图形或版面的艺术形式，常见于终端、BBS、代码注
+释与发行说明中。
+
+一、ASCII Art 的主要种类
+
+  纯 7-bit ASCII 字符画：仅使用标准 ASCII（ 0x20 – 0x7E ）字符（如 @ 、 # 、 * 、
+  + 、 - 、 . 、空格），跨平台兼容性最好，常见于邮件、代码注释和 RFC 文档。
+
+  CP437 扩展 ASCII / 线框块字符画：使用 IBM Code Page 437（共 256 字符）中的制表符
+  （ ─│┌┐└┘├┤┬┴┼ ）和灰度块字符（ ░▒▓█ ），常用于 DOS 界面与 NFO 文件。
+
+  ANSI Art（含 ANSImation）：在 CP437 字符基础上加入 ANSI 转义序列（如 \x1b[...m
+  控制 16 色前景色、8 色背景色及闪烁/高亮，或光标定位序列），支持静态彩绘与逐帧光标
+  动画。
+
+  艺术字 / 标题字（如 FIGlet）：将普通英文或符号转换为多行大型块状字母，常用于命令行
+  横幅和启动 Logo。
+  图像转字符画：将位图缩放并映射为字符，常见做法包括按像素亮度映射字符密度、边缘检
+  测（Sobel 等）画轮廓，或结合前/背景色做彩色块/字符渲染。
+
+  Unicode / Braille 点阵字符画：利用 Unicode 块元素或盲文点阵（ U+2800 – U+28FF ，每个
+  字符含 2×4 点阵）提高终端下的局部精细度。
+
+
+
+
+二、XB、ANS 与 NFO 格式规范对比
+
+
+ 维      .xb （XBin，eXtended                            .nfo （Scene
+                               .ans （ANSI Art）
+ 度    BIN）                                           Info 文本）
+
+ 文
+                               带控制序列的字节流（基           纯文本字节流（常
+ 件    二进制格式（1996 年由
+                               于 ANSI X3.64 / DOS    见于软件/介质发行
+ 本    ACiD 提出，继承 BIN）
+                               ANSI.SYS ）            说明）
+ 质
+
+ 字    索引字符 + 属性字节；可内
+                                                     经典场景多为
+ 符    嵌自定义点阵字体（如 1–32          传统以 CP437 为主，配合
+                                                     CP437；现代工具
+ 编    扫描线高，256 或 512 字         ESC 转义序列
+                                                     也需兼容 UTF-8
+ 码    形）
+
+ 色
+                               16 前景色 + 8 背景色，支      多数纯 .nfo 无颜
+ 彩    VGA 文本模式 16 色，支持
+                               持闪烁位或 iCE 扩展高亮        色转义序列，靠字
+ 能    ��定义调色板与可选压缩
+                               背景                    符明暗与排版层次
+ 力
+
+ 画
+                               依赖换行、光标移动或文           通常按固定列宽排
+ 布    显式记录宽高（最大可达
+                               件尾 SAUCE 元数据中的        版（如 80 列），
+ 尺    65536×65536 字符格）
+                               宽度提示                  靠换行符分界
+ 寸
+
+ 元    文件头标志与标志位                常见文件末尾附加              一般无固定二进制
+ 数                             SAUCE（128 字节记录标       头，信息写在正文
+ 据                                                   排版中
+ 维     .xb （XBin，eXtended                           .nfo （Scene
+                              .ans （ANSI Art）
+ 度     BIN）                                        Info 文本）
+                             题、作者、团队、宽度与
+                             标志）
+
+
+规范参考：XBIN 格式说明、SAUCE 元数据规范、ANSI 艺术与标准起源。
+
+
+
+三、如何渲染显示、放大缩小与平移
+
+1. 渲染显示
+
+  等宽对齐与编码解码：先按正确编码（如 CP437 或 UTF-8）解码字节并剥离尾部元数据（如
+  SAUCE）；必须使用等宽字体，并严格控制行高与字宽比例，否则制表符和对齐会错位。
+
+  终端/文本控件渲染：纯文本或 .ans 可交由支持 ANSI 转义序列与 CP437 的终端/查看器渲
+  染（如 NFO File Viewer）。
+  图形画布（Canvas / WebGL / 离屏位图）渲染：将每个字符格 (col, row) 映射到像素坐
+  标 (x0, y0) ，绘制背景矩形后再绘制对应字形；若 .xb 自带自定义字体或调色板，需按其
+  字形位图与调色板取色绘制。
+
+2. 放大缩小（Zoom）
+
+  矢量/字体缩放（推荐保持清晰）：在 HTML/CSS、Canvas 或 GUI 渲染中，调整字体大小
+  （ font-size ）或对图形上下文应用缩放变换 scale(sx, sy) ，重绘字符字形，边缘保持清
+  晰。
+  视口/图片缩放：若已渲染为位图或使用 CSS transform: scale() ，放大时可能出现锯齿或
+  模糊；缩小过小会导致细密字符糊成一团。
+  字符级重采样（动态适配宽度）：当终端窗口变窄时，可按目标列数重新对源图像或高密度
+  字符网格进行块平均/采样，生成更少列数的字符画，而不是单纯折行破坏构图。
+
+3. 平移（Pan）
+
+  滚动容器平移：将宽幅或长幅字符画放在固定大小的视口容器中，关闭自动换行（ white-
+  space: pre / 禁用折行），通过调整水平/垂直滚动条位置（ scrollLeft 、 scrollTop ）实
+  现平移。
+  画布矩阵平移与裁剪：在 Canvas 或 WebGL 中维护视口偏移量 (offsetX, offsetY) ，绘制
+  前执行 translate(offsetX, offsetY) ，并只渲染落在当前视口矩形内的行列范围（视口裁
+  剪），在超大画布（如宽幅 .xb ）下能显著提升帧率。
+
+如果想进一步落到具体实现或文件处理，请告诉我：
+
+  你的 使用场景（网页前端、终端工具、游戏/图像引擎或复古文件查看器）
+
+  偏好的 技术栈或目标格式（如 JavaScript/Canvas、Python、C/C++，或 .xb / .ans /
+  .nfo ）
+我可以为你提供对应的解析思路或代码示例。
+
++16 个
+
+
+您说：有ascii art 动画的标准吗?有程序和example文件吗?
+
+有ascii art 动画的标准吗?有程序和example文件吗?
+
+下午3:48
+
+
+AI 模式针对“有ascii art 动画的标准吗？有程序和example文件吗？”的回复
+
+[突显文字开始] ASCII Art 动画并没有单一的官方国际统一标准，但历史上和现代工程中形成了
+几类事实标准（De facto standards）与通用文件格式 [突显文字结束] 。
+
+
+
+
+一、常见的 ASCII Art 动画“标准”与格式
+
+
+ 类型/格式          核心机制与文件特征               典型扩展名 / 协议     特点与局限
+
+                                                       早期 BBS 与 DEC
+                                                       终端的标准；无内
+                依托 ANSI X3.64 / VT100
+                                                       置时间戳，靠当年
+                转义序列（如 \x1b[H 归
+                                                       调制解调器波特率
+ VT100 / ANSI   位、 \x1b[y;xH 光标定        .vt 、 .ans
+                                                       （如 9600 bps）或
+ 终端流            位、擦除指令与颜色               （ANSImation）
+                                                       填充空字符控制速
+                码），将控制指令与字符
+                                                       度，在现代终端直
+                混排成字节流。
+                                                       接输出会瞬间播
+                                                       完。
+
+                纯文本按固定行数切帧，
+                每帧首行写帧延迟数值，                            结构极简、易解
+ Asciimation    后接固定行数的画面文本                            析，适合单色纯文
+ 固定行高帧格         （如经典《星球大战》              .txt           本逐帧播放，但缺
+ 式              ASCII 版采用“1 行延迟 +                      乏标准色彩和音频
+                13 行画面”共 14 行一                         元数据。
+                帧）。
+
+                现代终端录制规范，采用
+                                                       目前最成熟的带精
+                NDJSON（每行一个
+                                                       确时间轴与色彩的
+ asciicast      JSON），文件头记录宽            .cast          终端动画格式，
+ (asciinema)    高与环境，后续每行记录
+                                                       Web 与 CLI 生态完
+                [时间戳, "o", "带ANSI转
+                                                       善。
+                义的终端输出"] 。
+ 类型/格式         核心机制与文件特征             典型扩展名 / 协议      特点与局限
+
+               传统 .ans 末尾附加
+               SAUCE 元数据块（标记
+ SAUCE 增强                                            兼顾老牌 BBS 归档
+               ANSiMation 数据类型及
+ 型 ANSI / 定制                          .ans 、 .3a     兼容与现代逐帧编
+               宽高等），或现代专用文
+ 动画格式                                                辑需求。
+               本动画格式（如支持帧头
+               与调色板的 3a 格式）。
+
+
+
+
+二、常用制作、播放与渲染程序
+
+  终端编辑器与制作工具
+     Durdraw：运行在现代终端里的动画编辑器，支持逐帧绘制、时间轴、Unicode 块字
+     符、256 色与鼠标操作，可直接导出为动画或转换格式。
+     Playscii：开源的 ASCII / 像素画与动画创作工具，支持自定义字符集与多帧导出。
+
+  网页端可视化编辑器与动画库
+     ASCII Motion：开源浏览器端 ASCII 动画制作工具，支持逐帧手绘、程序化生成及图片/
+     视频转字符动画。
+
+     ASCII Magic Animated Library：提供数百个开源（MIT 协议）动态 ASCII 作品，支持
+     终端预览（ npx ascii-magic-art ）、前端组件嵌入及导出 GIF/视频。
+
+  播放器与限速工具
+     asciinema：用于录制与回放 .cast 文件（ asciinema play ），支持倍速与暂停。
+
+     pv（Pipe Viewer）：在 Linux/macOS 终端中播放老式 .vt / .ans 动画时，可用 pv -
+     q -L 960 < file.vt 模拟 9600 波特率限速播放，解决画面一闪而过的问题。
+
+
+
+
+三、可直接获取的 Example 文件与在线示例
+
+1. 经典 VT100 历史动画归档
+     Textfiles VT100 Art and Animations：收录了大量 1970–1990 年代的 .vt 动画原文件
+     （如 Bambi vs Godzilla、Star Trek 等），下载后可用 pv 限速或兼容模拟终端观看。
+
+2. 微软官方帧格式示例仓库
+     MicrosoftDocs ASCII Animation Sample：包含标准的 cells.txt （每帧 1 行帧数 +
+     13 行字符画的经典结构）及对应的控制台播放源码。
+
+3. 一行命令在终端看在线 ASCII 动画
+     在支持 curl 的终端中运行 curl -L ascii.live/forrest 或通过 ssh -p 2222
+     guest@telehack.com 登录后输入 starwars ，即可直接观看实时流式 ASCII 动画。
+
+4. Curated 资源合集
+        GitHub ASCII Art Collection：汇总了多种静态与动态终端 ASCII 服务地址及示例链
+        接。
+
+如果你想自己写播放器或解析这些动画，可以告诉我：
+
+   目标 运行环境（Windows 控制台/终端、Linux/WSL 终端，还是浏览器 Canvas/网页）
+
+   偏好的 编程语言（如 C/Pascal、Rust、Python 或 JavaScript）
+
+我可以提供对应格式的解析器或限速渲染示例。
+
++10 个
+
+
+您说：如何观看这些 动画呢 ssh -o StrictHostKeyChecking=no
+watch.ascii.theater - stream free text-based movies in your
+terminal curl https://asciitv.fr — watch Star Wars in terminal
+via curl (source) nc towel.blinkenlights.nl 23 — watch Star
+Wars in terminal via netcat (also works with telnet) ssh
+movie.gabe565.com - watch Star Wars with playback controls
+in terminal via ssh
+
+如何观看这些 动画呢 ssh -o StrictHostKeyChecking=no watch.ascii.theater - stream free text-
+based movies in your terminal curl https://asciitv.fr — watch Star Wars in terminal via curl
+(source) nc towel.blinkenlights.nl 23 — watch Star Wars in terminal via netcat (also works with
+telnet) ssh movie.gabe565.com - watch Star Wars with playback controls in terminal via ssh
+
+下午5:59
+
+
+AI 模式针对“如何观看这些 动画呢 ssh -o StrictHostKeyChecking=no
+watch.ascii.theater - stream free text-based movies in your terminal curl
+https://asciitv.fr — watch Star Wars in terminal via curl (source) nc
+towel.blinkenlights.nl 23 — watch Star Wars in terminal via netcat (also works with
+telnet) ssh movie.gabe565.com - watch Star Wars with playback controls in terminal
+via ssh”的回复
+
+你列出的这几条命令本身就是直接观看终端 ASCII 动画的完整指令，只需打开电脑的命令行终
+端（Terminal / PowerShell / CMD），粘贴其中任意一条按回车即可观看。
+
+
+
+
+一、各命令的使用方式与体验区别
+                                使用的协
+命令                                         观看体验与特点
+                                议 / 工具
+
+ssh -o                                     连接后自动跳过指纹确认并开始播
+StrictHostKeyChecking=no        SSH        放，部分站点支持按键选片或交互菜
+watch.ascii.theater                        单。
+
+                                           由当前页面展示的 gabe565/ascii-
+ssh movie.gabe565.com （或页面                 movie 驱动，支持交互控制（如键盘/
+                                SSH
+中的 ssh starwarstel.net ）                   鼠标暂停、快进/快退、查看进度
+                                           条）。
+
+                                           经典的纯文本流式播放，连上即播；
+ nc towel.blinkenlights.nl 23   Netcat /   由于使用明文传输，无法交互控制进
+（或 telnet starwarstel.net ）     Telnet     度，且部分公共服务器可能因年代久
+                                           远出现连接超时。
+
+                                           无需 SSH 或 Telnet，通过 HTTP 流持
+                                HTTPS
+ curl https://asciitv.fr                   续接收并刷新终端画面，适合防火墙
+                                (curl)
+                                           限制了 22 / 23 端口的网络环境。
+
+
+
+
+二、不同操作系统的操作步骤
+
+1. macOS / Linux：
+     打开系统自带的 终端（Terminal）。
+
+     系统默认已内置 ssh 、 curl 和 nc ，直接粘贴上述命令运行即可。
+
+2. Windows 10 / 11：
+     打开 Windows 终端（Windows Terminal） 或 PowerShell（系统默认已内置 ssh 和
+     curl ）。
+
+     推荐使用 ssh movie.gabe565.com 或 curl https://asciitv.fr （Windows 默认未开
+     启 telnet 客户端，也未内置 nc ）。
+
+
+
+
+三、观看时的实用技巧（避免画面错乱）
+
+ 调整终端窗口大小：大多数经典 ASCII 电影（如《星球大战》）的标准画幅为 80 列 × 24
+ 行。播放前请将终端窗口拉大到至少该尺寸，否则字符会自动折行导致画面撕裂。
+
+ 使用等宽字体：确保终端字体设置为等宽字体（如 Consolas、JetBrains Mono、Menlo、SF
+ Mono），否则图形比例会变形。
+
+ 如何退出播放：
+     如果画面没有响应键盘退出键（如 q 或 Esc ），直接按 Ctrl + C 即可强制断开连接
+     并退回命令行提示符。
+  本地离线运行：如果你有安装 Docker，也可以直接运行当前页面中的本地命令观看，无需
+  联网依赖外部服务器：
+  bash
+
+     docker run --rm -it ghcr.io/gabe565/ascii-movie play
+
+
+
+  请谨慎使用此类代码。
+
+如果在连接或显示时遇到问题，可以告诉我：
+
+  你使用的 操作系统与终端工具（如 Windows PowerShell、macOS Terminal、iTerm2 等）
+  遇到的具体 报错信息或显示异常（如连接超时、端口被拒、画面乱码）
+
+我可以帮你排查连接或调整终端参数。
+
+
+您说：有观看的app吗?我的winterminal看是画面乱码
+
+有观看的app吗?我的winterminal看是画面乱码
+
+下午5:59
+
+
+AI 模式针对“有观看的app吗？我的winterminal看是画面乱码”的回复
+
+在 Windows Terminal 中出现画面乱码或错位，通常是因为传统 ANSI 动画使用 CP437 编码
+（非中文 Windows 默认的 GBK 936 或 UTF-8）、PowerShell 的 curl 别名冲突，或者窗口宽
+高小于 80×24 导致折行。 你可以直接通过专用客户端软件观看，也可以在 Windows Terminal
+中调整设置解决。
+
+
+
+
+一、专门观看终端 ASCII / ANSI 动画的 Windows 软件
+
+ 1. SyncTERM（强烈推荐）
+      定位：开源的跨平台复古 BBS 专用终端客户端（支持 Windows、Linux、macOS），原
+      生支持 Telnet、SSH、RAW 连接。
+
+      优势：内置标准 IBM CP437 字符集与 43 种复古点阵字体，完美解析 ANSI 控制序列和
+      动画速率（Baud rate pacing），不会出现字符集乱码或方块错位。
+
+      用法：打开后按 Insert 新建连接，协议选 Telnet 或 SSH ，填入地址（如
+      towel.blinkenlights.nl 或 ://gabe565.com ），屏幕模式保持默认的 80x25 /
+      CP437 ，回车即可正常观看。
+
+
+ 2. NetRunner / Qodem
+      同样是面向经典 ANSI BBS 的终端软件，对 CP437 和传统 23 端口 Telnet 动画流兼容性
+      极佳。
+
+ 3. 本地文件播放器（看下载好的 .ans / .vt 动画）
+    ANSiMat：支持 Windows 的图形化 ANSI 动画查看器，内建调制解调器波特率模拟，可
+    按原速回放下载到本地的 .ans 动画文件，还能导出为视频或序列帧。
+
+    PabloDraw：老牌跨平台 ANSI/ASCII 编辑器与查看器，支持逐帧查看和播放带动画的
+     .ans 文件。
+
+
+
+
+二、为什么 Windows Terminal 看会乱码，如何解决？
+
+Windows Terminal 出现“乱码”通常对应以下三种具体现象，可按现象排查：
+
+现象 1：屏幕刷出一堆 \e[2J 、 [31m 等原始转义字符，或画面不停向下刷屏不清屏
+
+  原因：Windows 10/11 旧版控制台主机或部分子进程未默认开启虚拟终端序列处理
+  （VT100），或者在 PowerShell 中直接输入 curl 调用了系统的 Invoke-WebRequest （它不
+  会像原生 curl.exe 那样直接流式输出转义字符）。
+
+  解决方法：
+    使用 curl 时务必带上 .exe 后缀并加上 -N （禁用缓冲）：
+    powershell
+
+      curl.exe -N https://asciitv.fr
+
+
+
+    请谨慎使用此类代码。
+    开启全局虚拟终端支持（以管理员身份运行 CMD 执行一次，之后重启终端）：
+    cmd
+
+      reg add HKCU\Console /v VirtualTerminalLevel /t REG_DWORD /d 1 /f
+
+
+
+    请谨慎使用此类代码。
+
+现象 2：框线、阴影块（ ░▒▓█ ）变成中文汉字（如 葺 、 岸 ）或问号 ？
+
+  原因：简体中文 Windows 终端默认代码页是 GBK (936)，而老牌 Telnet/ANSI 动画发送的
+  是单字节 CP437 编码，两个单字节拼在一起就被错误解码成了汉字。
+
+  解决方法：
+    在运行命令前，先在当前标签页把代码页切换为 437 （美式英语/DOS 扩展字符集）或
+     65001 （UTF-8，视具体服务器而定）：
+
+    cmd
+
+      chcp 437
+
+
+
+    请谨慎使用此类代码。
+
+    如果是 ssh ://gabe565.com 这类现代 Go 编写的服务器，则使用 UTF-8：
+    cmd
+         chcp 65001
+
+
+
+     请谨慎使用此类代码。
+
+现象 3：画面没有怪字，但图形全散架、斜着撕裂
+
+  原因：Windows Terminal 默认窗口尺寸与动画预设的 80 列 × 24 行 不匹配，导致行尾自动
+  折行，或者字体非严格等宽。
+
+  解决方法：
+     连接前手动将 Windows Terminal 窗口拉大（或按 Ctrl + - 缩小字号），确保宽度大于
+     80 列、高度大于 25 行。
+
+     在 Windows Terminal 设置中确认所用字体为等宽字体（如 Cascadia Mono 、
+     Consolas 、 Sarasa Term SC 等）。
+
+为了更准确地帮你解决，你可以告诉我：
+
+  你在 Windows Terminal 中具体运行的是 哪一条命令
+
+  看到的乱码具体长什么样（例如是 出现大量汉字/方块，还是 显示 [H 、 [37m 等代码，或
+  是 图形折行错位）
+
+
+您说：有一个方便的app,在终端或者自带gui观看这些动画文件
+或steam
+
+有一个方便的app,在终端或者自带gui观看这些动画文件或steam
+
+下午6:01
+
+
+AI 模式针对“有一个方便的app，在终端或者自带gui观看这些动画文件或steam”的回复
+
+如果想要一个同时支持直接看本地动画文件（ .ans / .vt / .cast / 文本帧）又能流畅连接在
+线流媒体（SSH / Telnet / HTTP Stream）的工具，首选结合本地自带的现代终端播放器与复古
+专用客户端，或直接用自带内置渲染器的 GUI 工具。
+
+针对不同使用习惯，以下几款最省心的“一站式”程序可以直接满足需求：
+
+
+
+
+一、自带独立 GUI、开箱即用（零终端配置烦恼）
+
+这类软件自带渲染引擎与标准字体，不依赖 Windows Terminal 的编码或字体设置，彻底告别乱
+码：
+
+ 1. SyncTERM（推荐用于在线流媒体：Telnet / SSH / RAW）
+     特点：自带独立复古图形窗口（SDL/OpenGL 渲染），内置标准 IBM CP437 字体与完整
+     ANSI 色彩/光标引擎，自带连接管理器。
+     用法：打开软件即可保存书签（如 towel.blinkenlights.nl 、 ://gabe565.com ），选
+     择协议（Telnet 或 SSH）双击直接观看，支持调整窗口缩放和模拟传输速率，也可直接
+     加载本地 .ans 文件。
+
+2. PabloDraw（推荐用于本地动画文件： .ans / .xb / .txt ）
+     特点：跨平台桌面 GUI 程序（支持 Windows），既是编辑器也是播放器。
+
+     用法：直接拖入本地的 ANSI 动画文件（ANSImation）或 .xb 文件，自带时间轴与播放
+     控制，无需担心行宽折行或编码错乱。
+
+
+
+
+二、终端内直接运行的全能工具（CLI / TUI）
+
+如果你喜欢留在命令行里操作，可以用下面两款现代跨平台工具，它们自带渲染缓冲和交互控
+制：
+
+1. ascii-movie（支持在线流 + 本地播放，带进度条与鼠标控制）
+     特点：前面提到的 Go 语言播放器，除了服务端模式，它本身就是一个自带 TUI 界面的
+     本地播放器，支持暂停、快进/快退、时间轴拖动。
+
+     如何安装与使用：
+        如果已安装 Go，直接运行 go install ://github.com ，然后执行 ascii-movie
+        play 即可直接播放内置《星球大战》或指定的本地电影文件。
+
+        Windows 下也可以从其 GitHub Releases 页面直接下载编译好的 .exe 单文件运
+        行。
+
+2. asciinema / agg（现代终端动画标准播放器）
+     特点：专门播放 .cast 录制文件，支持调节播放倍速（ -s 2 ）、暂停（空格键）以及
+     直接在线播放网页流（ asciinema play https://asciinema.org ）。
+
+     Windows 提示：Windows 下推荐使用 Rust 编写的跨平台兼容版客户端或直接在 WSL2
+     中通过包管理器安装 asciinema ，配合 chcp 65001 即可完美显示。
+
+
+
+
+三、最省事的一键防乱码启动方式（针对 Windows Terminal）
+
+如果你不想额外装大型软件，只是想让 Windows Terminal 稳定看所有在线流，可以在 WSL2
+（Ubuntu） 或原生命令行里按以下方式操作：
+
+  看在线流（最稳妥组合）：
+     现代 UTF-8 流（如 ssh ://gabe565.com 、 curl.exe -N https://asciitv.fr ）：先执
+     行 chcp 65001 ，再把 Windows Terminal 窗口拉宽到 80 列以上。
+
+     老式 CP437 流（如 towel.blinkenlights.nl ）：先执行 chcp 437 ，再连接。
+
+  看本地下载的 .vt / .ans 动画文件：
+     在 WSL2 终端中安装 pv （ sudo apt install pv ），用以下命令按原版调制解调器速
+     度播放本地文件，不会一闪而过也不会乱码（将终端编码设为 IBM437 或在 luit 下运
+        行）：
+        bash
+
+          pv -q -L 960 你的动画文件.vt
+
+
+
+        请谨慎使用此类代码。
+
+如果你有特定偏好的使用方式，我可以帮你进一步推荐或配置：
+
+  你更倾向于 独立桌面 GUI 软件，还是 Windows / WSL2 终端内的命令行工具？
+  你手头主要想看 在线流（SSH/Telnet/网址），还是 本地下载的 .vt / .ans / .cast 文
+  件？
+
+
+您说：渲染 ans nfo 文件和渲染 xbin文件有什么不同?二者可以
+共用代码吗?
+
+渲染 ans nfo 文件和渲染 xbin文件有什么不同?二者可以共用代码吗?
+
+上午12:17
+
+
+AI 模式针对“渲染 ans nfo 文件和渲染 xbin文件有什么不同？二者可以共用代码吗？”的
+回复
+
+渲染 .ans / .nfo 与渲染 .xb （XBin）的最大不同在于“解析（Parsing）”阶段：前者是面向
+“终端状态机”的流式解码，后者是面向“显存快照”的二进制数据结构读取；但一旦解析为统一的
+字符网格（Character Grid），二者的“光栅化绘制（Rendering）”后端代码几乎可以 100% 共
+用。
+
+
+
+
+一、解析与渲染的核心差异对比
+
+
+ 阶段 /          .ans / .nfo （流式文本/转义序
+                                         .xb （XBin 结构化二进制）
+ 维度            列）
+
+               状态机模拟（Stateful Parser）：
+                                         直接内存映射（Struct/Grid）：文件头明
+ 1. 解          必须维护虚拟光标位置 (x, y) 、
+                                         确给出画布宽高 Width × Height ，数据
+ 析模            当前前景色/背景色、高亮/闪烁属
+                                         区直接按行存储每个格子的 [字符索引,
+ 型             性，逐字节解释 \x1b[... 指令、
+                                         属性字节] （支持可选 RLE 游程压缩）。
+               回车换行与自动折行。
+
+ 2. 画          动态增长：预先不知道总行数（除
+                                         静态已知：读取前 11 字节文件头即可立
+ 布尺            非读取末尾 SAUCE 元数据），宽
+                                         刻分配 Width × Height 的二维数组内
+ 寸确            度通常默认 80 列，高度随内容和
+                                         存。
+ 定             光标移动动态扩展。
+
+ 3. 字          依赖外部预设字体：文件本身不包           支持内嵌自定义字体：若文件头 Flags
+ 体字            含字形像素，必须使用系统或渲染           包含 Font 标志，文件内自带 256 或
+  阶段 /         .ans / .nfo （流式文本/转义序
+                                                .xb （XBin 结构化二进制）
+  维度          列）
+  形来          器自带的 IBM CP437 字体（如               512 个字符的原始位图点阵（高度 1–32
+  源           8×16 或 9×16 点阵）。                  像素），必须按内置字形渲染。
+
+  4. 调                                          支持自定义 16 色调色板：若 Flags 包含
+              固定标准 CGA/VGA 16 色（支持
+  色板                                            Palette 标志，文件内自带 48 字节
+              iCE Color 将背景闪烁位转为 16 种
+  （颜                                            （16 色 × RGB 各 6-bit）自定义调色板，
+              高亮背景色）。
+  色）                                            需覆盖默认 16 色。
+
+
+
+
+二、架构设计：如何最大化共用代码？
+
+在工程实现（如著名的开源渲染库 libansilove ）中，通常采用 “多前端解析器 + 统一中间表
+示（IR）+ 单一渲染器” 的两段式架构。
+
+1. 不可共用的部分：格式解析层（Parser / Decoder）
+
+你需要为不同格式编写独立的解析函数，但它们的输出目标完全一致：
+
+       parse_nfo(bytes) ：最简单，固定使用默认 CP437 字体和黑底白字属性，只需处理换行符
+       （ \r\n ）和按列宽换行，填满字符网格。
+
+       parse_ans(bytes) ：实现一个轻量级 ANSI X3.64 状态机，处理光标移动
+       （ H/f/A/B/C/D ）、清屏（ 2J ）和颜色属性（ m ），每写入一个可见字符，就在对应坐标
+       填入 { char_code, fg_color, bg_color } 。
+
+       parse_xbin(bytes) ：读取 11 字节文件头（魔数 XBIN\x1a 、宽高、字体高度、Flags）；
+       若有自定义调色板则覆盖默认调色板；若有内嵌字体则解码位图替换默认字体表；最后解压
+       （若启用 RLE）并直接拷贝网格数据。
+
+2. 100% 可共用的部分：统一画布模型与光栅化渲染器（Renderer）
+
+所有解析器最终都输出同一个标准数据结构（Render Context / FrameBuffer）：
+
+text
+
+
+  统一中间数据模型 (CanvasBuffer):
+  ├── width, height          // 字符列数与行数
+  ├── font_width, font_height// 单个字符的像素尺寸（如 8x16）
+  ├── glyph_bitmap[512][32] //  字形位图（默认加载 CP437， XBin 可覆盖它）
+  ├── palette[16]                 颜色表（默认 VGA 16 色， XBin 可覆盖它）
+                             // RGB
+  └── cells[height][width]   // 二维网格，每格含 { glyph_id, fg_idx, bg_idx }
+
+请谨慎使用此类代码。
+
+共用渲染流程（无论是 Canvas、WebGL 还是导出 PNG 位图）：
+ 1. 根据 width * font_width 和 height * font_height 创建目标画布。
+
+ 2. 遍历 cells[y][x] ：
+      先用 palette[cell.bg_idx] 填充背景矩形。
+
+      再读取 glyph_bitmap[cell.glyph_id] 的每一位（bit 1 用 palette[cell.fg_idx] 绘
+      制像素，bit 0 保持透明）。
+
+ 3. 缩放与平移逻辑也完全作用在这个统一的 CanvasBuffer 上，无需关心底层原本是
+   .nfo 、 .ans 还是 .xb 。
+
+
+
+
+三、需要注意的细节陷阱
+
+  512 字符模式（XBin 特有）：当 .xb 开启 512Chars 标志时，属性字节中原本用于“前景色
+  高亮”的最高位（bit 3）会被借用来索引第 256–511 个字形，此时前景色只有 8 种，共用渲
+  染层只需在取色和取字形索引时加一个判断分支即可。
+
+  9 像素宽兼容（Line Graphics / 9-bit Font）：传统 VGA 文本模式在渲染 CP437 时，对于
+   0xC0–0xDF 范围的制表符，会把第 8 列像素复制到第 9 列以保证横向线条无缝连接；XBin
+  通常是严格 8 像素宽（不复制第 9 列），在渲染层增加一个 use_9th_bit 开关即可兼容。
+
+如果你准备自己动手写这套解析与渲染器，可以告诉我：
+
+  你计划使用的 编程语言与图形界面库（例如 TypeScript + HTML5 Canvas、Python +
+  Pillow/Pygame、Rust 或 C/C++）
+
+  需要支持到什么程度（例如是否需要支持 SAUCE 元数据解析 或 ANSI 动画帧播放）
+
+我可以为你提供该语言的 CanvasBuffer 核心结构与解析/渲染代码骨架。
+
+
+您说：而矢量脚本语言 rip格式的图呢?还有那种动画呢?可以用
+一个程序吗
+
+而矢量脚本语言 rip格式的图呢?还有那种动画呢?可以用一个程序吗
+
+上午12:20
+
+
+AI 模式针对“而矢量脚本语言 rip格式的图呢？还有那种动画呢？可以用一个程序吗”的
+回复
+
+RIP（Remote Imaging Protocol，常见扩展名 .rip ）与字符画完全不同，它是 1990 年代
+BBS 时代基于“矢量绘图指令脚本”的图形协议。要在一个程序中同时渲染 .nfo / .ans / .xb 字
+符画和 [突显文字开始] .rip 静态图/动画，完全可行，但必须把底层渲染目标从“字符网格”升
+级为“像素级帧缓冲（Pixel Framebuffer）”或矢量画布。 [突显文字结束]
+一、RIP 格式与动画的核心原理
+
+RIPscrip（主要是 RIP v1.54 和 v2.0）本质上是夹杂在普通文本流中的 ASCII 矢量绘图命令，最
+初为了让 2400–14400 bps 的拨号用户也能看到类似早期 Windows 3.1 风格的 GUI 按钮、鼠标
+热点、字体和矢量插画：
+
+  脚本结构：以 !| 开头（如 !|1B... ），使用 Base36 编码坐标和参数（典型逻辑分辨率为
+  640×350 EGA 16 色模式，支持自定义调色板）。
+
+  支持图元：不仅能画点、线、矩形、圆弧、多边形、泛洪填充（Flood Fill）、多种矢量字体
+  （类似 Borland BGI 字体），还支持局部位图块保存与粘贴（GetImage / PutImage，用于
+  做精灵动画）、可点击按钮区域，以及文本窗口（Text Window）——即在图形画面上开一
+  个区域继续显示传统 ANSI 文本。
+
+  RIP 动画是如何实现的：
+     流式逐帧绘制：利用串口传输延迟，按顺序发送绘图、擦除、重绘指令，直接产生逐步
+     绘制或翻页动画效果。
+
+     精灵（Sprite）与调色板动画：利用 GetImage 缓存背景、用 PutImage 移动前景图
+     块，或通过修改 16 色调色板（Palette Cycling）实现流水、火焰等动态效果。
+
+
+
+
+二、现成的全能程序（直接支持 ANSI/XBin + RIP 静态与动画）
+
+如果你不想从零开发，以下现有软件已经把这两套渲染引擎整合在同一个程序里：
+
+1. SyncTERM（推荐，现已支持 RIPscrip）
+     新版本的 SyncTERM 不仅完美渲染 .ans 、 .xb 、CP437 字符画，还内置了 RIPscrip 渲
+     染引擎，支持直接连接支持 RIP 的 BBS 或查看本地 .rip 文件与动画。
+
+2. PabloDraw
+     经典的跨平台复古图形编辑器与查看器，同时支持 .ans 、 .xb 、 .nfo 以及基础 .rip
+     文件的查看与播放。
+
+3. 开源多格式渲染库（适合二次开发）
+     libansilove：原生支持 .ans 、 .xb 、 .bin 、 .idf 、 .tnd 等几乎所有文本模式艺术，
+     输出标准像素缓冲区；若要加上 RIP，通常只需为其外挂一个 BGI/RIP 指令解析器输出到
+     同一块像素画布即可。
+
+
+
+
+三、自己写一个统一程序：如何整合字符画与 RIP？
+
+前文提到 .ans / .nfo / .xb 可以共用“字符网格”，但加入 RIP 后，字符网格不再够用，因为 RIP
+可以在任意像素坐标 (x, y) 画斜线、圆形、填充色块，甚至在矢量图里嵌套 ANSI 文本窗口。
+
+要在一个程序里完美兼容所有格式（含静态与动画），需要采用**“统一像素帧缓冲（Pixel
+Framebuffer）+ 时间轴调度器”**架构：
+![ASCII diagram]
+(data:image/svg+xml;base64,PHN2ZyBjbGFzcz0ibGlnaHQiIHhtbG5zPSJodHRwOi8vd3d3LnczLm
+9yZy8yMDAwL3N2ZyIgdmlld0JveD0iMCAwIDk1NC42IDEzOCIgd2lkdGg9Ijk1NC42IiBoZWlnaHQ
+9IjEzOCIgaWQ9Im1jYjJlMjFfX3Jvb3QiIGRhdGEtZGlhZ3JhbS10eXBlPSJhc2NpaSI+CiAgPHN0eWxl
+IGRhdGEtbWVyY2F0LXN0eWxlPSJ1bml2ZXJzYWwiPi5tZXJjYXQgdGV4dHtmb250LWZhbWlseTon
+R29vZ2xlIFNhbnMnLFJvYm90byxBcmlhbCxzYW5zLXNlcmlmO2ZpbGw6dmFyKC0tbS10ZXh0KTtk
+b21pbmFudC1iYXNlbGluZTpjZW50cmFsfS5tZXJjYXQgLm0tbm9kZSAubS1zaGFwZXtmaWxsOnZ
+hcigtLW0tbm9kZS1maWxsKTtzdHJva2U6dmFyKC0tbS1ub2RlLXN0cm9rZSk7c3Ryb2tlLXdpZHRo
+OjEuNXB4fS5tZXJjYXQgLm0tZWRnZSAubS1wYXRoe2ZpbGw6bm9uZTtzdHJva2U6dmFyKC0tbS
+1saW5lKTtzdHJva2Utd2lkdGg6MS41cHh9Lm1lcmNhdCAubS1ub3RlIC5tLXNoYXBle2ZpbGw6dm
+FyKC0tbS1ub3RlLWZpbGwpO3N0cm9rZTp2YXIoLS1tLW5vdGUtc3Ryb2tlKTtzdHJva2Utd2lkdGg6
+MXB4fS5tZXJjYXQgLm0tbm90ZSAubS1sYWJlbHtmaWxsOnZhcigtLW0tbm90ZS10ZXh0KX0ubW
+VyY2F0IC50LWxhYmVse2ZvbnQtc2l6ZToxM3B4O2ZvbnQtd2VpZ2h0OjUwMH08L3N0eWxlPgogI
+DxzdHlsZSBkYXRhLW1lcmNhdC1zdHlsZT0idGhlbWUtbGlnaHQiPiNtY2IyZTIxX19yb290ey0tbS1i
+ZzojZmZmZmZmOy0tbS10ZXh0OiMxZjFmMWY7LS1tLWxpbmU6IzU0NTQ1NDstLW0tbm9kZS1
+maWxsOiNmOGY5ZmE7LS1tLW5vZGUtc3Ryb2tlOiM3NDc3NzU7LS1tLW5vdGUtZmlsbDojZmVm
+OWU3Oy0tbS1ub3RlLXN0cm9rZTojZjM5YzEyOy0tbS1ub3RlLXRleHQ6IzFmMWYxZn08L3N0eWx
+lPgogIDxzdHlsZSBkYXRhLW1lcmNhdC1zdHlsZT0idGhlbWUtZGFyayI+I21jYjJlMjFfX3Jvb3QuZGFy
+a3stLW0tYmc6IzFmMWYxZjstLW0tdGV4dDojZTNlM2UzOy0tbS1saW5lOiNiZmJmYmY7LS1tLW5v
+ZGUtZmlsbDojMmQyZTMwOy0tbS1ub2RlLXN0cm9rZTojOGU5MThmOy0tbS1ub3RlLWZpbGw6I
+zY5NTUwZDstLW0tbm90ZS1zdHJva2U6I2YzOWMxMjstLW0tbm90ZS10ZXh0OiNlM2UzZTN9PC
+9zdHlsZT4KICA8c3R5bGUgZGF0YS1tZXJjYXQtc3R5bGU9InR5cGUiPiNtY2IyZTIxX19yb290IC5yZ
+WN0LXBpbGx7ZmlsbDp2YXIoLS1tLWJnKTtzdHJva2U6dmFyKC0tbS1ub2RlLXN0cm9rZSk7c3Ryb
+2tlLXdpZHRoOjEuNXB4fSNtY2IyZTIxX19yb290IC5sYWJlbC10ZXh0e2ZpbGw6dmFyKC0tbS10ZXh
+0KTtmb250LXNpemU6MTNweDtmb250LXdlaWdodDo1MDA7d2hpdGUtc3BhY2U6cHJlfSNtY2Iy
+ZTIxX19yb290IC5hcnJvdy1saW5lLCNtY2IyZTIxX19yb290IC5idXMtbGluZXtmaWxsOm5vbmU7c3
+Ryb2tlOnZhcigtLW0tbGluZSk7c3Ryb2tlLXdpZHRoOjEuNXB4O3N0cm9rZS1saW5lY2FwOnJvdW5
+kO3N0cm9rZS1saW5lam9pbjpyb3VuZH0jbWNiMmUyMV9fcm9vdCAuYW5ub3RhdGlvbi10ZXh0
+e2ZpbGw6dmFyKC0tbS10ZXh0KTtmb250LXNpemU6MTJweDtmb250LXdlaWdodDo1MDA7d2h
+pdGUtc3BhY2U6cHJlfTwvc3R5bGU+CiAgPHN0eWxlIGRhdGEtbWVyY2F0LXN0eWxlPSJkaWFncm
+FtIj4jbWNiMmUyMV9fcm9vdCB0ZXh0e2ZvbnQtZmFtaWx5Okdvb2dsZSBTYW5zIE1vbm8sIFJvY
+m90byBNb25vLCBtb25vc3BhY2V9PC9zdHlsZT4KICA8ZyBjbGFzcz0ibWVyY2F0IG1lcmNhdC1hc2
+NpaSI+CiAgICA8ZGVmcz4KICAgICAgPG1hcmtlciBpZD0ibWNiMmUyMV9fbWstYXJyb3ciIHJlZlg
+9IjkuNDUiIHJlZlk9IjMuNCIgbWFya2VyV2lkdGg9IjEwLjgiIG1hcmtlckhlaWdodD0iNi44IiBtYXJrZXJ
+Vbml0cz0idXNlclNwYWNlT25Vc2UiIG9yaWVudD0iYXV0by1zdGFydC1yZXZlcnNlIj4KICAgICAgIC
+A8cGF0aCBkPSJNIDAgMCBMIDEwLjggMy40IEwgMCA2LjggWiIgY2xhc3M9Im0tbWFya2VyIiBma
+WxsPSJ2YXIoLS1tLWxpbmUpIiBzdHJva2U9Im5vbmUiLz4KICAgICAgPC9tYXJrZXI+CiAgICA8L2Rl
+ZnM+CiAgICA8ZyBjbGFzcz0ibS1ub2RlIHNoYXBlIGlubmVyIiBpZD0ibWNiMmUyMV9fbm9kZV9fb
+jAiIGRhdGEtcm9sZT0ic3RlcCI+CiAgICAgIDxyZWN0IHg9IjE1IiB5PSIxNSIgd2lkdGg9IjE1Ny41IiBoZ
+WlnaHQ9IjIwIiByeD0iMyIgcnk9IjMiIGNsYXNzPSJtLXNoYXBlIHJlY3QtcGlsbCIvPgogICAgICA8dGV
+4dCB4PSI5My43NSIgeT0iMjUiIGNsYXNzPSJtLWxhYmVsIHQtbGFiZWwgbGFiZWwtdGV4dCIgdGV
+4dC1hbmNob3I9Im1pZGRsZSI+6L6T5YWl5paH5Lu2IC8g572R57uc5rWBPC90ZXh0PgogICAgPC
+9nPgogICAgPGcgY2xhc3M9Im0tbm9kZSBzaGFwZSBpbm5lciIgaWQ9Im1jYjJlMjFfX25vZGVfX24x
+IiBkYXRhLXJvbGU9InN0ZXAiPgogICAgICA8cmVjdCB4PSIyNzAiIHk9IjM3IiB3aWR0aD0iMTMyIiBo
+ZWlnaHQ9IjIwIiByeD0iMyIgcnk9IjMiIGNsYXNzPSJtLXNoYXBlIHJlY3QtcGlsbCIvPgogICAgICA8dG
+V4dCB4PSIzMzYiIHk9IjQ3IiBjbGFzcz0ibS1sYWJlbCB0LWxhYmVsIGxhYmVsLXRleHQiIHRleHQtYW
+5jaG9yPSJtaWRkbGUiPuWtl+espue9keagvOeKtuaAgeacujwvdGV4dD4KICAgIDwvZz4KICAgIDxn
+IGNsYXNzPSJtLW5vZGUgc2hhcGUgaW5uZXIiIGlkPSJtY2IyZTIxX19ub2RlX19uMiIgZGF0YS1yb2xl
+PSJzdGVwIj4KICAgICAgPHJlY3QgeD0iMjcwIiB5PSI1OSIgd2lkdGg9IjExNSIgaGVpZ2h0PSIyMCIgc
+ng9IjMiIHJ5PSIzIiBjbGFzcz0ibS1zaGFwZSByZWN0LXBpbGwiLz4KICAgICAgPHRleHQgeD0iMzI3Lj
+UiIHk9IjY5IiBjbGFzcz0ibS1sYWJlbCB0LWxhYmVsIGxhYmVsLXRleHQiIHRleHQtYW5jaG9yPSJtaWR
+kbGUiPuWtl+espue9keagvOW/q+eFpzwvdGV4dD4KICAgIDwvZz4KICAgIDxnIGNsYXNzPSJtLW5
+vZGUgc2hhcGUgaW5uZXIiIGlkPSJtY2IyZTIxX19ub2RlX19uMyIgZGF0YS1yb2xlPSJzdGVwIj4KICA
+gICAgPHJlY3QgeD0iNjE4LjUiIHk9IjU5IiB3aWR0aD0iMTgzIiBoZWlnaHQ9IjIwIiByeD0iMyIgcnk9Ij
+MiIGNsYXNzPSJtLXNoYXBlIHJlY3QtcGlsbCIvPgogICAgICA8dGV4dCB4PSI3MTAiIHk9IjY5IiBjbGFz
+cz0ibS1sYWJlbCB0LWxhYmVsIGxhYmVsLXRleHQiIHRleHQtYW5jaG9yPSJtaWRkbGUiPue7n+S4g
+CBSR0JBIOWDj+e0oOW4p+e8k+WGsjwvdGV4dD4KICAgIDwvZz4KICAgIDxnIGNsYXNzPSJtLW5
+vZGUgc2hhcGUgaW5uZXIiIGlkPSJtY2IyZTIxX19ub2RlX19uNCIgZGF0YS1yb2xlPSJzdGVwIj4KICAg
+ICAgPHJlY3QgeD0iMjcwIiB5PSI4MSIgd2lkdGg9IjEzMiIgaGVpZ2h0PSIyMCIgcng9IjMiIHJ5PSIzIiBj
+bGFzcz0ibS1zaGFwZSByZWN0LXBpbGwiLz4KICAgICAgPHRleHQgeD0iMzM2IiB5PSI5MSIgY2xhc
+3M9Im0tbGFiZWwgdC1sYWJlbCBsYWJlbC10ZXh0IiB0ZXh0LWFuY2hvcj0ibWlkZGxlIj5SSVAg5oy
+H5Luk6Kej6YeK5ZmoPC90ZXh0PgogICAgPC9nPgogICAgPGcgY2xhc3M9Im0tZWRnZSIgaWQ9I
+m1jYjJlMjFfX2VkZ2VfX24wX19hMF9fMCIgZGF0YS1yb2xlPSJjb25uZWN0b3IiPgogICAgICA8bGlu
+ZSB4MT0iNDIuNzUiIHkxPSI0NyIgeDI9IjU5Ljc1IiB5Mj0iNDciIGNsYXNzPSJtLXBhdGggYnVzLWxpb
+mUiLz4KICAgIDwvZz4KICAgIDxnIGNsYXNzPSJtLWVkZ2UiIGlkPSJtY2IyZTIxX19lZGdlX19hMF9fbj
+FfXzAiIGRhdGEtcm9sZT0iY29ubmVjdG9yIj4KICAgICAgPGxpbmUgeDE9IjIzNCIgeTE9IjQ3IiB4Mj0i
+MjY4LjY1IiB5Mj0iNDciIGNsYXNzPSJtLXBhdGggYXJyb3ctbGluZSIgbWFya2VyLWVuZD0idXJsKCN
+tY2IyZTIxX19tay1hcnJvdykiLz4KICAgIDwvZz4KICAgIDxnIGNsYXNzPSJtLWVkZ2UiIGlkPSJtY2IyZTI
+xX19lZGdlX19uMV9fYTFfXzAiIGRhdGEtcm9sZT0iY29ubmVjdG9yIj4KICAgICAgPGxpbmUgeDE9Ij
+QwMiIgeTE9IjQ3IiB4Mj0iNDM2LjY1IiB5Mj0iNDciIGNsYXNzPSJtLXBhdGggYXJyb3ctbGluZSIgbW
+Fya2VyLWVuZD0idXJsKCNtY2IyZTIxX19tay1hcnJvdykiLz4KICAgIDwvZz4KICAgIDxnIGNsYXNzPSJ
+tLWVkZ2UiIGlkPSJtY2IyZTIxX19lZGdlX19hNl9fcHRfXzAiIGRhdGEtcm9sZT0iY29ubmVjdG9yIj4KIC
+AgICAgPGxpbmUgeDE9IjU2MS4yNSIgeTE9IjQ3IiB4Mj0iNTc4LjI1IiB5Mj0iNDciIGNsYXNzPSJtLXB
+hdGggYnVzLWxpbmUiLz4KICAgIDwvZz4KICAgIDxnIGNsYXNzPSJtLWVkZ2UiIGlkPSJtY2IyZTIxX1
+9lZGdlX19wdF9fYTdfXzAiIGRhdGEtcm9sZT0iY29ubmVjdG9yIj4KICAgICAgPGxpbmUgeDE9IjQyLj
+c1IiB5MT0iNjkiIHgyPSI1OS43NSIgeTI9IjY5IiBjbGFzcz0ibS1wYXRoIGJ1cy1saW5lIi8+CiAgICA8L2c
++CiAgICA8ZyBjbGFzcz0ibS1lZGdlIiBpZD0ibWNiMmUyMV9fZWRnZV9fcHRfX24yX18wIiBkYXRhL
+XJvbGU9ImNvbm5lY3RvciI+CiAgICAgIDxsaW5lIHgxPSIyMzQiIHkxPSI2OSIgeDI9IjI2OC42NSIgeT
+I9IjY5IiBjbGFzcz0ibS1wYXRoIGFycm93LWxpbmUiIG1hcmtlci1lbmQ9InVybCgjbWNiMmUyMV9fb
+WstYXJyb3cpIi8+CiAgICA8L2c+CiAgICA8ZyBjbGFzcz0ibS1lZGdlIiBpZD0ibWNiMmUyMV9fZWRn
+ZV9fbjJfX2E4X18wIiBkYXRhLXJvbGU9ImNvbm5lY3RvciI+CiAgICAgIDxsaW5lIHgxPSIzODUiIHkxP
+SI2OSIgeDI9IjQzNi42NSIgeTI9IjY5IiBjbGFzcz0ibS1wYXRoIGFycm93LWxpbmUiIG1hcmtlci1lbmQ
+9InVybCgjbWNiMmUyMV9fbWstYXJyb3cpIi8+CiAgICA8L2c+CiAgICA8ZyBjbGFzcz0ibS1lZGdlIiB
+pZD0ibWNiMmUyMV9fZWRnZV9fYTEzX19uM19fMCIgZGF0YS1yb2xlPSJjb25uZWN0b3IiPgogIC
+AgICA8bGluZSB4MT0iNTU3IiB5MT0iNjkiIHgyPSI2MTcuMTUiIHkyPSI2OSIgY2xhc3M9Im0tcGF0a
+CBhcnJvdy1saW5lIiBtYXJrZXItZW5kPSJ1cmwoI21jYjJlMjFfX21rLWFycm93KSIvPgogICAgPC9nPgo
+gICAgPGcgY2xhc3M9Im0tZWRnZSIgaWQ9Im1jYjJlMjFfX2VkZ2VfX24zX19hMTRfXzAiIGRhdGEtc
+m9sZT0iY29ubmVjdG9yIj4KICAgICAgPGxpbmUgeDE9IjgwMS41IiB5MT0iNjkiIHgyPSI4MzYuMT
+UiIHkyPSI2OSIgY2xhc3M9Im0tcGF0aCBhcnJvdy1saW5lIiBtYXJrZXItZW5kPSJ1cmwoI21jYjJlMjFfX
+21rLWFycm93KSIvPgogICAgPC9nPgogICAgPGcgY2xhc3M9Im0tZWRnZSIgaWQ9Im1jYjJlMjFfX2
+VkZ2VfX3B0X19hMTVfXzAiIGRhdGEtcm9sZT0iY29ubmVjdG9yIj4KICAgICAgPGxpbmUgeDE9IjQy
+Ljc1IiB5MT0iOTEiIHgyPSI1OS43NSIgeTI9IjkxIiBjbGFzcz0ibS1wYXRoIGJ1cy1saW5lIi8+CiAgICA8L
+2c+CiAgICA8ZyBjbGFzcz0ibS1lZGdlIiBpZD0ibWNiMmUyMV9fZWRnZV9fcHRfX240X18wIiBkYXR
+hLXJvbGU9ImNvbm5lY3RvciI+CiAgICAgIDxsaW5lIHgxPSIyMzQiIHkxPSI5MSIgeDI9IjI2OC42NSIg
+eTI9IjkxIiBjbGFzcz0ibS1wYXRoIGFycm93LWxpbmUiIG1hcmtlci1lbmQ9InVybCgjbWNiMmUyMV9
+fbWstYXJyb3cpIi8+CiAgICA8L2c+CiAgICA8ZyBjbGFzcz0ibS1lZGdlIiBpZD0ibWNiMmUyMV9fZW
+RnZV9fbjRfX2ExNl9fMCIgZGF0YS1yb2xlPSJjb25uZWN0b3IiPgogICAgICA8bGluZSB4MT0iNDAyIi
+B5MT0iOTEiIHgyPSI0MzYuNjUiIHkyPSI5MSIgY2xhc3M9Im0tcGF0aCBhcnJvdy1saW5lIiBtYXJrZXIt
+ZW5kPSJ1cmwoI21jYjJlMjFfX21rLWFycm93KSIvPgogICAgPC9nPgogICAgPGcgY2xhc3M9Im0tZ
+WRnZSIgaWQ9Im1jYjJlMjFfX2VkZ2VfX24wX19wdF9fMCIgZGF0YS1yb2xlPSJjb25uZWN0b3IiPgo
+gICAgICA8bGluZSB4MT0iNDIuNzUiIHkxPSIzNSIgeDI9IjQyLjc1IiB5Mj0iOTEiIGNsYXNzPSJtLXBhd
+GggYnVzLWxpbmUiLz4KICAgIDwvZz4KICAgIDxnIGNsYXNzPSJtLWVkZ2UiIGlkPSJtY2IyZTIxX19lZ
+GdlX19wdF9fcHRfXzAiIGRhdGEtcm9sZT0iY29ubmVjdG9yIj4KICAgICAgPGxpbmUgeDE9IjU3OC4
+yNSIgeTE9IjQ3IiB4Mj0iNTc4LjI1IiB5Mj0iNjkiIGNsYXNzPSJtLXBhdGggYnVzLWxpbmUiLz4KICAgID
+wvZz4KICAgIDxnIGNsYXNzPSJtLWVkZ2UiIGlkPSJtY2IyZTIxX19lZGdlX19hMjRfX3B0X18wIiBkYXR
+hLXJvbGU9ImNvbm5lY3RvciI+CiAgICAgIDxsaW5lIHgxPSI2NzEuNzUiIHkxPSIxMDcuNSIgeDI9IjY
+3MS43NSIgeTI9IjkyLjM1IiBjbGFzcz0ibS1wYXRoIGFycm93LWxpbmUiIG1hcmtlci1lbmQ9InVybCgj
+bWNiMmUyMV9fbWstYXJyb3cpIi8+CiAgICA8L2c+CiAgICA8ZyBjbGFzcz0ibS1lZGdlIiBpZD0ibW
+NiMmUyMV9fZWRnZV9fbjRfX2EyM19fMCIgZGF0YS1yb2xlPSJjb25uZWN0b3IiPgogICAgICA8cG
+F0aCBkPSJNIDI5Ny43NSA5MSBMIDI5Ny43NSAxMTMgTCAzMTQuNzUgMTEzIiBjbGFzcz0ibS1w
+YXRoIGJ1cy1saW5lIi8+CiAgICA8L2c+CiAgICA8ZyBjbGFzcz0ibS1ub2RlIG0tbm90ZSIgaWQ9Im1jY
+jJlMjFfX25vdGVfX2EwIiBkYXRhLXJvbGU9ImFubm90YXRpb24iPgogICAgICA8dGV4dCB4PSI3Mi4
+1IiB5PSI0NyIgY2xhc3M9Im0tbGFiZWwgdC1sYWJlbCBhbm5vdGF0aW9uLXRleHQiIHRleHQtYW5j
+aG9yPSJzdGFydCI+Lm5mbyAvIC5hbnMgcGFyc2VyPC90ZXh0PgogICAgPC9nPgogICAgPGcgY2x
+hc3M9Im0tbm9kZSBtLW5vdGUiIGlkPSJtY2IyZTIxX19ub3RlX19hMSIgZGF0YS1yb2xlPSJhbm5vdG
+F0aW9uIj4KICAgICAgPHRleHQgeD0iNDQ2LjUiIHk9IjQ3IiBjbGFzcz0ibS1sYWJlbCB0LWxhYmVsIG
+Fubm90YXRpb24tdGV4dCIgdGV4dC1hbmNob3I9InN0YXJ0Ij7lrZc8L3RleHQ+CiAgICA8L2c+CiA
+gICA8ZyBjbGFzcz0ibS1ub2RlIG0tbm90ZSIgaWQ9Im1jYjJlMjFfX25vdGVfX2EyIiBkYXRhLXJvbGU9I
+mFubm90YXRpb24iPgogICAgICA8dGV4dCB4PSI0NjMuNSIgeT0iNDciIGNsYXNzPSJtLWxhYmVsI
+HQtbGFiZWwgYW5ub3RhdGlvbi10ZXh0IiB0ZXh0LWFuY2hvcj0ic3RhcnQiPuespjwvdGV4dD4KIC
+AgIDwvZz4KICAgIDxnIGNsYXNzPSJtLW5vZGUgbS1ub3RlIiBpZD0ibWNiMmUyMV9fbm90ZV9fY
+TMiIGRhdGEtcm9sZT0iYW5ub3RhdGlvbiI+CiAgICAgIDx0ZXh0IHg9IjQ4MC41IiB5PSI0NyIgY2xhc
+3M9Im0tbGFiZWwgdC1sYWJlbCBhbm5vdGF0aW9uLXRleHQiIHRleHQtYW5jaG9yPSJzdGFydCI+
+5YWJPC90ZXh0PgogICAgPC9nPgogICAgPGcgY2xhc3M9Im0tbm9kZSBtLW5vdGUiIGlkPSJtY2IyZ
+TIxX19ub3RlX19hNCIgZGF0YS1yb2xlPSJhbm5vdGF0aW9uIj4KICAgICAgPHRleHQgeD0iNDk3LjU
+iIHk9IjQ3IiBjbGFzcz0ibS1sYWJlbCB0LWxhYmVsIGFubm90YXRpb24tdGV4dCIgdGV4dC1hbmNob
+3I9InN0YXJ0Ij7moIU8L3RleHQ+CiAgICA8L2c+CiAgICA8ZyBjbGFzcz0ibS1ub2RlIG0tbm90ZSIga
+WQ9Im1jYjJlMjFfX25vdGVfX2E1IiBkYXRhLXJvbGU9ImFubm90YXRpb24iPgogICAgICA8dGV4dCB
+4PSI1MTQuNSIgeT0iNDciIGNsYXNzPSJtLWxhYmVsIHQtbGFiZWwgYW5ub3RhdGlvbi10ZXh0IiB0
+ZXh0LWFuY2hvcj0ic3RhcnQiPuWMljwvdGV4dD4KICAgIDwvZz4KICAgIDxnIGNsYXNzPSJtLW5vZ
+GUgbS1ub3RlIiBpZD0ibWNiMmUyMV9fbm90ZV9fYTYiIGRhdGEtcm9sZT0iYW5ub3RhdGlvbiI+C
+iAgICAgIDx0ZXh0IHg9IjUzMS41IiB5PSI0NyIgY2xhc3M9Im0tbGFiZWwgdC1sYWJlbCBhbm5vdGF
+0aW9uLXRleHQiIHRleHQtYW5jaG9yPSJzdGFydCI+5ZmoPC90ZXh0PgogICAgPC9nPgogICAgPGc
+gY2xhc3M9Im0tbm9kZSBtLW5vdGUiIGlkPSJtY2IyZTIxX19ub3RlX19hNyIgZGF0YS1yb2xlPSJhbm
+5vdGF0aW9uIj4KICAgICAgPHRleHQgeD0iNzIuNSIgeT0iNjkiIGNsYXNzPSJtLWxhYmVsIHQtbGFiZ
+WwgYW5ub3RhdGlvbi10ZXh0IiB0ZXh0LWFuY2hvcj0ic3RhcnQiPi54YiBwYXJzZXI8L3RleHQ+CiAg
+ICA8L2c+CiAgICA8ZyBjbGFzcz0ibS1ub2RlIG0tbm90ZSIgaWQ9Im1jYjJlMjFfX25vdGVfX2E4IiBkYX
+RhLXJvbGU9ImFubm90YXRpb24iPgogICAgICA8dGV4dCB4PSI0NDYuNSIgeT0iNjkiIGNsYXNzPSJ
+tLWxhYmVsIHQtbGFiZWwgYW5ub3RhdGlvbi10ZXh0IiB0ZXh0LWFuY2hvcj0ic3RhcnQiPuWtlzwvd
+GV4dD4KICAgIDwvZz4KICAgIDxnIGNsYXNzPSJtLW5vZGUgbS1ub3RlIiBpZD0ibWNiMmUyMV9f
+bm90ZV9fYTkiIGRhdGEtcm9sZT0iYW5ub3RhdGlvbiI+CiAgICAgIDx0ZXh0IHg9IjQ2My41IiB5PSI2
+OSIgY2xhc3M9Im0tbGFiZWwgdC1sYWJlbCBhbm5vdGF0aW9uLXRleHQiIHRleHQtYW5jaG9yPSJ
+zdGFydCI+56ymPC90ZXh0PgogICAgPC9nPgogICAgPGcgY2xhc3M9Im0tbm9kZSBtLW5vdGUiIGl
+kPSJtY2IyZTIxX19ub3RlX19hMTAiIGRhdGEtcm9sZT0iYW5ub3RhdGlvbiI+CiAgICAgIDx0ZXh0IHg
+9IjQ4MC41IiB5PSI2OSIgY2xhc3M9Im0tbGFiZWwgdC1sYWJlbCBhbm5vdGF0aW9uLXRleHQiIHRl
+eHQtYW5jaG9yPSJzdGFydCI+5YWJPC90ZXh0PgogICAgPC9nPgogICAgPGcgY2xhc3M9Im0tbm9
+kZSBtLW5vdGUiIGlkPSJtY2IyZTIxX19ub3RlX19hMTEiIGRhdGEtcm9sZT0iYW5ub3RhdGlvbiI+CiAg
+ICAgIDx0ZXh0IHg9IjQ5Ny41IiB5PSI2OSIgY2xhc3M9Im0tbGFiZWwgdC1sYWJlbCBhbm5vdGF0a
+W9uLXRleHQiIHRleHQtYW5jaG9yPSJzdGFydCI+5qCFPC90ZXh0PgogICAgPC9nPgogICAgPGcgY
+2xhc3M9Im0tbm9kZSBtLW5vdGUiIGlkPSJtY2IyZTIxX19ub3RlX19hMTIiIGRhdGEtcm9sZT0iYW5u
+b3RhdGlvbiI+CiAgICAgIDx0ZXh0IHg9IjUxNC41IiB5PSI2OSIgY2xhc3M9Im0tbGFiZWwgdC1sYWJl
+bCBhbm5vdGF0aW9uLXRleHQiIHRleHQtYW5jaG9yPSJzdGFydCI+5YyWPC90ZXh0PgogICAgPC9
+nPgogICAgPGcgY2xhc3M9Im0tbm9kZSBtLW5vdGUiIGlkPSJtY2IyZTIxX19ub3RlX19hMTMiIGRhd
+GEtcm9sZT0iYW5ub3RhdGlvbiI+CiAgICAgIDx0ZXh0IHg9IjUzMS41IiB5PSI2OSIgY2xhc3M9Im0tb
+GFiZWwgdC1sYWJlbCBhbm5vdGF0aW9uLXRleHQiIHRleHQtYW5jaG9yPSJzdGFydCI+5ZmoPC90
+ZXh0PgogICAgPC9nPgogICAgPGcgY2xhc3M9Im0tbm9kZSBtLW5vdGUiIGlkPSJtY2IyZTIxX19ub3
+RlX19hMTQiIGRhdGEtcm9sZT0iYW5ub3RhdGlvbiI+CiAgICAgIDx0ZXh0IHg9Ijg0NiIgeT0iNjkiIGN
+sYXNzPSJtLWxhYmVsIHQtbGFiZWwgYW5ub3RhdGlvbi10ZXh0IiB0ZXh0LWFuY2hvcj0ic3RhcnQiP
+ue8qeaUviAv5bmz56e75pi+56S6PC90ZXh0PgogICAgPC9nPgogICAgPGcgY2xhc3M9Im0tbm9k
+ZSBtLW5vdGUiIGlkPSJtY2IyZTIxX19ub3RlX19hMTUiIGRhdGEtcm9sZT0iYW5ub3RhdGlvbiI+CiAgI
+CAgIDx0ZXh0IHg9IjcyLjUiIHk9IjkxIiBjbGFzcz0ibS1sYWJlbCB0LWxhYmVsIGFubm90YXRpb24tdGV
+4dCIgdGV4dC1hbmNob3I9InN0YXJ0Ij4ucmlwIHBhcnNlcjwvdGV4dD4KICAgIDwvZz4KICAgIDxnI
+GNsYXNzPSJtLW5vZGUgbS1ub3RlIiBpZD0ibWNiMmUyMV9fbm90ZV9fYTE2IiBkYXRhLXJvbGU9I
+mFubm90YXRpb24iPgogICAgICA8dGV4dCB4PSI0NDYuNSIgeT0iOTEiIGNsYXNzPSJtLWxhYmVsI
+HQtbGFiZWwgYW5ub3RhdGlvbi10ZXh0IiB0ZXh0LWFuY2hvcj0ic3RhcnQiPjJEPC90ZXh0PgogICA
+gPC9nPgogICAgPGcgY2xhc3M9Im0tbm9kZSBtLW5vdGUiIGlkPSJtY2IyZTIxX19ub3RlX19hMTciIG
+RhdGEtcm9sZT0iYW5ub3RhdGlvbiI+CiAgICAgIDx0ZXh0IHg9IjQ3MiIgeT0iOTEiIGNsYXNzPSJtLW
+xhYmVsIHQtbGFiZWwgYW5ub3RhdGlvbi10ZXh0IiB0ZXh0LWFuY2hvcj0ic3RhcnQiPuefojwvdGV4
+dD4KICAgIDwvZz4KICAgIDxnIGNsYXNzPSJtLW5vZGUgbS1ub3RlIiBpZD0ibWNiMmUyMV9fbm9
+0ZV9fYTE4IiBkYXRhLXJvbGU9ImFubm90YXRpb24iPgogICAgICA8dGV4dCB4PSI0ODkiIHk9IjkxIiB
+jbGFzcz0ibS1sYWJlbCB0LWxhYmVsIGFubm90YXRpb24tdGV4dCIgdGV4dC1hbmNob3I9InN0YXJ
+0Ij7ph488L3RleHQ+CiAgICA8L2c+CiAgICA8ZyBjbGFzcz0ibS1ub2RlIG0tbm90ZSIgaWQ9Im1jYjJl
+MjFfX25vdGVfX2ExOSIgZGF0YS1yb2xlPSJhbm5vdGF0aW9uIj4KICAgICAgPHRleHQgeD0iNTA2Ii
+B5PSI5MSIgY2xhc3M9Im0tbGFiZWwgdC1sYWJlbCBhbm5vdGF0aW9uLXRleHQiIHRleHQtYW5ja
+G9yPSJzdGFydCI+5YWJPC90ZXh0PgogICAgPC9nPgogICAgPGcgY2xhc3M9Im0tbm9kZSBtLW5v
+dGUiIGlkPSJtY2IyZTIxX19ub3RlX19hMjAiIGRhdGEtcm9sZT0iYW5ub3RhdGlvbiI+CiAgICAgIDx0Z
+Xh0IHg9IjUyMyIgeT0iOTEiIGNsYXNzPSJtLWxhYmVsIHQtbGFiZWwgYW5ub3RhdGlvbi10ZXh0IiB
+0ZXh0LWFuY2hvcj0ic3RhcnQiPuaghTwvdGV4dD4KICAgIDwvZz4KICAgIDxnIGNsYXNzPSJtLW5vZ
+GUgbS1ub3RlIiBpZD0ibWNiMmUyMV9fbm90ZV9fYTIxIiBkYXRhLXJvbGU9ImFubm90YXRpb24iP
+gogICAgICA8dGV4dCB4PSI1NDAiIHk9IjkxIiBjbGFzcz0ibS1sYWJlbCB0LWxhYmVsIGFubm90YXRp
+b24tdGV4dCIgdGV4dC1hbmNob3I9InN0YXJ0Ij7ljJY8L3RleHQ+CiAgICA8L2c+CiAgICA8ZyBjbGF
+zcz0ibS1ub2RlIG0tbm90ZSIgaWQ9Im1jYjJlMjFfX25vdGVfX2EyMiIgZGF0YS1yb2xlPSJhbm5vdGF
+0aW9uIj4KICAgICAgPHRleHQgeD0iNTU3IiB5PSI5MSIgY2xhc3M9Im0tbGFiZWwgdC1sYWJlbCBh
+bm5vdGF0aW9uLXRleHQiIHRleHQtYW5jaG9yPSJzdGFydCI+5ZmoPC90ZXh0PgogICAgPC9nPgo
+gICAgPGcgY2xhc3M9Im0tbm9kZSBtLW5vdGUiIGlkPSJtY2IyZTIxX19ub3RlX19hMjMiIGRhdGEtcm
+9sZT0iYW5ub3RhdGlvbiI+CiAgICAgIDx0ZXh0IHg9IjMyNy41IiB5PSIxMTMiIGNsYXNzPSJtLWxhY
+mVsIHQtbGFiZWwgYW5ub3RhdGlvbi10ZXh0IiB0ZXh0LWFuY2hvcj0ic3RhcnQiPuiLpemBh+WIsD
+wvdGV4dD4KICAgIDwvZz4KICAgIDxnIGNsYXNzPSJtLW5vZGUgbS1ub3RlIiBpZD0ibWNiMmUyM
+V9fbm90ZV9fYTI0IiBkYXRhLXJvbGU9ImFubm90YXRpb24iPgogICAgICA8dGV4dCB4PSIzODciIHk
+9IjExMyIgY2xhc3M9Im0tbGFiZWwgdC1sYWJlbCBhbm5vdGF0aW9uLXRleHQiIHRleHQtYW5jaG9
+yPSJzdGFydCI+UklQIOaWh+acrOeql+WPo+aMh+S7pO+8jOebtOaOpeiwg+eUqOWtl+espuWF
+ieagheWMluWZqOeUu+i/m+aMh+WumuefqeW9ouWMuuWfnzwvdGV4dD4KICAgIDwvZz4KIC
+A8L2c+Cjwvc3ZnPgo=)
+
+关键设计要点：
+
+ 1. 将字符渲染器降级为“像素画布的一个子模块”：
+      不再把 CanvasBuffer 当作最终输出，而是当作一张像素画布（例如 640×350 或根据字
+      符数算出的宽高）。
+
+      渲染 .ans / .xb 时，直接把字形点阵像素写入这张 RGBA 像素缓冲；渲染 .rip 时，在
+      同一张 RGBA 像素缓冲上执行画线、多边形填充和 BGI 字体绘制。
+
+ 2. 动画的统一时间轴处理：
+      无论是 .ans / .vt 动画还是 .rip 动画，本质都是带延迟的绘图指令流。
+
+      在解析器中引入一个**字节率/指令节流器（Baud-rate Throttler）**或帧定时器（例如模
+      拟 9600 bps / 14400 bps，或读取 .cast / 帧间隔参数），每执行一批指令就触发一次
+      画面刷新（重绘像素缓冲到屏幕），即可在同一个播放器里流畅播放字符动画和 RIP 动
+      画。
+
+ 3. 缩放与平移完全统一：
+      因为最终输出都落在了同一张 RGBA 像素帧缓冲（或离屏 Texture/Canvas）上，放大缩
+      小（临近采样 nearest-neighbor 保持复古像素锐利感）和鼠标拖拽平移只需写一套视
+      口变换代码，对所有格式通用。
+
+如果你想基于这套统一架构做进一步探索，可以告诉我：
+  你更想直接获取 现成配置好的软件包，还是打算自己用 某种语言（如 JS/Canvas、
+  Python、Rust、C++）写一个全能查看器？
+
+  如果打算自己写，你最看重 RIP 兼容性（如复杂填充与 BGI 字体） 还是 动画播放控制（进
+  度条、倍速、导出 GIF/视频）？
+
+
+您说：有可以用来测试的 字符art的视频动画的网站流和文件吗
+
+有可以用来测试的 字符art的视频动画的网站流和文件吗
+
+上午12:26
+
+
+AI 模式针对“有可以用来测试的 字符art的视频动画的网站流和文件吗”的回复
+
+下面整理了一批可直接用于测试播放器、解码器或终端渲染的在线流媒体服务器与本地动画测试
+文件包，覆盖不同协议与格式。
+
+
+
+
+一、可直接连接的在线测试流（HTTP / SSH / Telnet）
+
+1. HTTP 持续流（适合测试 curl 分块接收与 ANSI 清屏/着色）
+
+  ascii.live：提供数十个循环播放的彩色/单色字符动画流，在命令行运行即可测试：
+     curl.exe -N https://ascii.live （经典彩色跳舞鹦鹉）
+
+     curl.exe -N https://ascii.live （彩虹猫）
+
+     curl.exe -N https://ascii.live （3D 旋转甜甜圈）
+
+     curl.exe -N https://ascii.live （阿甘奔跑）
+
+     curl.exe -N https://ascii.live 、 curl.exe -N https://ascii.live 、 curl.exe -N
+     https://ascii.live
+
+     更多端点收录在 GitHub ASCII Art Collection 中。
+
+  ASCIITV： curl.exe -N https://asciitv.fr （HTTP 流式播放《星球大战》）
+
+2. SSH / Telnet 交互流（适合测试终端尺寸协商、光标定位与长视频流）
+
+  ASCII Movie 服务器： ssh ://gabe565.com （支持 TUI 进度条、鼠标点击与键盘快进/暂停
+  控制，测试现代全屏重绘）
+
+  Telehack 复古主机： ssh -p 2222 guest@telehack.com 或 telnet telehack.com ，进入命
+  令行后输入 starwars 即可测试长篇经典纯文本动画。
+
+
+
+
+二、可直接下载的本地测试文件与样本库
+如果你想用本地文件测试解析器（如 .vt 、 .ans 、 .cast 或自定义帧文件），可以直接从以下
+仓库获取样本：
+
+ 1. VT100 历史动画原文件库（纯字节流 + 光标转义）
+       Textfiles VT100 Art and Animations：包含上百个 1980–1990 年代的原始 .vt /
+       .txt 动画文件（如 bambi.vt 、 xmas.vt 、 trek.vt 等），最适合用来测试状态机的光
+       标定位与波特率限速功能。
+
+       M4cs/asciiartsy 打包仓库：该 GitHub 仓库直接预置打包了 88 个来自上述归档的
+       VT100 动画文件，克隆下来即可离线批量测试。
+
+ 2. 固定行高帧动画样本（Frame-based 文本格式）
+       MicrosoftDocs ASCII Animation Sample：仓库内自带标准的 cells.txt （每帧 1 行
+       延迟帧数 + 13 行字符画），适合测试最基础的按行切帧与定时器刷新。
+
+ 3. 带精确时间戳的 .cast 录制文件（asciicast v2 规范）
+       前往 asciinema.org 任意打开一个公开录制（例如 https://asciinema.org ），直接在
+       URL 末尾加上 .cast （即 https://asciinema.org ）即可下载完整的 NDJSON 时间轴
+       + ANSI 转义测试文件。
+
+ 4. BBS 经典 ANSI 动画（ANSImation / SAUCE）与 RIP 文件
+       在 TEXTFILES Artscene 总目录 的 ansimations/ 与 rip/ 子目录下，可以下载到带有
+       末尾 SAUCE 元数据块的经典 .ans 动画以及 .rip 矢量脚本文件。
+
+如果你正在调试自己的渲染器或播放器，可以告诉我：
+
+  你当前重点测试哪种格式（VT100/ANSI 流、 .cast 时间轴、还是 .rip 矢量脚本）
+
+  测试时重点关注哪一环（如 编码兼容、帧率/波特率同步、还是 光标局部刷新性能）
+
+我可以提供对应的测试用例构造思路或边界测试文件说明。
+
++8 个
+
+
+您说：ans文件是可以成为动画流的吗?
+
+ans文件是可以成为动画流的吗?
+
+上午12:27
+
+
+AI 模式针对“ans文件是可以成为动画流的吗？”的回复
+
+是的， .ans 文件本身就是一种流式指令序列，既可以作为静态图片，也可以直接作为动画流
+（业内通常称为 ANSImation）。
+
+
+
+
+一、为什么 .ans 能成为动画流？
+.ans 文件并不是像 PNG 那样的像素网格，而是一串发往终端的字符与 ANSI X3.64 控制序列
+的字节流。它通过以下机制实现动画：
+
+1. 光标定位与局部覆写（Cursor Positioning）：
+    使用 \x1b[H （光标归位到左上角）、 \x1b[y;xH （跳转到指定行列）或 \x1b[A/B/C/D
+    （上下左右移动光标），直接在同一块 80×25 屏幕上反复覆盖旧字符、绘制新帧。
+
+2. 局部擦除与清屏：
+    使用 \x1b[2J （全屏清空）或 \x1b[K （清除当前行尾部）来清理上一帧的残影。
+
+3. 保存/恢复光标（ \x1b[s / \x1b[u ）：
+    在制作局部微动画（如角色眨眼、火焰跳动）时，创作者会在流中频繁保存当前光标位
+    置，跳到眼睛或火焰坐标修改几个字符，再跳回原位继续画背景。
+
+4. 属性与色彩切换（ \x1b[...m ）：
+    动态切换 16 色前景色、8 色/16 色背景色，实现霓虹灯闪烁、文字渐变等效果。
+
+
+
+
+二、 .ans 动画流的技术特点与“延迟”问题
+
+与现代视频或 .cast 格式不同，传统 .ans 动画流在设计上有一个显著特征：
+
+  流内不包含显式时间戳（No Timestamps）：
+    ANSI X3.64 标准里没有“等待 100 毫秒”的控制码。当年 BBS 时代播放 .ans 动画，完全
+    依赖调制解调器（Modem）的物理传输波特率（如 2400 bps 、 9600 bps 、 14400
+    bps ）来控制画面展开和切换的速度。
+
+  空字符填充（Padding / Busy-wait）：
+    如果作者想让画面在某一帧多停顿一会儿，往往会在那一帧后面插入大量无意义的冗余
+    控制序列（例如连续发送几十次无效果的光标移动或重复设置当前颜色），利用串口传
+    输这些字节消耗的时间来制造“延时”。
+
+  SAUCE 元数据标识：
+    标准的动画型 .ans 文件末尾通常会附带一个 128 字节的 SAUCE 记录，其中 DataType
+    = 1 (Character) 且 FileType = 2 (ANSiMation) ，以此告诉播放器这是一个固定视口
+    高度（如 25 行或 50 行）的动画流，而不是需要向下无限滚动的长幅静态海报
+    （ FileType = 1 ）。
+
+
+
+
+三、如何区分和处理“长幅静态 .ans ”与“动画 .ans ”？
+
+在编写渲染器或使用播放器时，两者的处理逻辑完全不同：
+ 对
+ 比                                      动画流型 .ans ( FileType = 2 ,
+          静态海报型 .ans ( FileType = 1 )
+ 维                                      ANSImation)
+ 度
+
+ 画
+          无限向下扩展：光标到达底部后屏               固定视口高度（通常为 80×25 或
+ 布
+          幕向上滚动，最终生成一张很高的               80×50 ）：所有绘制都在这固定一屏内反复
+ 高
+          长图（如 80×300 ）。                覆写完成。
+ 度
+
+ 播
+                                        必须开启波特率限速器（如模拟 9600 或
+ 放        瞬间一次性解析完整个文件，直接
+                                        14400 bps ，即每秒约 960–1440 字节）逐
+ 速        渲染出完整长图。
+                                        字节喂给状态机并定时刷新屏幕。
+ 度
+
+
+
+
+四、现代场景下如何把 .ans 当作网络流分发？
+
+除了读取本地 .ans 文件限速播放外，你完全可以把 .ans 文件直接作为网络流推送给客户端：
+
+  HTTP 分块流（Chunked Transfer）：后端读取 .ans 文件（或按帧生成的 ANSI 字节
+  流），每隔几十毫秒向 HTTP 响应流写入一部分字节并 Flush ，终端运行 curl -N http://
+  你的地址 就能实时看到动态画面。
+
+  Telnet / SSH 服务器：客户端连接后，服务端按设定的字节速率（或帧间隔）向 Socket 持
+  续写入 .ans 字节流即可。
+
+如果你正在处理或制作 .ans 动画流，可以告诉我：
+
+  你手头是否有具体的 .ans 文件需要 判断它是静态长图还是 ANSImation，或者想要 转换/
+  导出为现代格式（如 .cast 、GIF 或 MP4）？
+
+  还是你打算自己写代码实现 .ans 动画流的波特率限速播放器？
+
+
+您说：如何解析.ans图片同时显示其中的动画呢?
+
+如何解析.ans图片同时显示其中的动画呢?
+
+上午12:29
+
+
+AI 模式针对“如何解析.ans图片同时显示其中的动画呢？”的回复
+
+要在一个程序里同时支持静态 .ans 图片和动态 [突显文字开始] .ans 动画，核心方法是：先读
+取文件尾部的 SAUCE 元数据识别模式，再用同一个“ANSI 终端状态机”逐字节解析，通过切换
+“画布滚动策略”和“波特率限速器”来分别输出长图或动态帧。 [突显文字结束]
+
+
+
+
+一、整体处理流程（静态与动画合一）
+![ASCII diagram]
+(data:image/svg+xml;base64,PHN2ZyBjbGFzcz0ibGlnaHQiIHhtbG5zPSJodHRwOi8vd3d3LnczLm
+9yZy8yMDAwL3N2ZyIgdmlld0JveD0iMCAwIDg5MCAyNzAiIHdpZHRoPSI4OTAiIGhlaWdodD0iMj
+cwIiBpZD0ibTQ4NmRiYV9fcm9vdCIgZGF0YS1kaWFncmFtLXR5cGU9ImFzY2lpIj4KICA8c3R5bGU
+gZGF0YS1tZXJjYXQtc3R5bGU9InVuaXZlcnNhbCI+Lm1lcmNhdCB0ZXh0e2ZvbnQtZmFtaWx5Oid
+Hb29nbGUgU2FucycsUm9ib3RvLEFyaWFsLHNhbnMtc2VyaWY7ZmlsbDp2YXIoLS1tLXRleHQpO
+2RvbWluYW50LWJhc2VsaW5lOmNlbnRyYWx9Lm1lcmNhdCAubS1ub2RlIC5tLXNoYXBle2ZpbGw
+6dmFyKC0tbS1ub2RlLWZpbGwpO3N0cm9rZTp2YXIoLS1tLW5vZGUtc3Ryb2tlKTtzdHJva2Utd2lk
+dGg6MS41cHh9Lm1lcmNhdCAubS1lZGdlIC5tLXBhdGh7ZmlsbDpub25lO3N0cm9rZTp2YXIoLS1t
+LWxpbmUpO3N0cm9rZS13aWR0aDoxLjVweH0ubWVyY2F0IC5tLW5vdGUgLm0tc2hhcGV7Zmlsb
+Dp2YXIoLS1tLW5vdGUtZmlsbCk7c3Ryb2tlOnZhcigtLW0tbm90ZS1zdHJva2UpO3N0cm9rZS13a
+WR0aDoxcHh9Lm1lcmNhdCAubS1ub3RlIC5tLWxhYmVse2ZpbGw6dmFyKC0tbS1ub3RlLXRleHQ
+pfS5tZXJjYXQgLnQtbGFiZWx7Zm9udC1zaXplOjEzcHg7Zm9udC13ZWlnaHQ6NTAwfTwvc3R5bG
+U+CiAgPHN0eWxlIGRhdGEtbWVyY2F0LXN0eWxlPSJ0aGVtZS1saWdodCI+I200ODZkYmFfX3Jvb
+3R7LS1tLWJnOiNmZmZmZmY7LS1tLXRleHQ6IzFmMWYxZjstLW0tbGluZTojNTQ1NDU0Oy0tbS1
+ub2RlLWZpbGw6I2Y4ZjlmYTstLW0tbm9kZS1zdHJva2U6Izc0Nzc3NTstLW0tbm90ZS1maWxsOiN
+mZWY5ZTc7LS1tLW5vdGUtc3Ryb2tlOiNmMzljMTI7LS1tLW5vdGUtdGV4dDojMWYxZjFmfTwvc3
+R5bGU+CiAgPHN0eWxlIGRhdGEtbWVyY2F0LXN0eWxlPSJ0aGVtZS1kYXJrIj4jbTQ4NmRiYV9fcm
+9vdC5kYXJrey0tbS1iZzojMWYxZjFmOy0tbS10ZXh0OiNlM2UzZTM7LS1tLWxpbmU6I2JmYmZiZjs
+tLW0tbm9kZS1maWxsOiMyZDJlMzA7LS1tLW5vZGUtc3Ryb2tlOiM4ZTkxOGY7LS1tLW5vdGUtZm
+lsbDojNjk1NTBkOy0tbS1ub3RlLXN0cm9rZTojZjM5YzEyOy0tbS1ub3RlLXRleHQ6I2UzZTNlM308L
+3N0eWxlPgogIDxzdHlsZSBkYXRhLW1lcmNhdC1zdHlsZT0idHlwZSI+I200ODZkYmFfX3Jvb3QgLn
+JlY3QtcGlsbHtmaWxsOnZhcigtLW0tYmcpO3N0cm9rZTp2YXIoLS1tLW5vZGUtc3Ryb2tlKTtzdHJva
+2Utd2lkdGg6MS41cHh9I200ODZkYmFfX3Jvb3QgLmxhYmVsLXRleHR7ZmlsbDp2YXIoLS1tLXRle
+HQpO2ZvbnQtc2l6ZToxM3B4O2ZvbnQtd2VpZ2h0OjUwMDt3aGl0ZS1zcGFjZTpwcmV9I200ODZ
+kYmFfX3Jvb3QgLmFycm93LWxpbmUsI200ODZkYmFfX3Jvb3QgLmJ1cy1saW5le2ZpbGw6bm9uZ
+TtzdHJva2U6dmFyKC0tbS1saW5lKTtzdHJva2Utd2lkdGg6MS41cHg7c3Ryb2tlLWxpbmVjYXA6cm
+91bmQ7c3Ryb2tlLWxpbmVqb2luOnJvdW5kfSNtNDg2ZGJhX19yb290IC5hbm5vdGF0aW9uLXRle
+HR7ZmlsbDp2YXIoLS1tLXRleHQpO2ZvbnQtc2l6ZToxMnB4O2ZvbnQtd2VpZ2h0OjUwMDt3aGl0
+ZS1zcGFjZTpwcmV9PC9zdHlsZT4KICA8c3R5bGUgZGF0YS1tZXJjYXQtc3R5bGU9ImRpYWdyYW0i
+PiNtNDg2ZGJhX19yb290IHRleHR7Zm9udC1mYW1pbHk6R29vZ2xlIFNhbnMgTW9ubywgUm9ib
+3RvIE1vbm8sIG1vbm9zcGFjZX08L3N0eWxlPgogIDxnIGNsYXNzPSJtZXJjYXQgbWVyY2F0LWFzY2l
+pIj4KICAgIDxkZWZzPgogICAgICA8bWFya2VyIGlkPSJtNDg2ZGJhX19tay1hcnJvdyIgcmVmWD0iO
+S40NSIgcmVmWT0iMy40IiBtYXJrZXJXaWR0aD0iMTAuOCIgbWFya2VySGVpZ2h0PSI2LjgiIG1hc
+mtlclVuaXRzPSJ1c2VyU3BhY2VPblVzZSIgb3JpZW50PSJhdXRvLXN0YXJ0LXJldmVyc2UiPgogICAg
+ICAgIDxwYXRoIGQ9Ik0gMCAwIEwgMTAuOCAzLjQgTCAwIDYuOCBaIiBjbGFzcz0ibS1tYXJrZXIiIGZ
+pbGw9InZhcigtLW0tbGluZSkiIHN0cm9rZT0ibm9uZSIvPgogICAgICA8L21hcmtlcj4KICAgIDwvZG
+Vmcz4KICAgIDxnIGNsYXNzPSJtLW5vZGUgc2hhcGUgaW5uZXIiIGlkPSJtNDg2ZGJhX19ub2RlX19
+uMCIgZGF0YS1yb2xlPSJzdGVwIj4KICAgICAgPHJlY3QgeD0iMTUiIHk9IjE1IiB3aWR0aD0iMTQ5IiB
+oZWlnaHQ9IjIwIiByeD0iMyIgcnk9IjMiIGNsYXNzPSJtLXNoYXBlIHJlY3QtcGlsbCIvPgogICAgICA8d
+GV4dCB4PSI4OS41IiB5PSIyNSIgY2xhc3M9Im0tbGFiZWwgdC1sYWJlbCBsYWJlbC10ZXh0IiB0ZXh
+0LWFuY2hvcj0ibWlkZGxlIj7or7vlj5YgLmFucyDlrZfoioLmtYE8L3RleHQ+CiAgICA8L2c+CiAgICA8Z
+yBjbGFzcz0ibS1ub2RlIHNoYXBlIGlubmVyIiBpZD0ibTQ4NmRiYV9fbm9kZV9fbjEiIGRhdGEtcm9sZ
+T0ic3RlcCI+CiAgICAgIDxyZWN0IHg9IjE1IiB5PSI4MSIgd2lkdGg9IjI2OCIgaGVpZ2h0PSIyMCIgcng
+9IjMiIHJ5PSIzIiBjbGFzcz0ibS1zaGFwZSByZWN0LXBpbGwiLz4KICAgICAgPHRleHQgeD0iMTQ5IiB
+5PSI5MSIgY2xhc3M9Im0tbGFiZWwgdC1sYWJlbCBsYWJlbC10ZXh0IiB0ZXh0LWFuY2hvcj0ibWlkZ
+GxlIj4xLiDliaXnprvlubbop6PmnpDlsL7pg6ggU0FVQ0Ug5YWD5pWw5o2uPC90ZXh0PgogICAgP
+C9nPgogICAgPGcgY2xhc3M9Im0tbm9kZSBzaGFwZSBpbm5lciIgaWQ9Im00ODZkYmFfX25vZGVf
+X24yIiBkYXRhLXJvbGU9InN0ZXAiPgogICAgICA8cmVjdCB4PSIxNSIgeT0iMTQ3IiB3aWR0aD0iMj
+U5LjUiIGhlaWdodD0iMjAiIHJ4PSIzIiByeT0iMyIgY2xhc3M9Im0tc2hhcGUgcmVjdC1waWxsIi8+CiA
+gICAgIDx0ZXh0IHg9IjE0NC43NSIgeT0iMTU3IiBjbGFzcz0ibS1sYWJlbCB0LWxhYmVsIGxhYmVsLX
+RleHQiIHRleHQtYW5jaG9yPSJtaWRkbGUiPjIuIOWIneWni+WMlueKtuaAgeacuuS4jue7n+S4gO
+Wtl+espueUu+W4gzwvdGV4dD4KICAgIDwvZz4KICAgIDxnIGNsYXNzPSJtLWVkZ2UiIGlkPSJtND
+g2ZGJhX19lZGdlX19uMV9fYTBfXzAiIGRhdGEtcm9sZT0iY29ubmVjdG9yIj4KICAgICAgPGxpbmUg
+eDE9IjI4MyIgeTE9IjkxIiB4Mj0iMzE3LjY1IiB5Mj0iOTEiIGNsYXNzPSJtLXBhdGggYXJyb3ctbGluZSIg
+bWFya2VyLWVuZD0idXJsKCNtNDg2ZGJhX19tay1hcnJvdykiLz4KICAgIDwvZz4KICAgIDxnIGNsYX
+NzPSJtLWVkZ2UiIGlkPSJtNDg2ZGJhX19lZGdlX19wdF9fYTJfXzAiIGRhdGEtcm9sZT0iY29ubmVjdG
+9yIj4KICAgICAgPGxpbmUgeDE9Ijc2Ljc1IiB5MT0iMjAxIiB4Mj0iMTA1LjE1IiB5Mj0iMjAxIiBjbGFzcz
+0ibS1wYXRoIGFycm93LWxpbmUiIG1hcmtlci1lbmQ9InVybCgjbTQ4NmRiYV9fbWstYXJyb3cpIi8+
+CiAgICA8L2c+CiAgICA8ZyBjbGFzcz0ibS1lZGdlIiBpZD0ibTQ4NmRiYV9fZWRnZV9fYTJfX2EzX18wI
+iBkYXRhLXJvbGU9ImNvbm5lY3RvciI+CiAgICAgIDxsaW5lIHgxPSI2NTAuNSIgeTE9IjIwMSIgeDI9Ij
+Y3NC42NSIgeTI9IjIwMSIgY2xhc3M9Im0tcGF0aCBhcnJvdy1saW5lIiBtYXJrZXItZW5kPSJ1cmwoI20
+0ODZkYmFfX21rLWFycm93KSIvPgogICAgPC9nPgogICAgPGcgY2xhc3M9Im0tZWRnZSIgaWQ9I
+m00ODZkYmFfX2VkZ2VfX3B0X19hOV9fMCIgZGF0YS1yb2xlPSJjb25uZWN0b3IiPgogICAgICA8b
+GluZSB4MT0iNzYuNzUiIHkxPSIyNDUiIHgyPSIxMDUuMTUiIHkyPSIyNDUiIGNsYXNzPSJtLXBhdG
+ggYXJyb3ctbGluZSIgbWFya2VyLWVuZD0idXJsKCNtNDg2ZGJhX19tay1hcnJvdykiLz4KICAgIDwv
+Zz4KICAgIDxnIGNsYXNzPSJtLWVkZ2UiIGlkPSJtNDg2ZGJhX19lZGdlX19hMTBfX2ExMV9fMCIgZG
+F0YS1yb2xlPSJjb25uZWN0b3IiPgogICAgICA8bGluZSB4MT0iNjMzLjUiIHkxPSIyNDUiIHgyPSI2NTc
+uNjUiIHkyPSIyNDUiIGNsYXNzPSJtLXBhdGggYXJyb3ctbGluZSIgbWFya2VyLWVuZD0idXJsKCNtN
+Dg2ZGJhX19tay1hcnJvdykiLz4KICAgIDwvZz4KICAgIDxnIGNsYXNzPSJtLWVkZ2UiIGlkPSJtNDg2Z
+GJhX19lZGdlX19uMF9fbjFfXzAiIGRhdGEtcm9sZT0iY29ubmVjdG9yIj4KICAgICAgPGxpbmUgeDE9
+Ijc2Ljc1IiB5MT0iMzUiIHgyPSI3Ni43NSIgeTI9Ijc5LjY1IiBjbGFzcz0ibS1wYXRoIGFycm93LWxpbmUiI
+G1hcmtlci1lbmQ9InVybCgjbTQ4NmRiYV9fbWstYXJyb3cpIi8+CiAgICA8L2c+CiAgICA8ZyBjbGFzc
+z0ibS1lZGdlIiBpZD0ibTQ4NmRiYV9fZWRnZV9fbjFfX24yX18wIiBkYXRhLXJvbGU9ImNvbm5lY3Rv
+ciI+CiAgICAgIDxsaW5lIHgxPSI3Ni43NSIgeTE9IjEwMSIgeDI9Ijc2Ljc1IiB5Mj0iMTQ1LjY1IiBjbGFzcz
+0ibS1wYXRoIGFycm93LWxpbmUiIG1hcmtlci1lbmQ9InVybCgjbTQ4NmRiYV9fbWstYXJyb3cpIi8+
+CiAgICA8L2c+CiAgICA8ZyBjbGFzcz0ibS1lZGdlIiBpZD0ibTQ4NmRiYV9fZWRnZV9fbjJfX3B0X18wI
+iBkYXRhLXJvbGU9ImNvbm5lY3RvciI+CiAgICAgIDxsaW5lIHgxPSI3Ni43NSIgeTE9IjE2NyIgeDI9Ijc
+2Ljc1IiB5Mj0iMjQ1IiBjbGFzcz0ibS1wYXRoIGJ1cy1saW5lIi8+CiAgICA8L2c+CiAgICA8ZyBjbGFzcz0
+ibS1ub2RlIG0tbm90ZSIgaWQ9Im00ODZkYmFfX25vdGVfX2EwIiBkYXRhLXJvbGU9ImFubm90YXR
+pb24iPgogICAgICA8dGV4dCB4PSIzMjcuNSIgeT0iOTEiIGNsYXNzPSJtLWxhYmVsIHQtbGFiZWwgY
+W5ub3RhdGlvbi10ZXh0IiB0ZXh0LWFuY2hvcj0ic3RhcnQiPuWIpOaWrTwvdGV4dD4KICAgIDwvZz
+4KICAgIDxnIGNsYXNzPSJtLW5vZGUgbS1ub3RlIiBpZD0ibTQ4NmRiYV9fbm90ZV9fYTEiIGRhdGEt
+cm9sZT0iYW5ub3RhdGlvbiI+CiAgICAgIDx0ZXh0IHg9IjM3MCIgeT0iOTEiIGNsYXNzPSJtLWxhYm
+VsIHQtbGFiZWwgYW5ub3RhdGlvbi10ZXh0IiB0ZXh0LWFuY2hvcj0ic3RhcnQiPkZpbGVUeXBlICjpn
+ZnmgIEgPTEgdnMg5Yqo55S7ID0yKSAmYW1wOyDlrr3pq5g8L3RleHQ+CiAgICA8L2c+CiAgICA8
+ZyBjbGFzcz0ibS1ub2RlIG0tbm90ZSIgaWQ9Im00ODZkYmFfX25vdGVfX2EyIiBkYXRhLXJvbGU9Im
+Fubm90YXRpb24iPgogICAgICA8dGV4dCB4PSIxMTUiIHk9IjIwMSIgY2xhc3M9Im0tbGFiZWwgdC
+1sYWJlbCBhbm5vdGF0aW9uLXRleHQiIHRleHQtYW5jaG9yPSJzdGFydCI+6Iul5Li6IOOAkOmdme
+aAgeWbvueJhyDjgJHvvJrlhbPpl63pmZDpgJ/vvIzlvIDlkK/nlLvluIPlkJHkuIvoh6rliqjmianlsZXvvIznn
+qzpl7Top6PmnpDlhajmlofku7Y8L3RleHQ+CiAgICA8L2c+CiAgICA8ZyBjbGFzcz0ibS1ub2RlIG0tb
+m90ZSIgaWQ9Im00ODZkYmFfX25vdGVfX2EzIiBkYXRhLXJvbGU9ImFubm90YXRpb24iPgogICAgI
+CA8dGV4dCB4PSI2ODQuNSIgeT0iMjAxIiBjbGFzcz0ibS1sYWJlbCB0LWxhYmVsIGFubm90YXRpb2
+4tdGV4dCIgdGV4dC1hbmNob3I9InN0YXJ0Ij7muLI8L3RleHQ+CiAgICA8L2c+CiAgICA8ZyBjbGFz
+cz0ibS1ub2RlIG0tbm90ZSIgaWQ9Im00ODZkYmFfX25vdGVfX2E0IiBkYXRhLXJvbGU9ImFubm90Y
+XRpb24iPgogICAgICA8dGV4dCB4PSI3MDEuNSIgeT0iMjAxIiBjbGFzcz0ibS1sYWJlbCB0LWxhYmV
+sIGFubm90YXRpb24tdGV4dCIgdGV4dC1hbmNob3I9InN0YXJ0Ij7mn5M8L3RleHQ+CiAgICA8L2c
++CiAgICA8ZyBjbGFzcz0ibS1ub2RlIG0tbm90ZSIgaWQ9Im00ODZkYmFfX25vdGVfX2E1IiBkYXRhL
+XJvbGU9ImFubm90YXRpb24iPgogICAgICA8dGV4dCB4PSI3MTguNSIgeT0iMjAxIiBjbGFzcz0ibS1s
+YWJlbCB0LWxhYmVsIGFubm90YXRpb24tdGV4dCIgdGV4dC1hbmNob3I9InN0YXJ0Ij7mlbQ8L3Rl
+eHQ+CiAgICA8L2c+CiAgICA8ZyBjbGFzcz0ibS1ub2RlIG0tbm90ZSIgaWQ9Im00ODZkYmFfX25vd
+GVfX2E2IiBkYXRhLXJvbGU9ImFubm90YXRpb24iPgogICAgICA8dGV4dCB4PSI3MzUuNSIgeT0iMj
+AxIiBjbGFzcz0ibS1sYWJlbCB0LWxhYmVsIGFubm90YXRpb24tdGV4dCIgdGV4dC1hbmNob3I9InN
+0YXJ0Ij7lvKA8L3RleHQ+CiAgICA8L2c+CiAgICA8ZyBjbGFzcz0ibS1ub2RlIG0tbm90ZSIgaWQ9Im0
+0ODZkYmFfX25vdGVfX2E3IiBkYXRhLXJvbGU9ImFubm90YXRpb24iPgogICAgICA8dGV4dCB4PSI
+3NTIuNSIgeT0iMjAxIiBjbGFzcz0ibS1sYWJlbCB0LWxhYmVsIGFubm90YXRpb24tdGV4dCIgdGV4d
+C1hbmNob3I9InN0YXJ0Ij7plb88L3RleHQ+CiAgICA8L2c+CiAgICA8ZyBjbGFzcz0ibS1ub2RlIG0tb
+m90ZSIgaWQ9Im00ODZkYmFfX25vdGVfX2E4IiBkYXRhLXJvbGU9ImFubm90YXRpb24iPgogICAgI
+CA8dGV4dCB4PSI3NjkuNSIgeT0iMjAxIiBjbGFzcz0ibS1sYWJlbCB0LWxhYmVsIGFubm90YXRpb24t
+dGV4dCIgdGV4dC1hbmNob3I9InN0YXJ0Ij7lm748L3RleHQ+CiAgICA8L2c+CiAgICA8ZyBjbGFzcz
+0ibS1ub2RlIG0tbm90ZSIgaWQ9Im00ODZkYmFfX25vdGVfX2E5IiBkYXRhLXJvbGU9ImFubm90YX
+Rpb24iPgogICAgICA8dGV4dCB4PSIxMTUiIHk9IjI0NSIgY2xhc3M9Im0tbGFiZWwgdC1sYWJlbCBh
+bm5vdGF0aW9uLXRleHQiIHRleHQtYW5jaG9yPSJzdGFydCI+6Iul5Li6IOOAkOWKqOeUu+a1gSDj
+gJHvvJrplIHlrprlm7rlrprop4blj6Ppq5jluqbvvIjlpoI8L3RleHQ+CiAgICA8L2c+CiAgICA8ZyBjbGFzcz
+0ibS1ub2RlIG0tbm90ZSIgaWQ9Im00ODZkYmFfX25vdGVfX2ExMCIgZGF0YS1yb2xlPSJhbm5vdG
+F0aW9uIj4KICAgICAgPHRleHQgeD0iNDEyLjUiIHk9IjI0NSIgY2xhc3M9Im0tbGFiZWwgdC1sYWJlb
+CBhbm5vdGF0aW9uLXRleHQiIHRleHQtYW5jaG9yPSJzdGFydCI+ODDDlzI177yJ77yM5byA5ZCv5
+rOi54m5546H6ZmQ6YCf5ZmoPC90ZXh0PgogICAgPC9nPgogICAgPGcgY2xhc3M9Im0tbm9kZSB
+tLW5vdGUiIGlkPSJtNDg2ZGJhX19ub3RlX19hMTEiIGRhdGEtcm9sZT0iYW5ub3RhdGlvbiI+CiAgIC
+AgIDx0ZXh0IHg9IjY2Ny41IiB5PSIyNDUiIGNsYXNzPSJtLWxhYmVsIHQtbGFiZWwgYW5ub3RhdGl
+vbi10ZXh0IiB0ZXh0LWFuY2hvcj0ic3RhcnQiPuavjzwvdGV4dD4KICAgIDwvZz4KICAgIDxnIGNsYX
+NzPSJtLW5vZGUgbS1ub3RlIiBpZD0ibTQ4NmRiYV9fbm90ZV9fYTEyIiBkYXRhLXJvbGU9ImFubm9
+0YXRpb24iPgogICAgICA8dGV4dCB4PSI2OTMiIHk9IjI0NSIgY2xhc3M9Im0tbGFiZWwgdC1sYWJlb
+CBhbm5vdGF0aW9uLXRleHQiIHRleHQtYW5jaG9yPSJzdGFydCI+MTZtcyDlloLlhaXkuIDmibnlrZfo
+ioLlubbph43nu5jlsY/luZU8L3RleHQ+CiAgICA8L2c+CiAgPC9nPgo8L3N2Zz4K)
+
+
+
+
+二、关键实现步骤详解
+步骤 1：解析 SAUCE 元数据（自动区分图片与动画）
+
+.ans 文件末尾最后 128 字节（如果存在 0x1A EOF 标记，则在其后）通常是 SAUCE 记录，提
+取后必须将其从待渲染字节流中截断，否则末尾会多出一行乱码：
+
+  魔数校验：检查倒数 128 字节的前 5 个字节是否为 "SAUCE" 。
+
+  模式判断：
+     读取 DataType （偏移 94）和 FileType （偏移 95）：
+         DataType == 1 且 FileType == 2 （ANSiMation）：确认为动画流。
+
+         DataType == 1 且 FileType == 1 （或无 SAUCE 记录）：默认为静态图片（也可在
+        UI 上提供一个“以动画模式播放”的手动切换按钮，兼容没有写 SAUCE 的老动画）。
+
+  画布尺寸与色彩：
+     TInfo1 （偏移 96，uint16）：画布列数（通常为 80 ）。
+
+     TInfo2 （偏移 98，uint16）：动画模式下的视口行数（通常为 25 或 50 ）。
+
+     TFlags （偏移 105，uint8）：最低位（bit 0）为 1 表示启用 iCE Color（16 种高亮背
+     景色，不闪烁）。
+
+步骤 2：构建共用的 ANSI X3.64 状态机
+
+无论静态还是动画，都使用同一个状态机维护状态：
+
+  内部状态： cursor_x 、 cursor_y 、 saved_x 、 saved_y 、 fg_color (0–15) 、 bg_color
+  (0–15) 、 bold 、 ice_color 。
+
+  核心指令集（覆盖 99% 的 .ans 文件）：
+     普通字节（非 0x1B 、 \r 、 \n ）：按 CP437 编码将 { char_code, fg, bg } 写入画布
+     (cursor_x, cursor_y) ， cursor_x++ ；若超过 width 则换行。
+
+     光标定位： \x1b[<y>;<x>H 或 f （注意 ANSI 坐标从 1 开始，需减 1 转为 0-based 索
+     引）。
+
+     相对移动： \x1b[<n>A （上）、 B （下）、 C （右）、 D （左）。
+
+     保存/恢复光标： \x1b[s （保存当前坐标）、 \x1b[u （恢复坐标，动画局部刷新极常
+     用）。
+
+     清屏/清行： \x1b[2J （用当前背景色清空整个视口并归位光标）、 \x1b[K （清除从光
+     标到行尾）。
+
+     颜色与属性： \x1b[<p1>;<p2>...m （ 0 重置， 1 高亮前景色 +8 ， 5 开启闪烁或高亮
+     背景 +8 ， 30–37 前景色， 40–47 背景色）。
+
+步骤 3：静态与动画的分支控制
+
+状态机本身完全一样，只需在画布边界处理和执行节奏上做两处分支：
+
+1. 画布滚动 vs 视口锁定：
+       静态图片模式：当 cursor_y >= canvas.height 时，动态扩容 canvas.height （向下追
+       加新行），保留所有历史内容，最终得到一张完整的长图。
+
+       动画流模式：锁定 canvas.height = viewport_height （如 25 行）。当 cursor_y >=
+       25 时，要么将第 1..24 行整体上移一行（终端滚屏）、清空第 24 行，要么钳制在最
+       后一行（视具体文件而定，标准终端行为为滚屏）。
+
+ 2. 一次性解析 vs 波特率限速播放（动画核心）：
+       动画模式不能一口气把所有字节喂完，否则只会看到最后一帧。
+
+       在渲染循环（如 requestAnimationFrame 或 60 FPS 定时器，每帧 dt ≈ 16.67ms ）
+       中，根据设定的虚拟波特率（如 14400 bps ≈ 1440 字节/秒）计算本帧应消费的字节
+       数：
+       bytes_to_process=⌊baud_rate10×Δt⌋
+       bytes_to_process=⌊baud_rate10×Δ𝑡⌋
+
+       从字节流游标中取出对应数量的字节喂给状态机，然后把当前 80×25 字符网格光栅化绘
+       制到屏幕上，即可还原流畅的复古动画效果（同时可提供倍速滑块调整 baud_rate ）。
+
+
+
+
+三、最小可用代码骨架（JavaScript / TypeScript 伪代码）
+
+typescript
+
+
+  class AnsiPlayer {
+    private bytes: Uint8Array;
+    private offset = 0;
+    private isAnimation: boolean;
+    private baudRate = 14400; // 动画默认模拟 14400 bps
+
+    constructor(rawFile: Uint8Array) {
+      const { cleanBytes, sauce } = parseSauce(rawFile);
+      this.bytes = cleanBytes;
+      // DataType=1(Character) 且 FileType=2(ANSiMation)
+      this.isAnimation = sauce?.dataType === 1 && sauce?.fileType === 2;
+    }
+
+    public start(renderToCanvas: (grid: Cell[][]) => void) {
+      if (!this.isAnimation) {
+        // 静态图：一次性全部解析并渲染
+        this.feedBytes(this.bytes.length);
+        renderToCanvas(this.grid);
+        return;
+      }
+
+      // 动画流：按定时器限速消费字节流并逐帧刷新
+      let lastTime = performance.now();
+      const tick = (now: number) => {
+        const dt = (now - lastTime) / 1000;
+        lastTime = now;
+
+         const chunk = Math.max(1, Math.floor((this.baudRate / 10) * dt));
+           this.feedBytes(chunk);
+           renderToCanvas(this.grid);
+
+           if (this.offset < this.bytes.length) {
+             requestAnimationFrame(tick);
+           }
+          };
+          requestAnimationFrame(tick);
+      }
+  }
+
+
+
+请谨慎使用此类代码。
+
+如果你准备把这套逻辑集成到你的项目中，可以告诉我：
+
+      你使用的 具体开发语言和渲染方式（如网页 Canvas、Node/Python 命令行、C++/SDL 或
+      Rust）
+      是否需要补充 CP437 点阵字体数据的获取与光栅化细节，或者 支持进度条拖动（关键帧快
+      照） 的实现方案？
+
+
+您说：那如果开发一个 静态 NFO ans,xbin, 动态ans rip cast程
+序,是不是程序模块可以高度复用了
+
+那如果开发一个 静态 NFO ans,xbin, 动态ans rip cast程序,是不是程序模块可以高度复用了
+
+上午12:31
+
+
+AI 模式针对“那如果开发一个 静态 NFO ans，xbin， 动态ans rip cast程序，是不是程
+序模块可以高度复用了”的回复
+
+[突显文字开始] 是的，完全可以高度复用。 [突显文字结束] 这 6 种格式（静态
+.nfo / .ans / .xb + 动态 .ans / .rip / .cast ）虽然表面差异很大，但底层都可以抽象为**“字
+节流/事件流 ➔ 虚拟终端/矢量绘图引擎 ➔ 统一 RGBA 像素帧缓冲 ➔ 视口缩放/平移显示”**的四
+层管线架构，核心渲染与交互代码复用率可达 80% 以上。
+
+
+
+
+一、四层高度复用架构图
+
+![ASCII diagram]
+(data:image/svg+xml;base64,PHN2ZyBjbGFzcz0ibGlnaHQiIHhtbG5zPSJodHRwOi8vd3d3LnczLm
+9yZy8yMDAwL3N2ZyIgdmlld0JveD0iMCAwIDgwNiA0NDYiIHdpZHRoPSI4MDYiIGhlaWdodD0iN
+DQ2IiBpZD0ibTYwYzdlY19fcm9vdCIgZGF0YS1kaWFncmFtLXR5cGU9ImFzY2lpIj4KICA8c3R5bGU
+gZGF0YS1tZXJjYXQtc3R5bGU9InVuaXZlcnNhbCI+Lm1lcmNhdCB0ZXh0e2ZvbnQtZmFtaWx5Oid
+Hb29nbGUgU2FucycsUm9ib3RvLEFyaWFsLHNhbnMtc2VyaWY7ZmlsbDp2YXIoLS1tLXRleHQpO
+2RvbWluYW50LWJhc2VsaW5lOmNlbnRyYWx9Lm1lcmNhdCAubS1ub2RlIC5tLXNoYXBle2ZpbGw
+6dmFyKC0tbS1ub2RlLWZpbGwpO3N0cm9rZTp2YXIoLS1tLW5vZGUtc3Ryb2tlKTtzdHJva2Utd2lk
+dGg6MS41cHh9Lm1lcmNhdCAubS1lZGdlIC5tLXBhdGh7ZmlsbDpub25lO3N0cm9rZTp2YXIoLS1t
+LWxpbmUpO3N0cm9rZS13aWR0aDoxLjVweH0ubWVyY2F0IC5tLW5vdGUgLm0tc2hhcGV7Zmlsb
+Dp2YXIoLS1tLW5vdGUtZmlsbCk7c3Ryb2tlOnZhcigtLW0tbm90ZS1zdHJva2UpO3N0cm9rZS13a
+WR0aDoxcHh9Lm1lcmNhdCAubS1ub3RlIC5tLWxhYmVse2ZpbGw6dmFyKC0tbS1ub3RlLXRleHQ
+pfS5tZXJjYXQgLnQtbGFiZWx7Zm9udC1zaXplOjEzcHg7Zm9udC13ZWlnaHQ6NTAwfTwvc3R5bG
+U+CiAgPHN0eWxlIGRhdGEtbWVyY2F0LXN0eWxlPSJ0aGVtZS1saWdodCI+I202MGM3ZWNfX3Jv
+b3R7LS1tLWJnOiNmZmZmZmY7LS1tLXRleHQ6IzFmMWYxZjstLW0tbGluZTojNTQ1NDU0Oy0tbS
+1ub2RlLWZpbGw6I2Y4ZjlmYTstLW0tbm9kZS1zdHJva2U6Izc0Nzc3NTstLW0tbm90ZS1maWxsOi
+NmZWY5ZTc7LS1tLW5vdGUtc3Ryb2tlOiNmMzljMTI7LS1tLW5vdGUtdGV4dDojMWYxZjFmfTwvc
+3R5bGU+CiAgPHN0eWxlIGRhdGEtbWVyY2F0LXN0eWxlPSJ0aGVtZS1kYXJrIj4jbTYwYzdlY19fcm
+9vdC5kYXJrey0tbS1iZzojMWYxZjFmOy0tbS10ZXh0OiNlM2UzZTM7LS1tLWxpbmU6I2JmYmZiZjs
+tLW0tbm9kZS1maWxsOiMyZDJlMzA7LS1tLW5vZGUtc3Ryb2tlOiM4ZTkxOGY7LS1tLW5vdGUtZm
+lsbDojNjk1NTBkOy0tbS1ub3RlLXN0cm9rZTojZjM5YzEyOy0tbS1ub3RlLXRleHQ6I2UzZTNlM308L
+3N0eWxlPgogIDxzdHlsZSBkYXRhLW1lcmNhdC1zdHlsZT0idHlwZSI+I202MGM3ZWNfX3Jvb3Qg
+LnJlY3QtcGlsbCwjbTYwYzdlY19fcm9vdCAuc3RhZGl1bS1waWxse2ZpbGw6dmFyKC0tbS1iZyk7c3
+Ryb2tlOnZhcigtLW0tbm9kZS1zdHJva2UpO3N0cm9rZS13aWR0aDoxLjVweH0jbTYwYzdlY19fcm9
+vdCAuaGV4LXBpbGx7ZmlsbDp2YXIoLS1tLWJnKTtzdHJva2U6dmFyKC0tbS1ub2RlLXN0cm9rZSk7
+c3Ryb2tlLXdpZHRoOjEuNXB4O3N0cm9rZS1saW5lY2FwOnJvdW5kO3N0cm9rZS1saW5lam9pbj
+pyb3VuZH0jbTYwYzdlY19fcm9vdCAubGFiZWwtdGV4dHtmaWxsOnZhcigtLW0tdGV4dCk7Zm9u
+dC1zaXplOjEzcHg7Zm9udC13ZWlnaHQ6NTAwO3doaXRlLXNwYWNlOnByZX0jbTYwYzdlY19fcm
+9vdCAuYXJyb3ctbGluZSwjbTYwYzdlY19fcm9vdCAuYnVzLWxpbmV7ZmlsbDpub25lO3N0cm9rZT
+p2YXIoLS1tLWxpbmUpO3N0cm9rZS13aWR0aDoxLjVweDtzdHJva2UtbGluZWNhcDpyb3VuZDtz
+dHJva2UtbGluZWpvaW46cm91bmR9I202MGM3ZWNfX3Jvb3QgLmFubm90YXRpb24tdGV4dHt
+maWxsOnZhcigtLW0tdGV4dCk7Zm9udC1zaXplOjEycHg7Zm9udC13ZWlnaHQ6NTAwO3doaXRl
+LXNwYWNlOnByZX08L3N0eWxlPgogIDxzdHlsZSBkYXRhLW1lcmNhdC1zdHlsZT0iZGlhZ3JhbSI+I
+202MGM3ZWNfX3Jvb3QgdGV4dHtmb250LWZhbWlseTpHb29nbGUgU2FucyBNb25vLCBSb2Jvd
+G8gTW9ubywgbW9ub3NwYWNlfTwvc3R5bGU+CiAgPGcgY2xhc3M9Im1lcmNhdCBtZXJjYXQtYX
+NjaWkiPgogICAgPGRlZnM+CiAgICAgIDxtYXJrZXIgaWQ9Im02MGM3ZWNfX21rLWFycm93IiByZ
+WZYPSI5LjQ1IiByZWZZPSIzLjQiIG1hcmtlcldpZHRoPSIxMC44IiBtYXJrZXJIZWlnaHQ9IjYuOCIgbW
+Fya2VyVW5pdHM9InVzZXJTcGFjZU9uVXNlIiBvcmllbnQ9ImF1dG8tc3RhcnQtcmV2ZXJzZSI+CiAg
+ICAgICAgPHBhdGggZD0iTSAwIDAgTCAxMC44IDMuNCBMIDAgNi44IFoiIGNsYXNzPSJtLW1hcmt
+lciIgZmlsbD0idmFyKC0tbS1saW5lKSIgc3Ryb2tlPSJub25lIi8+CiAgICAgIDwvbWFya2VyPgogICAg
+PC9kZWZzPgogICAgPGcgY2xhc3M9Im0tbm9kZSBzaGFwZSBpbm5lciIgaWQ9Im02MGM3ZWNf
+X25vZGVfX24wIiBkYXRhLXJvbGU9InN0ZXAiPgogICAgICA8cmVjdCB4PSIxNSIgeT0iMTUiIHdpZH
+RoPSIzNjEuNSIgaGVpZ2h0PSIyMCIgcng9IjMiIHJ5PSIzIiBjbGFzcz0ibS1zaGFwZSByZWN0LXBpbG
+wiLz4KICAgICAgPHRleHQgeD0iMTk1Ljc1IiB5PSIyNSIgY2xhc3M9Im0tbGFiZWwgdC1sYWJlbCBs
+YWJlbC10ZXh0IiB0ZXh0LWFuY2hvcj0ibWlkZGxlIj4xLiDovpPlhaXkuI7ml7bpl7TosIPluqblsYIgKFRp
+bWVsaW5lIC8gU3RyZWFtZXIpPC90ZXh0PgogICAgPC9nPgogICAgPGcgY2xhc3M9Im0tbm9kZSB
+zaGFwZSBpbm5lciIgaWQ9Im02MGM3ZWNfX25vZGVfX24xIiBkYXRhLXJvbGU9InN0ZXAiPgogIC
+AgICA8cmVjdCB4PSIxNSIgeT0iMTI1IiB3aWR0aD0iNTA2IiBoZWlnaHQ9IjIwIiByeD0iMyIgcnk9IjMi
+IGNsYXNzPSJtLXNoYXBlIHJlY3QtcGlsbCIvPgogICAgICA8dGV4dCB4PSIyNjgiIHk9IjEzNSIgY2xhc3
+M9Im0tbGFiZWwgdC1sYWJlbCBsYWJlbC10ZXh0IiB0ZXh0LWFuY2hvcj0ibWlkZGxlIj4yLiDmoLzlvI
+/liY3nq6/op6PmnpDlsYIgKFBhcnNlcnMgLSDllK/kuIDpnIDopoHliIbmoLzlvI/nvJblhpnnmoTovbvp
+h4/mqKHlnZcgKTwvdGV4dD4KICAgIDwvZz4KICAgIDxnIGNsYXNzPSJtLW5vZGUgc2hhcGUgaW5
+uZXIiIGlkPSJtNjBjN2VjX19ub2RlX19uMiIgZGF0YS1yb2xlPSJzdGVwIj4KICAgICAgPHJlY3QgeD0iN
+DgyLjUiIHk9IjE2OSIgd2lkdGg9IjI4NSIgaGVpZ2h0PSIyMCIgcng9IjEwIiByeT0iMTAiIGNsYXNzPSJtL
+XNoYXBlIHN0YWRpdW0tcGlsbCIvPgogICAgICA8dGV4dCB4PSI2MjUiIHk9IjE3OSIgY2xhc3M9Im
+0tbGFiZWwgdC1sYWJlbCBsYWJlbC10ZXh0IiB0ZXh0LWFuY2hvcj0ibWlkZGxlIj7or7vlj5blpLQg44C
+B6Ieq5a6a5LmJ5a2X5L2TIC/osIPoibLmnb8g44CBUkxF6Kej5Y6LPC90ZXh0PgogICAgPC9nPgogIC
+AgPGcgY2xhc3M9Im0tbm9kZSBzaGFwZSBpbm5lciIgaWQ9Im02MGM3ZWNfX25vZGVfX24zIiBk
+YXRhLXJvbGU9InN0ZXAiPgogICAgICA8cmVjdCB4PSIxNSIgeT0iMjM1IiB3aWR0aD0iNDcyIiBoZW
+lnaHQ9IjIwIiByeD0iMyIgcnk9IjMiIGNsYXNzPSJtLXNoYXBlIHJlY3QtcGlsbCIvPgogICAgICA8dGV4d
+CB4PSIyNTEiIHk9IjI0NSIgY2xhc3M9Im0tbGFiZWwgdC1sYWJlbCBsYWJlbC10ZXh0IiB0ZXh0LWFu
+Y2hvcj0ibWlkZGxlIj4zLiDnu5/kuIDnu5jlm77kuI7lhYnmoIXljJblsYIgKFVuaWZpZWQgUmFzdGVya
+XplciAtIDEwMCUg5aSN55SoICk8L3RleHQ+CiAgICA8L2c+CiAgICA8ZyBjbGFzcz0ibS1ub2RlIHNo
+YXBlIGlubmVyIiBpZD0ibTYwYzdlY19fbm9kZV9fbjQiIGRhdGEtcm9sZT0iZGVjaXNpb24iPgogICAg
+ICA8cG9seWdvbiBwb2ludHM9IjI2MS41LDI2NyAyNzAuNSwyNTcgNDEwLDI1NyA0MTksMjY3ID
+QxMCwyNzcgMjcwLjUsMjc3IiBjbGFzcz0ibS1zaGFwZSBoZXgtcGlsbCIvPgogICAgICA8dGV4dCB4
+PSIzNDAuMjUiIHk9IjI2NyIgY2xhc3M9Im0tbGFiZWwgdC1sYWJlbCBsYWJlbC10ZXh0IiB0ZXh0LW
+FuY2hvcj0ibWlkZGxlIj5jaGFyX2lkLCBmZywgYmc8L3RleHQ+CiAgICA8L2c+CiAgICA8ZyBjbGFzcz0
+ibS1ub2RlIHNoYXBlIGlubmVyIiBpZD0ibTYwYzdlY19fbm9kZV9fbjUiIGRhdGEtcm9sZT0ic3RlcCI+
+CiAgICAgIDxyZWN0IHg9IjQwLjUiIHk9IjM0NSIgd2lkdGg9IjQzOCIgaGVpZ2h0PSIyMCIgcng9IjMiI
+HJ5PSIzIiBjbGFzcz0ibS1zaGFwZSByZWN0LXBpbGwiLz4KICAgICAgPHRleHQgeD0iMjU5LjUiIHk9I
+jM1NSIgY2xhc3M9Im0tbGFiZWwgdC1sYWJlbCBsYWJlbC10ZXh0IiB0ZXh0LWFuY2hvcj0ibWlkZG
+xlIj7nu5/kuIAgUkdCQSDlg4/ntKDluKfnvJPlhrIgKFBpeGVsIEZyYW1lYnVmZmVyIC8gVGV4dHVyZS
+k8L3RleHQ+CiAgICA8L2c+CiAgICA8ZyBjbGFzcz0ibS1ub2RlIHNoYXBlIGlubmVyIiBpZD0ibTYwYz
+dlY19fbm9kZV9fbjYiIGRhdGEtcm9sZT0ic3RlcCI+CiAgICAgIDxyZWN0IHg9IjE1IiB5PSIzODkiIHdp
+ZHRoPSI0MTIuNSIgaGVpZ2h0PSIyMCIgcng9IjMiIHJ5PSIzIiBjbGFzcz0ibS1zaGFwZSByZWN0LXBp
+bGwiLz4KICAgICAgPHRleHQgeD0iMjIxLjI1IiB5PSIzOTkiIGNsYXNzPSJtLWxhYmVsIHQtbGFiZWwg
+bGFiZWwtdGV4dCIgdGV4dC1hbmNob3I9Im1pZGRsZSI+NC4g6KeG5Y+j5LiO5pKt5pS+5o6n5Yi
+25bGCIChWaWV3cG9ydCAmYW1wOyBVSSAtIDEwMCUg5aSN55SoICk8L3RleHQ+CiAgICA8L2c
++CiAgICA8ZyBjbGFzcz0ibS1lZGdlIiBpZD0ibTYwYzdlY19fZWRnZV9fbjBfX2EwX18wIiBkYXRhLXJv
+bGU9ImNvbm5lY3RvciI+CiAgICAgIDxsaW5lIHgxPSI0Mi43NSIgeTE9IjQ3IiB4Mj0iNTkuNzUiIHkyP
+SI0NyIgY2xhc3M9Im0tcGF0aCBidXMtbGluZSIvPgogICAgPC9nPgogICAgPGcgY2xhc3M9Im0tZW
+RnZSIgaWQ9Im02MGM3ZWNfX2VkZ2VfX24wX19hNl9fMCIgZGF0YS1yb2xlPSJjb25uZWN0b3IiP
+gogICAgICA8bGluZSB4MT0iMzYxLjUiIHkxPSI0NyIgeDI9IjM4NS42NSIgeTI9IjQ3IiBjbGFzcz0ibS1
+wYXRoIGFycm93LWxpbmUiIG1hcmtlci1lbmQ9InVybCgjbTYwYzdlY19fbWstYXJyb3cpIi8+CiAgIC
+A8L2c+CiAgICA8ZyBjbGFzcz0ibS1lZGdlIiBpZD0ibTYwYzdlY19fZWRnZV9fcHRfX2ExNl9fMCIgZGF
+0YS1yb2xlPSJjb25uZWN0b3IiPgogICAgICA8bGluZSB4MT0iNDIuNzUiIHkxPSI2OSIgeDI9IjU5Ljc1I
+iB5Mj0iNjkiIGNsYXNzPSJtLXBhdGggYnVzLWxpbmUiLz4KICAgIDwvZz4KICAgIDxnIGNsYXNzPSJt
+LWVkZ2UiIGlkPSJtNjBjN2VjX19lZGdlX19wdF9fYTI1X18wIiBkYXRhLXJvbGU9ImNvbm5lY3RvciI+C
+iAgICAgIDxsaW5lIHgxPSIzNzAiIHkxPSI2OSIgeDI9IjM5NC4xNSIgeTI9IjY5IiBjbGFzcz0ibS1wYXRoI
+GFycm93LWxpbmUiIG1hcmtlci1lbmQ9InVybCgjbTYwYzdlY19fbWstYXJyb3cpIi8+CiAgICA8L2c+
+CiAgICA8ZyBjbGFzcz0ibS1lZGdlIiBpZD0ibTYwYzdlY19fZWRnZV9fcHRfX2EyN19fMCIgZGF0YS1y
+b2xlPSJjb25uZWN0b3IiPgogICAgICA8bGluZSB4MT0iNDIuNzUiIHkxPSI5MSIgeDI9IjU5Ljc1IiB5Mj
+0iOTEiIGNsYXNzPSJtLXBhdGggYnVzLWxpbmUiLz4KICAgIDwvZz4KICAgIDxnIGNsYXNzPSJtLWVk
+Z2UiIGlkPSJtNjBjN2VjX19lZGdlX19wdF9fYTM1X18wIiBkYXRhLXJvbGU9ImNvbm5lY3RvciI+CiAgI
+CAgIDxsaW5lIHgxPSIzNjEuNSIgeTE9IjkxIiB4Mj0iMzg1LjY1IiB5Mj0iOTEiIGNsYXNzPSJtLXBhdGgg
+YXJyb3ctbGluZSIgbWFya2VyLWVuZD0idXJsKCNtNjBjN2VjX19tay1hcnJvdykiLz4KICAgIDwvZz4KI
+CAgIDxnIGNsYXNzPSJtLWVkZ2UiIGlkPSJtNjBjN2VjX19lZGdlX19uMV9fYTM4X18wIiBkYXRhLXJvb
+GU9ImNvbm5lY3RvciI+CiAgICAgIDxsaW5lIHgxPSI0Mi43NSIgeTE9IjE1NyIgeDI9IjU5Ljc1IiB5Mj0i
+MTU3IiBjbGFzcz0ibS1wYXRoIGJ1cy1saW5lIi8+CiAgICA8L2c+CiAgICA8ZyBjbGFzcz0ibS1lZGdlIiB
+pZD0ibTYwYzdlY19fZWRnZV9fbjFfX2EzOV9fMCIgZGF0YS1yb2xlPSJjb25uZWN0b3IiPgogICAgIC
+A8bGluZSB4MT0iMjU5LjUiIHkxPSIxNTciIHgyPSIyODMuNjUiIHkyPSIxNTciIGNsYXNzPSJtLXBhdGg
+gYXJyb3ctbGluZSIgbWFya2VyLWVuZD0idXJsKCNtNjBjN2VjX19tay1hcnJvdykiLz4KICAgIDwvZz4
+KICAgIDxnIGNsYXNzPSJtLWVkZ2UiIGlkPSJtNjBjN2VjX19lZGdlX19wdF9fYTQwX18wIiBkYXRhLXJv
+bGU9ImNvbm5lY3RvciI+CiAgICAgIDxsaW5lIHgxPSI0Mi43NSIgeTE9IjE3OSIgeDI9IjU5Ljc1IiB5Mj0
+iMTc5IiBjbGFzcz0ibS1wYXRoIGJ1cy1saW5lIi8+CiAgICA8L2c+CiAgICA8ZyBjbGFzcz0ibS1lZGdlIiB
+pZD0ibTYwYzdlY19fZWRnZV9fcHRfX2E0MV9fMCIgZGF0YS1yb2xlPSJjb25uZWN0b3IiPgogICAgI
+CA8bGluZSB4MT0iMjU5LjUiIHkxPSIxNzkiIHgyPSIyODMuNjUiIHkyPSIxNzkiIGNsYXNzPSJtLXBhd
+GggYXJyb3ctbGluZSIgbWFya2VyLWVuZD0idXJsKCNtNjBjN2VjX19tay1hcnJvdykiLz4KICAgIDwvZ
+z4KICAgIDxnIGNsYXNzPSJtLWVkZ2UiIGlkPSJtNjBjN2VjX19lZGdlX19wdF9fYTQyX18wIiBkYXRhLX
+JvbGU9ImNvbm5lY3RvciI+CiAgICAgIDxsaW5lIHgxPSI0Mi43NSIgeTE9IjIwMSIgeDI9IjU5Ljc1IiB5
+Mj0iMjAxIiBjbGFzcz0ibS1wYXRoIGJ1cy1saW5lIi8+CiAgICA8L2c+CiAgICA8ZyBjbGFzcz0ibS1lZGdl
+IiBpZD0ibTYwYzdlY19fZWRnZV9fcHRfX2E0M19fMCIgZGF0YS1yb2xlPSJjb25uZWN0b3IiPgogICA
+gICA8bGluZSB4MT0iMjU5LjUiIHkxPSIyMDEiIHgyPSIyODMuNjUiIHkyPSIyMDEiIGNsYXNzPSJtLXB
+hdGggYXJyb3ctbGluZSIgbWFya2VyLWVuZD0idXJsKCNtNjBjN2VjX19tay1hcnJvdykiLz4KICAgIDw
+vZz4KICAgIDxnIGNsYXNzPSJtLWVkZ2UiIGlkPSJtNjBjN2VjX19lZGdlX19uM19fYTQ2X18wIiBkYXR
+hLXJvbGU9ImNvbm5lY3RvciI+CiAgICAgIDxsaW5lIHgxPSI0Mi43NSIgeTE9IjI2NyIgeDI9IjU5Ljc1IiB
+5Mj0iMjY3IiBjbGFzcz0ibS1wYXRoIGJ1cy1saW5lIi8+CiAgICA8L2c+CiAgICA8ZyBjbGFzcz0ibS1lZG
+dlIiBpZD0ibTYwYzdlY19fZWRnZV9fbjNfX2E1M19fMCIgZGF0YS1yb2xlPSJjb25uZWN0b3IiPgogIC
+AgICA8bGluZSB4MT0iMjAwIiB5MT0iMjY3IiB4Mj0iMjMyIiB5Mj0iMjY3IiBjbGFzcz0ibS1wYXRoIGFy
+cm93LWxpbmUiLz4KICAgIDwvZz4KICAgIDxnIGNsYXNzPSJtLWVkZ2UiIGlkPSJtNjBjN2VjX19lZGdl
+X19uNF9fbjNfXzAiIGRhdGEtcm9sZT0iY29ubmVjdG9yIj4KICAgICAgPGxpbmUgeDE9IjI1MC40IiB5
+MT0iMjY3IiB4Mj0iMjYwLjE1IiB5Mj0iMjY3IiBjbGFzcz0ibS1wYXRoIGFycm93LWxpbmUiIG1hcmtlci
+1lbmQ9InVybCgjbTYwYzdlY19fbWstYXJyb3cpIi8+CiAgICA8L2c+CiAgICA8ZyBjbGFzcz0ibS1lZGd
+lIiBpZD0ibTYwYzdlY19fZWRnZV9fcHRfX2E2OV9fMCIgZGF0YS1yb2xlPSJjb25uZWN0b3IiPgogIC
+AgICA8bGluZSB4MT0iNDIuNzUiIHkxPSIyODkiIHgyPSI1OS43NSIgeTI9IjI4OSIgY2xhc3M9Im0tcG
+F0aCBidXMtbGluZSIvPgogICAgPC9nPgogICAgPGcgY2xhc3M9Im0tZWRnZSIgaWQ9Im02MGM3
+ZWNfX2VkZ2VfX3B0X19hNzVfXzAiIGRhdGEtcm9sZT0iY29ubmVjdG9yIj4KICAgICAgPGxpbmUge
+DE9IjIwMCIgeTE9IjI4OSIgeDI9IjIyNC4xNSIgeTI9IjI4OSIgY2xhc3M9Im0tcGF0aCBhcnJvdy1saW5lIi
+BtYXJrZXItZW5kPSJ1cmwoI202MGM3ZWNfX21rLWFycm93KSIvPgogICAgPC9nPgogICAgPGcgY
+2xhc3M9Im0tZWRnZSIgaWQ9Im02MGM3ZWNfX2VkZ2VfX24wX19wdF9fMCIgZGF0YS1yb2xlPS
+Jjb25uZWN0b3IiPgogICAgICA8bGluZSB4MT0iNDIuNzUiIHkxPSIzNSIgeDI9IjQyLjc1IiB5Mj0iOTEiI
+GNsYXNzPSJtLXBhdGggYnVzLWxpbmUiLz4KICAgIDwvZz4KICAgIDxnIGNsYXNzPSJtLWVkZ2UiIG
+lkPSJtNjBjN2VjX19lZGdlX19uMV9fcHRfXzAiIGRhdGEtcm9sZT0iY29ubmVjdG9yIj4KICAgICAgPGx
+pbmUgeDE9IjQyLjc1IiB5MT0iMTQ1IiB4Mj0iNDIuNzUiIHkyPSIyMDEiIGNsYXNzPSJtLXBhdGggYn
+VzLWxpbmUiLz4KICAgIDwvZz4KICAgIDxnIGNsYXNzPSJtLWVkZ2UiIGlkPSJtNjBjN2VjX19lZGdlX1
+9uM19fcHRfXzAiIGRhdGEtcm9sZT0iY29ubmVjdG9yIj4KICAgICAgPGxpbmUgeDE9IjQyLjc1IiB5M
+T0iMjU1IiB4Mj0iNDIuNzUiIHkyPSIyODkiIGNsYXNzPSJtLXBhdGggYnVzLWxpbmUiLz4KICAgIDwv
+Zz4KICAgIDxnIGNsYXNzPSJtLWVkZ2UiIGlkPSJtNjBjN2VjX19lZGdlX19uM19fYTQ4X18wIiBkYXRh
+LXJvbGU9ImNvbm5lY3RvciI+CiAgICAgIDxsaW5lIHgxPSIxMTkuMjUiIHkxPSIyNTUiIHgyPSIxMTku
+MjUiIHkyPSIyNTkuNiIgY2xhc3M9Im0tcGF0aCBhcnJvdy1saW5lIi8+CiAgICA8L2c+CiAgICA8ZyBjb
+GFzcz0ibS1lZGdlIiBpZD0ibTYwYzdlY19fZWRnZV9fYTQ4X19hNzFfXzAiIGRhdGEtcm9sZT0iY29ub
+mVjdG9yIj4KICAgICAgPGxpbmUgeDE9IjExOS4yNSIgeTE9IjI3NC40IiB4Mj0iMTE5LjI1IiB5Mj0iMjg
+xLjYiIGNsYXNzPSJtLXBhdGggYXJyb3ctbGluZSIvPgogICAgPC9nPgogICAgPGcgY2xhc3M9Im0tZ
+WRnZSIgaWQ9Im02MGM3ZWNfX2VkZ2VfX2E3MV9fbjVfXzAiIGRhdGEtcm9sZT0iY29ubmVjdG9
+yIj4KICAgICAgPGxpbmUgeDE9IjExOS4yNSIgeTE9IjI5Ni40IiB4Mj0iMTE5LjI1IiB5Mj0iMzQzLjY1IiBj
+bGFzcz0ibS1wYXRoIGFycm93LWxpbmUiIG1hcmtlci1lbmQ9InVybCgjbTYwYzdlY19fbWstYXJyb3c
+pIi8+CiAgICA8L2c+CiAgICA8ZyBjbGFzcz0ibS1lZGdlIiBpZD0ibTYwYzdlY19fZWRnZV9fbjJfX2E0N
+F9fMCIgZGF0YS1yb2xlPSJjb25uZWN0b3IiPgogICAgICA8bGluZSB4MT0iNTQ0LjI1IiB5MT0iMTkw
+IiB4Mj0iNTQ0LjI1IiB5Mj0iMjEyIiBjbGFzcz0ibS1wYXRoIGJ1cy1saW5lIi8+CiAgICA8L2c+CiAgICA8Z
+yBjbGFzcz0ibS1lZGdlIiBpZD0ibTYwYzdlY19fZWRnZV9fbjZfX2E3Nl9fMCIgZGF0YS1yb2xlPSJjb25u
+ZWN0b3IiPgogICAgICA8cGF0aCBkPSJNIDQyLjc1IDQwOSBMIDQyLjc1IDQyMSBMIDU5Ljc1IDQy
+MSIgY2xhc3M9Im0tcGF0aCBidXMtbGluZSIvPgogICAgPC9nPgogICAgPGcgY2xhc3M9Im0tbm9k
+ZSBtLW5vdGUiIGlkPSJtNjBjN2VjX19ub3RlX19hMCIgZGF0YS1yb2xlPSJhbm5vdGF0aW9uIj4KICA
+gICAgPHRleHQgeD0iNzIuNSIgeT0iNDciIGNsYXNzPSJtLWxhYmVsIHQtbGFiZWwgYW5ub3RhdGl
+vbi10ZXh0IiB0ZXh0LWFuY2hvcj0ic3RhcnQiPumdmTwvdGV4dD4KICAgIDwvZz4KICAgIDxnIGNsY
+XNzPSJtLW5vZGUgbS1ub3RlIiBpZD0ibTYwYzdlY19fbm90ZV9fYTEiIGRhdGEtcm9sZT0iYW5ub3R
+hdGlvbiI+CiAgICAgIDx0ZXh0IHg9Ijg5LjUiIHk9IjQ3IiBjbGFzcz0ibS1sYWJlbCB0LWxhYmVsIGFubm
+90YXRpb24tdGV4dCIgdGV4dC1hbmNob3I9InN0YXJ0Ij7mgIE8L3RleHQ+CiAgICA8L2c+CiAgICA
+8ZyBjbGFzcz0ibS1ub2RlIG0tbm90ZSIgaWQ9Im02MGM3ZWNfX25vdGVfX2EyIiBkYXRhLXJvbGU
+9ImFubm90YXRpb24iPgogICAgICA8dGV4dCB4PSIxMDYuNSIgeT0iNDciIGNsYXNzPSJtLWxhYmV
+sIHQtbGFiZWwgYW5ub3RhdGlvbi10ZXh0IiB0ZXh0LWFuY2hvcj0ic3RhcnQiPuaooTwvdGV4dD4KI
+CAgIDwvZz4KICAgIDxnIGNsYXNzPSJtLW5vZGUgbS1ub3RlIiBpZD0ibTYwYzdlY19fbm90ZV9fYT
+MiIGRhdGEtcm9sZT0iYW5ub3RhdGlvbiI+CiAgICAgIDx0ZXh0IHg9IjEyMy41IiB5PSI0NyIgY2xhc3
+M9Im0tbGFiZWwgdC1sYWJlbCBhbm5vdGF0aW9uLXRleHQiIHRleHQtYW5jaG9yPSJzdGFydCI+5
+byPPC90ZXh0PgogICAgPC9nPgogICAgPGcgY2xhc3M9Im0tbm9kZSBtLW5vdGUiIGlkPSJtNjBjN2
+VjX19ub3RlX19hNCIgZGF0YS1yb2xlPSJhbm5vdGF0aW9uIj4KICAgICAgPHRleHQgeD0iMTQ5IiB5
+PSI0NyIgY2xhc3M9Im0tbGFiZWwgdC1sYWJlbCBhbm5vdGF0aW9uLXRleHQiIHRleHQtYW5jaG9y
+PSJzdGFydCI+KC5uZm8gLyDpnZnmgIE8L3RleHQ+CiAgICA8L2c+CiAgICA8ZyBjbGFzcz0ibS1ub2
+RlIG0tbm90ZSIgaWQ9Im02MGM3ZWNfX25vdGVfX2E1IiBkYXRhLXJvbGU9ImFubm90YXRpb24iP
+gogICAgICA8dGV4dCB4PSIyNTkuNSIgeT0iNDciIGNsYXNzPSJtLWxhYmVsIHQtbGFiZWwgYW5ub
+3RhdGlvbi10ZXh0IiB0ZXh0LWFuY2hvcj0ic3RhcnQiPi5hbnMgLyAueGIpPC90ZXh0PgogICAgPC9n
+PgogICAgPGcgY2xhc3M9Im0tbm9kZSBtLW5vdGUiIGlkPSJtNjBjN2VjX19ub3RlX19hNiIgZGF0YS1
+yb2xlPSJhbm5vdGF0aW9uIj4KICAgICAgPHRleHQgeD0iMzk1LjUiIHk9IjQ3IiBjbGFzcz0ibS1sYWJlb
+CB0LWxhYmVsIGFubm90YXRpb24tdGV4dCIgdGV4dC1hbmNob3I9InN0YXJ0Ij7kuIA8L3RleHQ+
+CiAgICA8L2c+CiAgICA8ZyBjbGFzcz0ibS1ub2RlIG0tbm90ZSIgaWQ9Im02MGM3ZWNfX25vdGVf
+X2E3IiBkYXRhLXJvbGU9ImFubm90YXRpb24iPgogICAgICA8dGV4dCB4PSI0MTIuNSIgeT0iNDciIG
+NsYXNzPSJtLWxhYmVsIHQtbGFiZWwgYW5ub3RhdGlvbi10ZXh0IiB0ZXh0LWFuY2hvcj0ic3RhcnQ
+iPuasoTwvdGV4dD4KICAgIDwvZz4KICAgIDxnIGNsYXNzPSJtLW5vZGUgbS1ub3RlIiBpZD0ibTYwY
+zdlY19fbm90ZV9fYTgiIGRhdGEtcm9sZT0iYW5ub3RhdGlvbiI+CiAgICAgIDx0ZXh0IHg9IjQyOS41Ii
+B5PSI0NyIgY2xhc3M9Im0tbGFiZWwgdC1sYWJlbCBhbm5vdGF0aW9uLXRleHQiIHRleHQtYW5ja
+G9yPSJzdGFydCI+5oCnPC90ZXh0PgogICAgPC9nPgogICAgPGcgY2xhc3M9Im0tbm9kZSBtLW5v
+dGUiIGlkPSJtNjBjN2VjX19ub3RlX19hOSIgZGF0YS1yb2xlPSJhbm5vdGF0aW9uIj4KICAgICAgPHRl
+eHQgeD0iNDQ2LjUiIHk9IjQ3IiBjbGFzcz0ibS1sYWJlbCB0LWxhYmVsIGFubm90YXRpb24tdGV4dCI
+gdGV4dC1hbmNob3I9InN0YXJ0Ij7lhag8L3RleHQ+CiAgICA8L2c+CiAgICA8ZyBjbGFzcz0ibS1ub2
+RlIG0tbm90ZSIgaWQ9Im02MGM3ZWNfX25vdGVfX2ExMCIgZGF0YS1yb2xlPSJhbm5vdGF0aW9u
+Ij4KICAgICAgPHRleHQgeD0iNDYzLjUiIHk9IjQ3IiBjbGFzcz0ibS1sYWJlbCB0LWxhYmVsIGFubm90Y
+XRpb24tdGV4dCIgdGV4dC1hbmNob3I9InN0YXJ0Ij7ph488L3RleHQ+CiAgICA8L2c+CiAgICA8Zy
+BjbGFzcz0ibS1ub2RlIG0tbm90ZSIgaWQ9Im02MGM3ZWNfX25vdGVfX2ExMSIgZGF0YS1yb2xlPS
+Jhbm5vdGF0aW9uIj4KICAgICAgPHRleHQgeD0iNDgwLjUiIHk9IjQ3IiBjbGFzcz0ibS1sYWJlbCB0L
+WxhYmVsIGFubm90YXRpb24tdGV4dCIgdGV4dC1hbmNob3I9InN0YXJ0Ij7pgIE8L3RleHQ+CiAgI
+CA8L2c+CiAgICA8ZyBjbGFzcz0ibS1ub2RlIG0tbm90ZSIgaWQ9Im02MGM3ZWNfX25vdGVfX2Ex
+MiIgZGF0YS1yb2xlPSJhbm5vdGF0aW9uIj4KICAgICAgPHRleHQgeD0iNDk3LjUiIHk9IjQ3IiBjbGFzc
+z0ibS1sYWJlbCB0LWxhYmVsIGFubm90YXRpb24tdGV4dCIgdGV4dC1hbmNob3I9InN0YXJ0Ij7lha
+U8L3RleHQ+CiAgICA8L2c+CiAgICA8ZyBjbGFzcz0ibS1ub2RlIG0tbm90ZSIgaWQ9Im02MGM3ZW
+NfX25vdGVfX2ExMyIgZGF0YS1yb2xlPSJhbm5vdGF0aW9uIj4KICAgICAgPHRleHQgeD0iNTE0LjUiI
+Hk9IjQ3IiBjbGFzcz0ibS1sYWJlbCB0LWxhYmVsIGFubm90YXRpb24tdGV4dCIgdGV4dC1hbmNob3
+I9InN0YXJ0Ij7op6M8L3RleHQ+CiAgICA8L2c+CiAgICA8ZyBjbGFzcz0ibS1ub2RlIG0tbm90ZSIgaW
+Q9Im02MGM3ZWNfX25vdGVfX2ExNCIgZGF0YS1yb2xlPSJhbm5vdGF0aW9uIj4KICAgICAgPHRle
+HQgeD0iNTMxLjUiIHk9IjQ3IiBjbGFzcz0ibS1sYWJlbCB0LWxhYmVsIGFubm90YXRpb24tdGV4dCIg
+dGV4dC1hbmNob3I9InN0YXJ0Ij7mnpA8L3RleHQ+CiAgICA8L2c+CiAgICA8ZyBjbGFzcz0ibS1ub2
+RlIG0tbm90ZSIgaWQ9Im02MGM3ZWNfX25vdGVfX2ExNSIgZGF0YS1yb2xlPSJhbm5vdGF0aW9uI
+j4KICAgICAgPHRleHQgeD0iNTQ4LjUiIHk9IjQ3IiBjbGFzcz0ibS1sYWJlbCB0LWxhYmVsIGFubm90Y
+XRpb24tdGV4dCIgdGV4dC1hbmNob3I9InN0YXJ0Ij7lmag8L3RleHQ+CiAgICA8L2c+CiAgICA8Zy
+BjbGFzcz0ibS1ub2RlIG0tbm90ZSIgaWQ9Im02MGM3ZWNfX25vdGVfX2ExNiIgZGF0YS1yb2xlPSJ
+hbm5vdGF0aW9uIj4KICAgICAgPHRleHQgeD0iNzIuNSIgeT0iNjkiIGNsYXNzPSJtLWxhYmVsIHQtb
+GFiZWwgYW5ub3RhdGlvbi10ZXh0IiB0ZXh0LWFuY2hvcj0ic3RhcnQiPuazojwvdGV4dD4KICAgID
+wvZz4KICAgIDxnIGNsYXNzPSJtLW5vZGUgbS1ub3RlIiBpZD0ibTYwYzdlY19fbm90ZV9fYTE3IiBkY
+XRhLXJvbGU9ImFubm90YXRpb24iPgogICAgICA8dGV4dCB4PSI4OS41IiB5PSI2OSIgY2xhc3M9Im
+0tbGFiZWwgdC1sYWJlbCBhbm5vdGF0aW9uLXRleHQiIHRleHQtYW5jaG9yPSJzdGFydCI+54m5P
+C90ZXh0PgogICAgPC9nPgogICAgPGcgY2xhc3M9Im0tbm9kZSBtLW5vdGUiIGlkPSJtNjBjN2VjX1
+9ub3RlX19hMTgiIGRhdGEtcm9sZT0iYW5ub3RhdGlvbiI+CiAgICAgIDx0ZXh0IHg9IjEwNi41IiB5PSI
+2OSIgY2xhc3M9Im0tbGFiZWwgdC1sYWJlbCBhbm5vdGF0aW9uLXRleHQiIHRleHQtYW5jaG9yPS
+JzdGFydCI+546HPC90ZXh0PgogICAgPC9nPgogICAgPGcgY2xhc3M9Im0tbm9kZSBtLW5vdGUiIG
+lkPSJtNjBjN2VjX19ub3RlX19hMTkiIGRhdGEtcm9sZT0iYW5ub3RhdGlvbiI+CiAgICAgIDx0ZXh0IH
+g9IjEyMy41IiB5PSI2OSIgY2xhc3M9Im0tbGFiZWwgdC1sYWJlbCBhbm5vdGF0aW9uLXRleHQiIHRl
+eHQtYW5jaG9yPSJzdGFydCI+6IqCPC90ZXh0PgogICAgPC9nPgogICAgPGcgY2xhc3M9Im0tbm9
+kZSBtLW5vdGUiIGlkPSJtNjBjN2VjX19ub3RlX19hMjAiIGRhdGEtcm9sZT0iYW5ub3RhdGlvbiI+CiA
+gICAgIDx0ZXh0IHg9IjE0MC41IiB5PSI2OSIgY2xhc3M9Im0tbGFiZWwgdC1sYWJlbCBhbm5vdGF0
+aW9uLXRleHQiIHRleHQtYW5jaG9yPSJzdGFydCI+5rWBPC90ZXh0PgogICAgPC9nPgogICAgPGcg
+Y2xhc3M9Im0tbm9kZSBtLW5vdGUiIGlkPSJtNjBjN2VjX19ub3RlX19hMjEiIGRhdGEtcm9sZT0iYW5
+ub3RhdGlvbiI+CiAgICAgIDx0ZXh0IHg9IjE1Ny41IiB5PSI2OSIgY2xhc3M9Im0tbGFiZWwgdC1sYW
+JlbCBhbm5vdGF0aW9uLXRleHQiIHRleHQtYW5jaG9yPSJzdGFydCI+5qihPC90ZXh0PgogICAgPC9
+nPgogICAgPGcgY2xhc3M9Im0tbm9kZSBtLW5vdGUiIGlkPSJtNjBjN2VjX19ub3RlX19hMjIiIGRhdG
+Etcm9sZT0iYW5ub3RhdGlvbiI+CiAgICAgIDx0ZXh0IHg9IjE3NC41IiB5PSI2OSIgY2xhc3M9Im0tbG
+FiZWwgdC1sYWJlbCBhbm5vdGF0aW9uLXRleHQiIHRleHQtYW5jaG9yPSJzdGFydCI+5byPPC90Z
+Xh0PgogICAgPC9nPgogICAgPGcgY2xhc3M9Im0tbm9kZSBtLW5vdGUiIGlkPSJtNjBjN2VjX19ub3
+RlX19hMjMiIGRhdGEtcm9sZT0iYW5ub3RhdGlvbiI+CiAgICAgIDx0ZXh0IHg9IjIwMCIgeT0iNjkiIG
+NsYXNzPSJtLWxhYmVsIHQtbGFiZWwgYW5ub3RhdGlvbi10ZXh0IiB0ZXh0LWFuY2hvcj0ic3RhcnQ
+iPijliqjmgIE8L3RleHQ+CiAgICA8L2c+CiAgICA8ZyBjbGFzcz0ibS1ub2RlIG0tbm90ZSIgaWQ9Im02
+MGM3ZWNfX25vdGVfX2EyNCIgZGF0YS1yb2xlPSJhbm5vdGF0aW9uIj4KICAgICAgPHRleHQgeD
+0iMjUxIiB5PSI2OSIgY2xhc3M9Im0tbGFiZWwgdC1sYWJlbCBhbm5vdGF0aW9uLXRleHQiIHRleHQ
+tYW5jaG9yPSJzdGFydCI+LmFucyAvIC5yaXApPC90ZXh0PgogICAgPC9nPgogICAgPGcgY2xhc3M
+9Im0tbm9kZSBtLW5vdGUiIGlkPSJtNjBjN2VjX19ub3RlX19hMjUiIGRhdGEtcm9sZT0iYW5ub3Rhd
+GlvbiI+CiAgICAgIDx0ZXh0IHg9IjQwNCIgeT0iNjkiIGNsYXNzPSJtLWxhYmVsIHQtbGFiZWwgYW5u
+b3RhdGlvbi10ZXh0IiB0ZXh0LWFuY2hvcj0ic3RhcnQiPuaMiTwvdGV4dD4KICAgIDwvZz4KICAgIDx
+nIGNsYXNzPSJtLW5vZGUgbS1ub3RlIiBpZD0ibTYwYzdlY19fbm90ZV9fYTI2IiBkYXRhLXJvbGU9Im
+Fubm90YXRpb24iPgogICAgICA8dGV4dCB4PSI0MjkuNSIgeT0iNjkiIGNsYXNzPSJtLWxhYmVsIHQt
+bGFiZWwgYW5ub3RhdGlvbi10ZXh0IiB0ZXh0LWFuY2hvcj0ic3RhcnQiPnZpcnR1YWxfYmF1ZF9yY
+XRlIOWumuaXtuWIh+eJh+WWguWFpeWtl+iKgjwvdGV4dD4KICAgIDwvZz4KICAgIDxnIGNsYXN
+zPSJtLW5vZGUgbS1ub3RlIiBpZD0ibTYwYzdlY19fbm90ZV9fYTI3IiBkYXRhLXJvbGU9ImFubm90YX
+Rpb24iPgogICAgICA8dGV4dCB4PSI3Mi41IiB5PSI5MSIgY2xhc3M9Im0tbGFiZWwgdC1sYWJlbCB
+hbm5vdGF0aW9uLXRleHQiIHRleHQtYW5jaG9yPSJzdGFydCI+5pe2PC90ZXh0PgogICAgPC9nPgo
+gICAgPGcgY2xhc3M9Im0tbm9kZSBtLW5vdGUiIGlkPSJtNjBjN2VjX19ub3RlX19hMjgiIGRhdGEtcm
+9sZT0iYW5ub3RhdGlvbiI+CiAgICAgIDx0ZXh0IHg9Ijg5LjUiIHk9IjkxIiBjbGFzcz0ibS1sYWJlbCB0LW
+xhYmVsIGFubm90YXRpb24tdGV4dCIgdGV4dC1hbmNob3I9InN0YXJ0Ij7pl7Q8L3RleHQ+CiAgIC
+A8L2c+CiAgICA8ZyBjbGFzcz0ibS1ub2RlIG0tbm90ZSIgaWQ9Im02MGM3ZWNfX25vdGVfX2EyOS
+IgZGF0YS1yb2xlPSJhbm5vdGF0aW9uIj4KICAgICAgPHRleHQgeD0iMTA2LjUiIHk9IjkxIiBjbGFzcz0i
+bS1sYWJlbCB0LWxhYmVsIGFubm90YXRpb24tdGV4dCIgdGV4dC1hbmNob3I9InN0YXJ0Ij7miLM
+8L3RleHQ+CiAgICA8L2c+CiAgICA8ZyBjbGFzcz0ibS1ub2RlIG0tbm90ZSIgaWQ9Im02MGM3ZWN
+fX25vdGVfX2EzMCIgZGF0YS1yb2xlPSJhbm5vdGF0aW9uIj4KICAgICAgPHRleHQgeD0iMTIzLjUiIH
+k9IjkxIiBjbGFzcz0ibS1sYWJlbCB0LWxhYmVsIGFubm90YXRpb24tdGV4dCIgdGV4dC1hbmNob3I9I
+nN0YXJ0Ij7pqbE8L3RleHQ+CiAgICA8L2c+CiAgICA8ZyBjbGFzcz0ibS1ub2RlIG0tbm90ZSIgaWQ9I
+m02MGM3ZWNfX25vdGVfX2EzMSIgZGF0YS1yb2xlPSJhbm5vdGF0aW9uIj4KICAgICAgPHRleHQ
+geD0iMTQwLjUiIHk9IjkxIiBjbGFzcz0ibS1sYWJlbCB0LWxhYmVsIGFubm90YXRpb24tdGV4dCIgdG
+V4dC1hbmNob3I9InN0YXJ0Ij7liqg8L3RleHQ+CiAgICA8L2c+CiAgICA8ZyBjbGFzcz0ibS1ub2RlIG
+0tbm90ZSIgaWQ9Im02MGM3ZWNfX25vdGVfX2EzMiIgZGF0YS1yb2xlPSJhbm5vdGF0aW9uIj4KI
+CAgICAgPHRleHQgeD0iMTU3LjUiIHk9IjkxIiBjbGFzcz0ibS1sYWJlbCB0LWxhYmVsIGFubm90YXRp
+b24tdGV4dCIgdGV4dC1hbmNob3I9InN0YXJ0Ij7mqKE8L3RleHQ+CiAgICA8L2c+CiAgICA8ZyBjb
+GFzcz0ibS1ub2RlIG0tbm90ZSIgaWQ9Im02MGM3ZWNfX25vdGVfX2EzMyIgZGF0YS1yb2xlPSJhb
+m5vdGF0aW9uIj4KICAgICAgPHRleHQgeD0iMTc0LjUiIHk9IjkxIiBjbGFzcz0ibS1sYWJlbCB0LWxhY
+mVsIGFubm90YXRpb24tdGV4dCIgdGV4dC1hbmNob3I9InN0YXJ0Ij7lvI88L3RleHQ+CiAgICA8L2
+c+CiAgICA8ZyBjbGFzcz0ibS1ub2RlIG0tbm90ZSIgaWQ9Im02MGM3ZWNfX25vdGVfX2EzNCIgZG
+F0YS1yb2xlPSJhbm5vdGF0aW9uIj4KICAgICAgPHRleHQgeD0iMjAwIiB5PSI5MSIgY2xhc3M9Im0t
+bGFiZWwgdC1sYWJlbCBhbm5vdGF0aW9uLXRleHQiIHRleHQtYW5jaG9yPSJzdGFydCI+KC5jYXN
+0KTwvdGV4dD4KICAgIDwvZz4KICAgIDxnIGNsYXNzPSJtLW5vZGUgbS1ub3RlIiBpZD0ibTYwYzdlY
+19fbm90ZV9fYTM1IiBkYXRhLXJvbGU9ImFubm90YXRpb24iPgogICAgICA8dGV4dCB4PSIzOTUuN
+SIgeT0iOTEiIGNsYXNzPSJtLWxhYmVsIHQtbGFiZWwgYW5ub3RhdGlvbi10ZXh0IiB0ZXh0LWFuY2h
+vcj0ic3RhcnQiPuaMiTwvdGV4dD4KICAgIDwvZz4KICAgIDxnIGNsYXNzPSJtLW5vZGUgbS1ub3RlIi
+BpZD0ibTYwYzdlY19fbm90ZV9fYTM2IiBkYXRhLXJvbGU9ImFubm90YXRpb24iPgogICAgICA8dG
+V4dCB4PSI0MjEiIHk9IjkxIiBjbGFzcz0ibS1sYWJlbCB0LWxhYmVsIGFubm90YXRpb24tdGV4dCIgdG
+V4dC1hbmNob3I9InN0YXJ0Ij5KU09OIOS6i+S7tumHjOeahDwvdGV4dD4KICAgIDwvZz4KICAgID
+xnIGNsYXNzPSJtLW5vZGUgbS1ub3RlIiBpZD0ibTYwYzdlY19fbm90ZV9fYTM3IiBkYXRhLXJvbGU9I
+mFubm90YXRpb24iPgogICAgICA8dGV4dCB4PSI1NDAiIHk9IjkxIiBjbGFzcz0ibS1sYWJlbCB0LWxh
+YmVsIGFubm90YXRpb24tdGV4dCIgdGV4dC1hbmNob3I9InN0YXJ0Ij5bdGltZXN0YW1wXSDnsr7
+noa7lrprml7blloLlhaXovb3ojbc8L3RleHQ+CiAgICA8L2c+CiAgICA8ZyBjbGFzcz0ibS1ub2RlIG0tb
+m90ZSIgaWQ9Im02MGM3ZWNfX25vdGVfX2EzOCIgZGF0YS1yb2xlPSJhbm5vdGF0aW9uIj4KICA
+gICAgPHRleHQgeD0iNzIuNSIgeT0iMTU3IiBjbGFzcz0ibS1sYWJlbCB0LWxhYmVsIGFubm90YXRpb
+24tdGV4dCIgdGV4dC1hbmNob3I9InN0YXJ0Ij5ORk8gLyBBTlMgLyBDQVNUIOWFseeUqDwvdGV
+4dD4KICAgIDwvZz4KICAgIDxnIGNsYXNzPSJtLW5vZGUgbS1ub3RlIiBpZD0ibTYwYzdlY19fbm90Z
+V9fYTM5IiBkYXRhLXJvbGU9ImFubm90YXRpb24iPgogICAgICA8dGV4dCB4PSIyOTMuNSIgeT0iM
+TU3IiBjbGFzcz0ibS1sYWJlbCB0LWxhYmVsIGFubm90YXRpb24tdGV4dCIgdGV4dC1hbmNob3I9In
+N0YXJ0Ij7jgJBBTlNJIFgzLjY0IOe7iOerr+eKtuaAgeacuiDjgJEgKOWkhOeQhuWFieaghyDjgIHpopz
+oibIg44CB5riF5bGPICk8L3RleHQ+CiAgICA8L2c+CiAgICA8ZyBjbGFzcz0ibS1ub2RlIG0tbm90ZSIg
+aWQ9Im02MGM3ZWNfX25vdGVfX2E0MCIgZGF0YS1yb2xlPSJhbm5vdGF0aW9uIj4KICAgICAgP
+HRleHQgeD0iNzIuNSIgeT0iMTc5IiBjbGFzcz0ibS1sYWJlbCB0LWxhYmVsIGFubm90YXRpb24tdGV
+4dCIgdGV4dC1hbmNob3I9InN0YXJ0Ij5YQmluIOS4k+eUqDwvdGV4dD4KICAgIDwvZz4KICAgIDx
+nIGNsYXNzPSJtLW5vZGUgbS1ub3RlIiBpZD0ibTYwYzdlY19fbm90ZV9fYTQxIiBkYXRhLXJvbGU9I
+mFubm90YXRpb24iPgogICAgICA8dGV4dCB4PSIyOTMuNSIgeT0iMTc5IiBjbGFzcz0ibS1sYWJlbCB
+0LWxhYmVsIGFubm90YXRpb24tdGV4dCIgdGV4dC1hbmNob3I9InN0YXJ0Ij7jgJBYQmluIOS6jOi/
+m+WItuino+WMheWZqCDjgJE8L3RleHQ+CiAgICA8L2c+CiAgICA8ZyBjbGFzcz0ibS1ub2RlIG0tb
+m90ZSIgaWQ9Im02MGM3ZWNfX25vdGVfX2E0MiIgZGF0YS1yb2xlPSJhbm5vdGF0aW9uIj4KICA
+gICAgPHRleHQgeD0iNzIuNSIgeT0iMjAxIiBjbGFzcz0ibS1sYWJlbCB0LWxhYmVsIGFubm90YXRpb
+24tdGV4dCIgdGV4dC1hbmNob3I9InN0YXJ0Ij5SSVAg5LiT55SoPC90ZXh0PgogICAgPC9nPgogIC
+AgPGcgY2xhc3M9Im0tbm9kZSBtLW5vdGUiIGlkPSJtNjBjN2VjX19ub3RlX19hNDMiIGRhdGEtcm9
+sZT0iYW5ub3RhdGlvbiI+CiAgICAgIDx0ZXh0IHg9IjI5My41IiB5PSIyMDEiIGNsYXNzPSJtLWxhYmV
+sIHQtbGFiZWwgYW5ub3RhdGlvbi10ZXh0IiB0ZXh0LWFuY2hvcj0ic3RhcnQiPuOAkFJJUHNjcmlwI
+OaMh+S7pOino+mHiuWZqCDjgJEgKOino+aekDwvdGV4dD4KICAgIDwvZz4KICAgIDxnIGNsYX
+NzPSJtLW5vZGUgbS1ub3RlIiBpZD0ibTYwYzdlY19fbm90ZV9fYTQ0IiBkYXRhLXJvbGU9ImFubm90
+YXRpb24iPgogICAgICA8dGV4dCB4PSI1MzEuNSIgeT0iMjAxIiBjbGFzcz0ibS1sYWJlbCB0LWxhYmV
+sIGFubm90YXRpb24tdGV4dCIgdGV4dC1hbmNob3I9InN0YXJ0Ij4hPC90ZXh0PgogICAgPC9nPgo
+gICAgPGcgY2xhc3M9Im0tbm9kZSBtLW5vdGUiIGlkPSJtNjBjN2VjX19ub3RlX19hNDUiIGRhdGEtc
+m9sZT0iYW5ub3RhdGlvbiI+CiAgICAgIDx0ZXh0IHg9IjU1NyIgeT0iMjAxIiBjbGFzcz0ibS1sYWJlbCB
+0LWxhYmVsIGFubm90YXRpb24tdGV4dCIgdGV4dC1hbmNob3I9InN0YXJ0Ij7nn6Lph4/lm77lhYM
+g44CBQkdJ5a2X5L2TIOOAgUdldC9QdXRJbWFnZSk8L3RleHQ+CiAgICA8L2c+CiAgICA8ZyBjbGF
+zcz0ibS1ub2RlIG0tbm90ZSIgaWQ9Im02MGM3ZWNfX25vdGVfX2E0NiIgZGF0YS1yb2xlPSJhbm5
+vdGF0aW9uIj4KICAgICAgPHRleHQgeD0iNzIuNSIgeT0iMjY3IiBjbGFzcz0ibS1sYWJlbCB0LWxhYm
+VsIGFubm90YXRpb24tdGV4dCIgdGV4dC1hbmNob3I9InN0YXJ0Ij7lrZc8L3RleHQ+CiAgICA8L2c+
+CiAgICA8ZyBjbGFzcz0ibS1ub2RlIG0tbm90ZSIgaWQ9Im02MGM3ZWNfX25vdGVfX2E0NyIgZGF0
+YS1yb2xlPSJhbm5vdGF0aW9uIj4KICAgICAgPHRleHQgeD0iODkuNSIgeT0iMjY3IiBjbGFzcz0ibS1s
+YWJlbCB0LWxhYmVsIGFubm90YXRpb24tdGV4dCIgdGV4dC1hbmNob3I9InN0YXJ0Ij7nrKY8L3Rl
+eHQ+CiAgICA8L2c+CiAgICA8ZyBjbGFzcz0ibS1ub2RlIG0tbm90ZSIgaWQ9Im02MGM3ZWNfX25
+vdGVfX2E0OCIgZGF0YS1yb2xlPSJhbm5vdGF0aW9uIj4KICAgICAgPHRleHQgeD0iMTA2LjUiIHk9Ij
+I2NyIgY2xhc3M9Im0tbGFiZWwgdC1sYWJlbCBhbm5vdGF0aW9uLXRleHQiIHRleHQtYW5jaG9yPS
+JzdGFydCI+572RPC90ZXh0PgogICAgPC9nPgogICAgPGcgY2xhc3M9Im0tbm9kZSBtLW5vdGUiIG
+lkPSJtNjBjN2VjX19ub3RlX19hNDkiIGRhdGEtcm9sZT0iYW5ub3RhdGlvbiI+CiAgICAgIDx0ZXh0IH
+g9IjEyMy41IiB5PSIyNjciIGNsYXNzPSJtLWxhYmVsIHQtbGFiZWwgYW5ub3RhdGlvbi10ZXh0IiB0ZX
+h0LWFuY2hvcj0ic3RhcnQiPuagvDwvdGV4dD4KICAgIDwvZz4KICAgIDxnIGNsYXNzPSJtLW5vZGU
+gbS1ub3RlIiBpZD0ibTYwYzdlY19fbm90ZV9fYTUwIiBkYXRhLXJvbGU9ImFubm90YXRpb24iPgogI
+CAgICA8dGV4dCB4PSIxNDAuNSIgeT0iMjY3IiBjbGFzcz0ibS1sYWJlbCB0LWxhYmVsIGFubm90YXR
+pb24tdGV4dCIgdGV4dC1hbmNob3I9InN0YXJ0Ij7lhYk8L3RleHQ+CiAgICA8L2c+CiAgICA8ZyBjb
+GFzcz0ibS1ub2RlIG0tbm90ZSIgaWQ9Im02MGM3ZWNfX25vdGVfX2E1MSIgZGF0YS1yb2xlPSJhb
+m5vdGF0aW9uIj4KICAgICAgPHRleHQgeD0iMTU3LjUiIHk9IjI2NyIgY2xhc3M9Im0tbGFiZWwgdC
+1sYWJlbCBhbm5vdGF0aW9uLXRleHQiIHRleHQtYW5jaG9yPSJzdGFydCI+5qCFPC90ZXh0PgogIC
+AgPC9nPgogICAgPGcgY2xhc3M9Im0tbm9kZSBtLW5vdGUiIGlkPSJtNjBjN2VjX19ub3RlX19hNTIiI
+GRhdGEtcm9sZT0iYW5ub3RhdGlvbiI+CiAgICAgIDx0ZXh0IHg9IjE3NC41IiB5PSIyNjciIGNsYXNzP
+SJtLWxhYmVsIHQtbGFiZWwgYW5ub3RhdGlvbi10ZXh0IiB0ZXh0LWFuY2hvcj0ic3RhcnQiPuWZqD
+wvdGV4dD4KICAgIDwvZz4KICAgIDxnIGNsYXNzPSJtLW5vZGUgbS1ub3RlIiBpZD0ibTYwYzdlY19f
+bm90ZV9fYTUzIiBkYXRhLXJvbGU9ImFubm90YXRpb24iPgogICAgICA8dGV4dCB4PSIyMzQiIHk9Ij
+I2NyIgY2xhc3M9Im0tbGFiZWwgdC1sYWJlbCBhbm5vdGF0aW9uLXRleHQiIHRleHQtYW5jaG9yPS
+JzdGFydCI+5bCGPC90ZXh0PgogICAgPC9nPgogICAgPGcgY2xhc3M9Im0tbm9kZSBtLW5vdGUiI
+GlkPSJtNjBjN2VjX19ub3RlX19hNTQiIGRhdGEtcm9sZT0iYW5ub3RhdGlvbiI+CiAgICAgIDx0ZXh0I
+Hg9IjQyOS41IiB5PSIyNjciIGNsYXNzPSJtLWxhYmVsIHQtbGFiZWwgYW5ub3RhdGlvbi10ZXh0IiB0
+ZXh0LWFuY2hvcj0ic3RhcnQiPuafpTwvdGV4dD4KICAgIDwvZz4KICAgIDxnIGNsYXNzPSJtLW5vZG
+UgbS1ub3RlIiBpZD0ibTYwYzdlY19fbm90ZV9fYTU1IiBkYXRhLXJvbGU9ImFubm90YXRpb24iPgog
+ICAgICA8dGV4dCB4PSI0NDYuNSIgeT0iMjY3IiBjbGFzcz0ibS1sYWJlbCB0LWxhYmVsIGFubm90YX
+Rpb24tdGV4dCIgdGV4dC1hbmNob3I9InN0YXJ0Ij7lrZc8L3RleHQ+CiAgICA8L2c+CiAgICA8ZyBjb
+GFzcz0ibS1ub2RlIG0tbm90ZSIgaWQ9Im02MGM3ZWNfX25vdGVfX2E1NiIgZGF0YS1yb2xlPSJhb
+m5vdGF0aW9uIj4KICAgICAgPHRleHQgeD0iNDYzLjUiIHk9IjI2NyIgY2xhc3M9Im0tbGFiZWwgdC1
+sYWJlbCBhbm5vdGF0aW9uLXRleHQiIHRleHQtYW5jaG9yPSJzdGFydCI+5b2iPC90ZXh0PgogICA
+gPC9nPgogICAgPGcgY2xhc3M9Im0tbm9kZSBtLW5vdGUiIGlkPSJtNjBjN2VjX19ub3RlX19hNTciIG
+RhdGEtcm9sZT0iYW5ub3RhdGlvbiI+CiAgICAgIDx0ZXh0IHg9IjQ4MC41IiB5PSIyNjciIGNsYXNzPS
+JtLWxhYmVsIHQtbGFiZWwgYW5ub3RhdGlvbi10ZXh0IiB0ZXh0LWFuY2hvcj0ic3RhcnQiPuS9jTwv
+dGV4dD4KICAgIDwvZz4KICAgIDxnIGNsYXNzPSJtLW5vZGUgbS1ub3RlIiBpZD0ibTYwYzdlY19fbm
+90ZV9fYTU4IiBkYXRhLXJvbGU9ImFubm90YXRpb24iPgogICAgICA8dGV4dCB4PSI0OTcuNSIgeT0i
+MjY3IiBjbGFzcz0ibS1sYWJlbCB0LWxhYmVsIGFubm90YXRpb24tdGV4dCIgdGV4dC1hbmNob3I9I
+nN0YXJ0Ij7lm748L3RleHQ+CiAgICA8L2c+CiAgICA8ZyBjbGFzcz0ibS1ub2RlIG0tbm90ZSIgaWQ9I
+m02MGM3ZWNfX25vdGVfX2E1OSIgZGF0YS1yb2xlPSJhbm5vdGF0aW9uIj4KICAgICAgPHRleHQ
+geD0iNTE0LjUiIHk9IjI2NyIgY2xhc3M9Im0tbGFiZWwgdC1sYWJlbCBhbm5vdGF0aW9uLXRleHQiI
+HRleHQtYW5jaG9yPSJzdGFydCI+5LiOPC90ZXh0PgogICAgPC9nPgogICAgPGcgY2xhc3M9Im0tb
+m9kZSBtLW5vdGUiIGlkPSJtNjBjN2VjX19ub3RlX19hNjAiIGRhdGEtcm9sZT0iYW5ub3RhdGlvbiI+C
+iAgICAgIDx0ZXh0IHg9IjUzMS41IiB5PSIyNjciIGNsYXNzPSJtLWxhYmVsIHQtbGFiZWwgYW5ub3Rh
+dGlvbi10ZXh0IiB0ZXh0LWFuY2hvcj0ic3RhcnQiPuiwgzwvdGV4dD4KICAgIDwvZz4KICAgIDxnIGN
+sYXNzPSJtLW5vZGUgbS1ub3RlIiBpZD0ibTYwYzdlY19fbm90ZV9fYTYxIiBkYXRhLXJvbGU9ImFub
+m90YXRpb24iPgogICAgICA8dGV4dCB4PSI1NDguNSIgeT0iMjY3IiBjbGFzcz0ibS1sYWJlbCB0LWx
+hYmVsIGFubm90YXRpb24tdGV4dCIgdGV4dC1hbmNob3I9InN0YXJ0Ij7oibI8L3RleHQ+CiAgICA8
+L2c+CiAgICA8ZyBjbGFzcz0ibS1ub2RlIG0tbm90ZSIgaWQ9Im02MGM3ZWNfX25vdGVfX2E2MiIg
+ZGF0YS1yb2xlPSJhbm5vdGF0aW9uIj4KICAgICAgPHRleHQgeD0iNTY1LjUiIHk9IjI2NyIgY2xhc3M
+9Im0tbGFiZWwgdC1sYWJlbCBhbm5vdGF0aW9uLXRleHQiIHRleHQtYW5jaG9yPSJzdGFydCI+5p2
+/PC90ZXh0PgogICAgPC9nPgogICAgPGcgY2xhc3M9Im0tbm9kZSBtLW5vdGUiIGlkPSJtNjBjN2VjX
+19ub3RlX19hNjMiIGRhdGEtcm9sZT0iYW5ub3RhdGlvbiI+CiAgICAgIDx0ZXh0IHg9IjU4Mi41IiB5P
+SIyNjciIGNsYXNzPSJtLWxhYmVsIHQtbGFiZWwgYW5ub3RhdGlvbi10ZXh0IiB0ZXh0LWFuY2hvcj0i
+c3RhcnQiPuWGmTwvdGV4dD4KICAgIDwvZz4KICAgIDxnIGNsYXNzPSJtLW5vZGUgbS1ub3RlIiBp
+ZD0ibTYwYzdlY19fbm90ZV9fYTY0IiBkYXRhLXJvbGU9ImFubm90YXRpb24iPgogICAgICA8dGV4d
+CB4PSI1OTkuNSIgeT0iMjY3IiBjbGFzcz0ibS1sYWJlbCB0LWxhYmVsIGFubm90YXRpb24tdGV4dCIg
+dGV4dC1hbmNob3I9InN0YXJ0Ij7lhaU8L3RleHQ+CiAgICA8L2c+CiAgICA8ZyBjbGFzcz0ibS1ub2R
+lIG0tbm90ZSIgaWQ9Im02MGM3ZWNfX25vdGVfX2E2NSIgZGF0YS1yb2xlPSJhbm5vdGF0aW9uIj
+4KICAgICAgPHRleHQgeD0iNjE2LjUiIHk9IjI2NyIgY2xhc3M9Im0tbGFiZWwgdC1sYWJlbCBhbm5v
+dGF0aW9uLXRleHQiIHRleHQtYW5jaG9yPSJzdGFydCI+5YOPPC90ZXh0PgogICAgPC9nPgogICAg
+PGcgY2xhc3M9Im0tbm9kZSBtLW5vdGUiIGlkPSJtNjBjN2VjX19ub3RlX19hNjYiIGRhdGEtcm9sZT0i
+YW5ub3RhdGlvbiI+CiAgICAgIDx0ZXh0IHg9IjYzMy41IiB5PSIyNjciIGNsYXNzPSJtLWxhYmVsIHQtb
+GFiZWwgYW5ub3RhdGlvbi10ZXh0IiB0ZXh0LWFuY2hvcj0ic3RhcnQiPue0oDwvdGV4dD4KICAgID
+wvZz4KICAgIDxnIGNsYXNzPSJtLW5vZGUgbS1ub3RlIiBpZD0ibTYwYzdlY19fbm90ZV9fYTY3IiBkY
+XRhLXJvbGU9ImFubm90YXRpb24iPgogICAgICA8dGV4dCB4PSI2NTAuNSIgeT0iMjY3IiBjbGFzcz0
+ibS1sYWJlbCB0LWxhYmVsIGFubm90YXRpb24tdGV4dCIgdGV4dC1hbmNob3I9InN0YXJ0Ij7nvJM
+8L3RleHQ+CiAgICA8L2c+CiAgICA8ZyBjbGFzcz0ibS1ub2RlIG0tbm90ZSIgaWQ9Im02MGM3ZWN
+fX25vdGVfX2E2OCIgZGF0YS1yb2xlPSJhbm5vdGF0aW9uIj4KICAgICAgPHRleHQgeD0iNjY3LjUiIH
+k9IjI2NyIgY2xhc3M9Im0tbGFiZWwgdC1sYWJlbCBhbm5vdGF0aW9uLXRleHQiIHRleHQtYW5jaG9
+yPSJzdGFydCI+5YayPC90ZXh0PgogICAgPC9nPgogICAgPGcgY2xhc3M9Im0tbm9kZSBtLW5vdG
+UiIGlkPSJtNjBjN2VjX19ub3RlX19hNjkiIGRhdGEtcm9sZT0iYW5ub3RhdGlvbiI+CiAgICAgIDx0ZXh0
+IHg9IjcyLjUiIHk9IjI4OSIgY2xhc3M9Im0tbGFiZWwgdC1sYWJlbCBhbm5vdGF0aW9uLXRleHQiIHRl
+eHQtYW5jaG9yPSJzdGFydCI+MkQ8L3RleHQ+CiAgICA8L2c+CiAgICA8ZyBjbGFzcz0ibS1ub2RlIG
+0tbm90ZSIgaWQ9Im02MGM3ZWNfX25vdGVfX2E3MCIgZGF0YS1yb2xlPSJhbm5vdGF0aW9uIj4K
+ICAgICAgPHRleHQgeD0iOTgiIHk9IjI4OSIgY2xhc3M9Im0tbGFiZWwgdC1sYWJlbCBhbm5vdGF0a
+W9uLXRleHQiIHRleHQtYW5jaG9yPSJzdGFydCI+55+iPC90ZXh0PgogICAgPC9nPgogICAgPGcgY
+2xhc3M9Im0tbm9kZSBtLW5vdGUiIGlkPSJtNjBjN2VjX19ub3RlX19hNzEiIGRhdGEtcm9sZT0iYW5u
+b3RhdGlvbiI+CiAgICAgIDx0ZXh0IHg9IjExNSIgeT0iMjg5IiBjbGFzcz0ibS1sYWJlbCB0LWxhYmVsIG
+Fubm90YXRpb24tdGV4dCIgdGV4dC1hbmNob3I9InN0YXJ0Ij7ph488L3RleHQ+CiAgICA8L2c+Ci
+AgICA8ZyBjbGFzcz0ibS1ub2RlIG0tbm90ZSIgaWQ9Im02MGM3ZWNfX25vdGVfX2E3MiIgZGF0YS
+1yb2xlPSJhbm5vdGF0aW9uIj4KICAgICAgPHRleHQgeD0iMTMyIiB5PSIyODkiIGNsYXNzPSJtLWxh
+YmVsIHQtbGFiZWwgYW5ub3RhdGlvbi10ZXh0IiB0ZXh0LWFuY2hvcj0ic3RhcnQiPuWFiTwvdGV4d
+D4KICAgIDwvZz4KICAgIDxnIGNsYXNzPSJtLW5vZGUgbS1ub3RlIiBpZD0ibTYwYzdlY19fbm90ZV9
+fYTczIiBkYXRhLXJvbGU9ImFubm90YXRpb24iPgogICAgICA8dGV4dCB4PSIxNDkiIHk9IjI4OSIgY2x
+hc3M9Im0tbGFiZWwgdC1sYWJlbCBhbm5vdGF0aW9uLXRleHQiIHRleHQtYW5jaG9yPSJzdGFydC
+I+5qCFPC90ZXh0PgogICAgPC9nPgogICAgPGcgY2xhc3M9Im0tbm9kZSBtLW5vdGUiIGlkPSJtNjBj
+N2VjX19ub3RlX19hNzQiIGRhdGEtcm9sZT0iYW5ub3RhdGlvbiI+CiAgICAgIDx0ZXh0IHg9IjE2NiIg
+eT0iMjg5IiBjbGFzcz0ibS1sYWJlbCB0LWxhYmVsIGFubm90YXRpb24tdGV4dCIgdGV4dC1hbmNob
+3I9InN0YXJ0Ij7lmag8L3RleHQ+CiAgICA8L2c+CiAgICA8ZyBjbGFzcz0ibS1ub2RlIG0tbm90ZSIgaW
+Q9Im02MGM3ZWNfX25vdGVfX2E3NSIgZGF0YS1yb2xlPSJhbm5vdGF0aW9uIj4KICAgICAgPHRle
+HQgeD0iMjM0IiB5PSIyODkiIGNsYXNzPSJtLWxhYmVsIHQtbGFiZWwgYW5ub3RhdGlvbi10ZXh0Ii
+B0ZXh0LWFuY2hvcj0ic3RhcnQiPuWwhueCuSDjgIHnur8g44CB5aSa6L655b2i5aGr5YWFIOOAgeS
+9jeWbvuWdl+ebtOaOpeWGmeWFpeWQjOS4gOWdl+WDj+e0oOe8k+WGsjwvdGV4dD4KICAgI
+DwvZz4KICAgIDxnIGNsYXNzPSJtLW5vZGUgbS1ub3RlIiBpZD0ibTYwYzdlY19fbm90ZV9fYTc2IiBk
+YXRhLXJvbGU9ImFubm90YXRpb24iPgogICAgICA8dGV4dCB4PSI3Mi41IiB5PSI0MjEiIGNsYXNzPS
+JtLWxhYmVsIHQtbGFiZWwgYW5ub3RhdGlvbi10ZXh0IiB0ZXh0LWFuY2hvcj0ic3RhcnQiPue8qeaU
+vjwvdGV4dD4KICAgIDwvZz4KICAgIDxnIGNsYXNzPSJtLW5vZGUgbS1ub3RlIiBpZD0ibTYwYzdlY1
+9fbm90ZV9fYTc3IiBkYXRhLXJvbGU9ImFubm90YXRpb24iPgogICAgICA8dGV4dCB4PSIxMTUiIHk
+9IjQyMSIgY2xhc3M9Im0tbGFiZWwgdC1sYWJlbCBhbm5vdGF0aW9uLXRleHQiIHRleHQtYW5jaG
+9yPSJzdGFydCI+KFpvb20p44CB6byg5qCH5ouW5ou95bmz56e7PC90ZXh0PgogICAgPC9nPgogI
+CAgPGcgY2xhc3M9Im0tbm9kZSBtLW5vdGUiIGlkPSJtNjBjN2VjX19ub3RlX19hNzgiIGRhdGEtcm9
+sZT0iYW5ub3RhdGlvbiI+CiAgICAgIDx0ZXh0IHg9IjI4NSIgeT0iNDIxIiBjbGFzcz0ibS1sYWJlbCB0LW
+xhYmVsIGFubm90YXRpb24tdGV4dCIgdGV4dC1hbmNob3I9InN0YXJ0Ij4oUGFuKeOAgeaaguWB
+nCAv5YCN6YCfIOOAgeWFs+mUruW4p+W/q+eFpzwvdGV4dD4KICAgIDwvZz4KICAgIDxnIGNsY
+XNzPSJtLW5vZGUgbS1ub3RlIiBpZD0ibTYwYzdlY19fbm90ZV9fYTc5IiBkYXRhLXJvbGU9ImFubm9
+0YXRpb24iPgogICAgICA8dGV4dCB4PSI1MTQuNSIgeT0iNDIxIiBjbGFzcz0ibS1sYWJlbCB0LWxhY
+mVsIGFubm90YXRpb24tdGV4dCIgdGV4dC1hbmNob3I9InN0YXJ0Ij4oU2VlaynjgIHlr7zlh7o8L3Rl
+eHQ+CiAgICA8L2c+CiAgICA8ZyBjbGFzcz0ibS1ub2RlIG0tbm90ZSIgaWQ9Im02MGM3ZWNfX25
+vdGVfX2E4MCIgZGF0YS1yb2xlPSJhbm5vdGF0aW9uIj4KICAgICAgPHRleHQgeD0iNjE2LjUiIHk9Ij
+QyMSIgY2xhc3M9Im0tbGFiZWwgdC1sYWJlbCBhbm5vdGF0aW9uLXRleHQiIHRleHQtYW5jaG9y
+PSJzdGFydCI+UE5HL0dJRjwvdGV4dD4KICAgIDwvZz4KICA8L2c+Cjwvc3ZnPgo=)
+
+
+
+
+二、各模块的具体复用关系拆解
+
+1. 终端状态机复用（覆盖 4 种格式：静态 .nfo 、静态 .ans 、动态 .ans 、 .cast ）
+
+这四种格式本质上都是字符与 ANSI 转义序列：
+
+   .nfo ：等于“不带转义序列、默认白字黑底、按 80 列换行的 .ans ”，直接复用 ANSI 状态
+   机。
+   .cast （asciinema）：只是在外面包了一层 NDJSON 外壳（ [时间, "o", "ANSI字符
+   串"] ），剥出里面的字符串后，100% 复用同一个 ANSI 状态机（只需注意 .cast 默认编
+   码为 UTF-8，而传统 .ans 为 CP437）。
+
+2. 统一光栅化与像素帧缓冲（覆盖全部 6 种格式）
+
+   字符光栅器：不管是 ANSI 状态机维护的字符网格，还是 .xb 解包出来的字符网格，最终都
+   交给同一个光栅器把字形像素画进 RGBA Framebuffer 。 .xb 只是额外向这个光栅器注入了
+   自定义字体表和调色板。
+  矢量与文本混合（针对 .rip ）：RIP 格式支持在画面上开一个“文本窗口（Text Window）”
+  显示 ANSI 文字。在统一帧缓冲架构下，RIP 解释器遇到文本窗口指令时，直接把矩形区域
+  交给上面的字符光栅器绘制即可，实现无缝嵌套。
+
+3. 播放时间轴与快照机制（覆盖全部 3 种动态格式：动态 .ans 、 .rip 、 .cast ）
+
+  统一播放控制器：对播放器 UI 而言，播放、暂停、倍速（ 0.5x ~ 4x ）完全通用——底层
+  只需改变驱动前端的“虚拟时钟流速”即可。
+
+  通用进度条拖动（Seek）：由于流式动画依赖历史状态，最通用的快进/回退方案是定期保
+  存帧缓冲快照（Keyframe Snapshot）（例如每隔 2 秒克隆一次当前的 RGBA Framebuffer
+  和状态机状态）。拖动进度条时，直接恢复最近的快照并快进补齐中间字节，这对
+   .ans 、 .rip 、 .cast 完全通用。
+
+4. 缩放（Zoom）与平移（Pan）（100% 通用）
+
+无论底层是 80×200 的超长 .nfo 、自带字体的 .xb ，还是 640×350 的 .rip 动画，最终输出
+都是一张 RGBA Framebuffer （或 GPU 纹理）：
+
+  缩放：统一使用**最近邻插值（Nearest-Neighbor）**缩放纹理，保证复古点阵和 EGA 矢量
+  线条边缘绝对锐利不发虚。
+
+  平移：统一维护一个相机变换矩阵 (offsetX, offsetY, scale) ，鼠标拖拽和滚轮事件代码
+  只需写一遍。
+
+
+
+
+三、开发避坑建议（跨格式兼容细节）
+
+ 1. 编码隔离：在 ANSI 状态机入口处抽象一个 Decoder 接口——传统 .nfo / .ans / .xb 走
+   CP437 映射表，现代 .cast （以及部分现代 UTF-8 .nfo ）走 UTF-8 解码，避免状态机内
+  部逻辑污染。
+
+ 2. SAUCE 自动嗅探：文件加载入口统一先运行 parseSauce() ，自动提取宽高、iCE Color 标
+  志以及区分“静态 .ans ”与“动态 .ans ”，再分发给对应管线。
+
+ 3. 像素宽高比（Aspect Ratio Correction）：早期 DOS 文本模式（ 80×25 ）和 EGA 模式
+  （ 640×350 ）在当年的 4:3 CRT 显示器上像素并非 1:1 正方形（高比宽略长）。在最终的视
+  口渲染层提供一个 1:1.35 复古宽高比开关，可以让所有 6 种格式的画面比例都原汁原味。
+
+如果你准备正式立项写这个全能查看/播放器，我可以帮你进一步细化：
+
+  选定一门语言（如 TypeScript + WebGL/Canvas、Rust + egui/wgpu 或 C++ + SDL2），
+  输出完整的 模块目录结构与核心接口定义
+
+  提供 CP437 点阵字体打包 或 RIP 基础图元（BGI 字体/泛洪填充） 的参考实现思路
+
+
+您说：这里 离屏位图光栅化 + HALFTONE 拉伸的静态显示技术
+还可以用上吗
+这里 离屏位图光栅化 + HALFTONE 拉伸的静态显示技术还可以用上吗
+
+上午12:33
+
+
+AI 模式针对“这里 离屏位图光栅化 + HALFTONE 拉伸的静态显示技术还可以用上吗”的
+回复
+
+完全可以用上，而且与前面提到的“统一像素帧缓冲”架构是天生一对——尤其是你正在用
+Windows 原生 API（如 GDI / Win32 / MFC / C# WinForms）开发桌面查看器时，这套组合不
+仅可用，还能带来极高的渲染性能与不错的缩放观感。
+
+��� Windows GDI 体系中，“离屏位图光栅化（Memory DC + DIBSection）”就是前面架构里
+的 RGBA Framebuffer ，而 SetStretchBltMode(..., HALFTONE) + StretchBlt 就是视口显示
+层。不过在实际用于字符画和矢量图时，需要针对放大和缩小做一点策略区分。
+
+
+
+
+一、它如何无缝嵌入你的通用架构？
+
+无论底层解析的是 .nfo 、 .ans 、 .xb 还是 .rip ，整个绘制管线可以完全统一为：
+
+ 1. 离屏光栅化阶段（1:1 原始像素生成）：
+      创建一块内存离屏位图（推荐 CreateDIBSection 生成 32 位 BGRA 内存缓冲，既可直接
+      用指针高速写像素绘制字符点阵和 RIP 图元，又能直接选入 Memory DC ）。
+
+      字符网格和 RIP 矢量图元全部按 1:1 原始像素分辨率绘制到这块离屏位图上。
+
+ 2. 屏幕显示阶段（平移与缩放）：
+      在窗口重绘（ WM_PAINT ）时，仅根据当前的缩放倍率（ scale ）和视口平移偏移
+      （ offsetX, offsetY ），计算源矩形与目标矩形，通过 StretchBlt 一次性贴到屏幕
+      HDC 上。
+
+      动态动画（ .ans / .rip / .cast ）同样适用：定时器每更新一帧离屏位图，直接调用
+      InvalidateRect 触发一次 StretchBlt 贴图，帧率极高且无闪烁。
+
+
+
+
+二、 HALFTONE 拉伸的优缺点与最佳使用策略
+
+HALFTONE （双线性/区域混合半色调滤波）非常适合处理细密图形，但在字符画和像素艺术上有
+明显的场景区分：
+
+
+               使用 HALFTONE 的实际效
+ 缩放场景                                 推荐工程策略
+               果
+
+ 缩小浏览          效果极佳（强烈推荐）。            当 scale < 1.0 时，开启
+ （Zoom <       细密的 ░▒▓█ 阴影块和 1        SetStretchBltMode(hdc, HALFTONE) （注意
+ 100%）         像素线条不会因为丢行/            调用后需紧跟 SetBrushOrgEx(hdc, 0, 0,
+ 例如看一整         丢列而断裂或产生严重摩            NULL) 避免画刷对齐偏移）。
+ 张 80×300
+             使用 HALFTONE 的实际效
+ 缩放场景                           推荐工程策略
+             果
+ 的超长 .nfo    尔纹，整体明暗层次保留
+ / .ans 概览   得非常平滑。
+
+ 1:1 原比例
+             无缩放开销，直接原样输        直接使用 BitBlt （比 StretchBlt 更快且
+ （Zoom =
+             出。                 零采样损失）。
+ 100%）
+
+ 放大查看细
+ 节（Zoom >
+             HALFTONE 会对像素边缘    当 scale > 1.0 时，建议切换为
+ 100%）
+             做插值平滑，导致原本锐        COLORONCOLOR （即最近邻插值），让放大
+ 例如放大
+             利的 DOS 点阵字符和       后的每个像素块都保持绝对锐利、无毛刺的
+ 200% 、
+             EGA 矢量线发虚、边缘       复古质感（也可在菜单中提供一个“平滑/锐
+ 400% 看点阵
+             模糊。                利缩放”切换项）。
+ 细节或 RIP
+ 线条
+
+
+
+
+三、超长文档与动画的性能优化技巧
+
+如果你的程序既要看超长的静态 .nfo / .ans （如高度超过 5,000 像素），又要播流畅动画，在
+离屏位图上注意以下两点即可防止卡顿：
+
+ 1. 只拉伸可见区域（视口裁剪）：
+     不要每次都把整张 640×8000 的离屏位图全部交给 StretchBlt 。根据屏幕窗口大小和
+     当前平移偏移，反向算出离屏位图上对应的可见源矩形 (srcX, srcY, srcW, srcH) ，只
+     StretchBlt 这一小块区域到屏幕，即使文件有几万行也能瞬间响应拖拽和缩放。
+
+
+ 2. 脏矩形局部光栅化（针对动画）：
+     播放 .ans 或 .cast 动画时，通常每帧只有局部几个字符变化；字符光栅器只需重绘变
+     动的格子到离屏位图，再重绘窗口即可，CPU 占用几乎为零。
+
+如果你正在用 Windows 原生技术栈实现这个程序，可以告诉我：
+
+  你使用的具体框架（如 Win32 C/C++、MFC、还是 C# WinForms / WPF）
+
+  是否需要一份 自动切换 HALFTONE （缩小）/ COLORONCOLOR （放大）+ 视口裁剪
+   StretchBlt 的核心绘制代码片段？
+
+
+
+您说：xbin格式有动画版本的文件吗
+
+xbin格式有动画版本的文件吗
+
+上午12:34
+
+
+AI 模式针对“xbin格式有动画版本的文件吗”的回复
+没有，标准的 XBin（ .xb ，eXtended BIN）格式规范中并不包含原生的多帧动画支持，它是一
+个纯粹的静态单画面（显存快照）格式。
+
+具体原因和行业里的实际变通做法如下：
+
+
+
+
+一、为什么 XBin 没有原生动画版？
+
+1. 格式定位限制：
+    1996 年 ACiD 组织在 XBIN 规范 中将其设计为 DOS 文本模式显存的静态转储格式（用
+    于解决普通 .bin 无法记录宽度、自定义字体和调色板的问题）。
+
+    文件头仅包含单张画布的 Width 、 Height 、 Fontsize 、 Flags 信息，后面紧跟单个字
+    符网格数据，没有帧数（Frame Count）、帧延迟（Delay）或差异增量帧（Delta
+    Frame）字段。
+
+2. SAUCE 规范的界定：
+    在 SAUCE 元数据标准中，XBin 拥有独立的数据类型 DataType = 6 (XBin) ，该类型下
+    FileType 固定为 0 （仅代表静态 XBin 图像），不像字符类型（ DataType = 1 ）那样
+    分出 ANSiMation 子类型。
+
+3. 非眨眼高亮模式（Non-Blink / iCE Color）：
+    XBin 规范里唯一与“动态”沾边的概念是文件头 Flags 中的 NonBlink 标志位——当该位
+    为 0 时，模拟传统 VGA 文本模式，属性字节最高位控制字符前景闪烁（Blink）；为 1
+    时则关闭闪烁、将背景色扩展为 16 色。但这只是硬件级别的固定频率文字闪烁，并非多
+    帧动画。
+
+
+
+二、在实际工程中如何用 XBin 实现动画？
+
+虽然 .xb 单文件规范不支持多帧动画，但在复古美术工具（如 MoebiusXBIN）和终端演示
+（Demoscene）中，通常有三种变通方式来实现带自定义字体/调色板的字符动画：
+
+1. 序列帧打包（Multi-file Sequence）：
+    导出多张独立的静态 .xb 文件（如 frame_001.xb 、 frame_002.xb ……），由播放器按
+    固定帧率（如 12 FPS 或 24 FPS）依次加载替换画布实现动画（所有帧共用首帧的字体
+    与调色板以节省开销）。
+
+2. XBin 字体/调色板 + ANSI 动画流混合（最经典做法）：
+    利用 XBin 可以不带图像数据、仅存储自定义字体（256/512 字形）和调色板的特性
+    （文件头 Width = 0, Height = 0 ），先加载 .xb 替换虚拟显卡的字库和调色板，随
+    后直接播放标准的 .ans （ANSImation）动画流。这样既拥有了 .ans 的流式动画能
+    力，又突破了传统 CP437 字符集的造型限制。
+
+3. 打包成现代格式：
+       借助现代编辑器或转换脚本，将多张 .xb 帧直接渲染导出为 GIF / APNG / MP4，或者
+       转换为支持自定义字体映射的终端录屏格式。
+
+
+
+三、对你开发通用查看器的启发
+
+在设计前面讨论的“多格式全能查看器”时：
+
+    .xb 解析器只需按静态单帧处理即可，无需为 .xb 编写复杂的时间轴或流式节流逻辑。
+
+   如果想增加一个实用加分项，可以支持**“加载** .xb 字体/调色板包（ Width=0, Height=0
+   的纯字库 .xb ）”，让用户在观看普通 .ans 或 .nfo 时也能一键切换为自定义艺术字体。
+
+如果你正在规划或编写这个多格式查看器的核心代码，可以告诉我：
+
+   你目前选定了哪门 开发语言与 UI 框架（如 Win32 C/C++、C#、Rust 或 TypeScript）？
+
+   是否需要我帮你整理一份涵盖 .nfo 、 .ans （静/动态）、 .xb 、 .rip 、 .cast 的完整文件
+   头嗅探与分发逻辑代码？
+
+
+您说：这套技术能横跨GUI和纯现代终端的TUI吗
+
+这套技术能横跨GUI和纯现代终端的TUI吗
+
+上午12:35
+
+
+AI 模式针对“这套技术能横跨GUI和纯现代终端的TUI吗”的回复
+
+完全可以，而且非常契合。 只要在架构上把 “内核渲染与状态机（Core Engine）” 与 “前端显
+示驱动（Display Backend）” 彻底解耦，同一套核心解析与光栅化代码就能无缝输出到
+Windows/桌面 GUI 窗口和现代纯终端 TUI（如 Windows Terminal、iTerm2、Kitty、
+Alacritty）。
+
+
+
+一、跨 GUI 与现代终端 TUI 的双后端架构
+
+![ASCII diagram]
+(data:image/svg+xml;base64,PHN2ZyBjbGFzcz0ibGlnaHQiIHhtbG5zPSJodHRwOi8vd3d3LnczLm
+9yZy8yMDAwL3N2ZyIgdmlld0JveD0iMCAwIDg2NyAyOTIiIHdpZHRoPSI4NjciIGhlaWdodD0iMjky
+IiBpZD0ibWYzYmMyMl9fcm9vdCIgZGF0YS1kaWFncmFtLXR5cGU9ImFzY2lpIj4KICA8c3R5bGUgZ
+GF0YS1tZXJjYXQtc3R5bGU9InVuaXZlcnNhbCI+Lm1lcmNhdCB0ZXh0e2ZvbnQtZmFtaWx5OidHb
+29nbGUgU2FucycsUm9ib3RvLEFyaWFsLHNhbnMtc2VyaWY7ZmlsbDp2YXIoLS1tLXRleHQpO2Rv
+bWluYW50LWJhc2VsaW5lOmNlbnRyYWx9Lm1lcmNhdCAubS1ub2RlIC5tLXNoYXBle2ZpbGw6d
+mFyKC0tbS1ub2RlLWZpbGwpO3N0cm9rZTp2YXIoLS1tLW5vZGUtc3Ryb2tlKTtzdHJva2Utd2lkdG
+g6MS41cHh9Lm1lcmNhdCAubS1lZGdlIC5tLXBhdGh7ZmlsbDpub25lO3N0cm9rZTp2YXIoLS1tLW
+xpbmUpO3N0cm9rZS13aWR0aDoxLjVweH0ubWVyY2F0IC5tLW5vdGUgLm0tc2hhcGV7ZmlsbDp
+2YXIoLS1tLW5vdGUtZmlsbCk7c3Ryb2tlOnZhcigtLW0tbm90ZS1zdHJva2UpO3N0cm9rZS13aWR
+0aDoxcHh9Lm1lcmNhdCAubS1ub3RlIC5tLWxhYmVse2ZpbGw6dmFyKC0tbS1ub3RlLXRleHQpfS
+5tZXJjYXQgLnQtbGFiZWx7Zm9udC1zaXplOjEzcHg7Zm9udC13ZWlnaHQ6NTAwfTwvc3R5bGU+
+CiAgPHN0eWxlIGRhdGEtbWVyY2F0LXN0eWxlPSJ0aGVtZS1saWdodCI+I21mM2JjMjJfX3Jvb3R7L
+S1tLWJnOiNmZmZmZmY7LS1tLXRleHQ6IzFmMWYxZjstLW0tbGluZTojNTQ1NDU0Oy0tbS1ub2R
+lLWZpbGw6I2Y4ZjlmYTstLW0tbm9kZS1zdHJva2U6Izc0Nzc3NTstLW0tbm90ZS1maWxsOiNmZW
+Y5ZTc7LS1tLW5vdGUtc3Ryb2tlOiNmMzljMTI7LS1tLW5vdGUtdGV4dDojMWYxZjFmfTwvc3R5bG
+U+CiAgPHN0eWxlIGRhdGEtbWVyY2F0LXN0eWxlPSJ0aGVtZS1kYXJrIj4jbWYzYmMyMl9fcm9vdC
+5kYXJrey0tbS1iZzojMWYxZjFmOy0tbS10ZXh0OiNlM2UzZTM7LS1tLWxpbmU6I2JmYmZiZjstLW0
+tbm9kZS1maWxsOiMyZDJlMzA7LS1tLW5vZGUtc3Ryb2tlOiM4ZTkxOGY7LS1tLW5vdGUtZmlsbD
+ojNjk1NTBkOy0tbS1ub3RlLXN0cm9rZTojZjM5YzEyOy0tbS1ub3RlLXRleHQ6I2UzZTNlM308L3N0
+eWxlPgogIDxzdHlsZSBkYXRhLW1lcmNhdC1zdHlsZT0idHlwZSI+I21mM2JjMjJfX3Jvb3QgLnJlY3Q
+tcGlsbHtmaWxsOnZhcigtLW0tYmcpO3N0cm9rZTp2YXIoLS1tLW5vZGUtc3Ryb2tlKTtzdHJva2Utd
+2lkdGg6MS41cHh9I21mM2JjMjJfX3Jvb3QgLmxhYmVsLXRleHR7ZmlsbDp2YXIoLS1tLXRleHQpO
+2ZvbnQtc2l6ZToxM3B4O2ZvbnQtd2VpZ2h0OjUwMDt3aGl0ZS1zcGFjZTpwcmV9I21mM2JjMjJfX
+3Jvb3QgLmFycm93LWxpbmUsI21mM2JjMjJfX3Jvb3QgLmJ1cy1saW5le2ZpbGw6bm9uZTtzdHJv
+a2U6dmFyKC0tbS1saW5lKTtzdHJva2Utd2lkdGg6MS41cHg7c3Ryb2tlLWxpbmVjYXA6cm91bmQ
+7c3Ryb2tlLWxpbmVqb2luOnJvdW5kfSNtZjNiYzIyX19yb290IC5hbm5vdGF0aW9uLXRleHR7Zmls
+bDp2YXIoLS1tLXRleHQpO2ZvbnQtc2l6ZToxMnB4O2ZvbnQtd2VpZ2h0OjUwMDt3aGl0ZS1zcGFj
+ZTpwcmV9PC9zdHlsZT4KICA8c3R5bGUgZGF0YS1tZXJjYXQtc3R5bGU9ImRpYWdyYW0iPiNtZjNi
+YzIyX19yb290IHRleHR7Zm9udC1mYW1pbHk6R29vZ2xlIFNhbnMgTW9ubywgUm9ib3RvIE1vbm
+8sIG1vbm9zcGFjZX08L3N0eWxlPgogIDxnIGNsYXNzPSJtZXJjYXQgbWVyY2F0LWFzY2lpIj4KICAgI
+DxkZWZzPgogICAgICA8bWFya2VyIGlkPSJtZjNiYzIyX19tay1hcnJvdyIgcmVmWD0iOS40NSIgcmV
+mWT0iMy40IiBtYXJrZXJXaWR0aD0iMTAuOCIgbWFya2VySGVpZ2h0PSI2LjgiIG1hcmtlclVuaXRzP
+SJ1c2VyU3BhY2VPblVzZSIgb3JpZW50PSJhdXRvLXN0YXJ0LXJldmVyc2UiPgogICAgICAgIDxwYXR
+oIGQ9Ik0gMCAwIEwgMTAuOCAzLjQgTCAwIDYuOCBaIiBjbGFzcz0ibS1tYXJrZXIiIGZpbGw9InZhci
+gtLW0tbGluZSkiIHN0cm9rZT0ibm9uZSIvPgogICAgICA8L21hcmtlcj4KICAgIDwvZGVmcz4KICAgI
+DxnIGNsYXNzPSJtLW5vZGUgc2hhcGUgaW5uZXIiIGlkPSJtZjNiYzIyX19ub2RlX19uMCIgZGF0YS1y
+b2xlPSJzdGVwIj4KICAgICAgPHJlY3QgeD0iMTUiIHk9IjE1IiB3aWR0aD0iMzM2IiBoZWlnaHQ9IjIwIi
+ByeD0iMyIgcnk9IjMiIGNsYXNzPSJtLXNoYXBlIHJlY3QtcGlsbCIvPgogICAgICA8dGV4dCB4PSIxOD
+MiIHk9IjI1IiBjbGFzcz0ibS1sYWJlbCB0LWxhYmVsIGxhYmVsLXRleHQiIHRleHQtYW5jaG9yPSJtaWR
+kbGUiPjEuIOWFseS6q+WGheaguOWxgiAoMTAwJSDot6jlubPlj7AgL+i3qOeVjOmdouWkjeeUqC
+ApPC90ZXh0PgogICAgPC9nPgogICAgPGcgY2xhc3M9Im0tbm9kZSBzaGFwZSBpbm5lciIgaWQ9I
+m1mM2JjMjJfX25vZGVfX24xIiBkYXRhLXJvbGU9InN0ZXAiPgogICAgICA8cmVjdCB4PSIxNSIgeT0i
+MTkxIiB3aWR0aD0iMTQ5IiBoZWlnaHQ9IjIwIiByeD0iMyIgcnk9IjMiIGNsYXNzPSJtLXNoYXBlIHJlY3
+QtcGlsbCIvPgogICAgICA8dGV4dCB4PSI4OS41IiB5PSIyMDEiIGNsYXNzPSJtLWxhYmVsIHQtbGFiZ
+WwgbGFiZWwtdGV4dCIgdGV4dC1hbmNob3I9Im1pZGRsZSI+MkEuIEdVSSDmmL7npLrlkI7nq68
+8L3RleHQ+CiAgICA8L2c+CiAgICA8ZyBjbGFzcz0ibS1ub2RlIHNoYXBlIGlubmVyIiBpZD0ibWYzYm
+MyMl9fbm9kZV9fbjIiIGRhdGEtcm9sZT0ic3RlcCI+CiAgICAgIDxyZWN0IHg9IjIwMiIgeT0iMTkxIiB3
+aWR0aD0iMjI1LjUiIGhlaWdodD0iMjAiIHJ4PSIzIiByeT0iMyIgY2xhc3M9Im0tc2hhcGUgcmVjdC1w
+aWxsIi8+CiAgICAgIDx0ZXh0IHg9IjMxNC43NSIgeT0iMjAxIiBjbGFzcz0ibS1sYWJlbCB0LWxhYmVsI
+GxhYmVsLXRleHQiIHRleHQtYW5jaG9yPSJtaWRkbGUiPjJCLiDnjrDku6Pnu4jnq68gVFVJIOaYvueku
+uWQjuerrzwvdGV4dD4KICAgIDwvZz4KICAgIDxnIGNsYXNzPSJtLWVkZ2UiIGlkPSJtZjNiYzIyX19lZ
+GdlX19uMF9fYTBfXzAiIGRhdGEtcm9sZT0iY29ubmVjdG9yIj4KICAgICAgPGxpbmUgeDE9IjQyLjc1I
+iB5MT0iNDciIHgyPSI1OS43NSIgeTI9IjQ3IiBjbGFzcz0ibS1wYXRoIGJ1cy1saW5lIi8+CiAgICA8L2c+
+CiAgICA8ZyBjbGFzcz0ibS1lZGdlIiBpZD0ibWYzYmMyMl9fZWRnZV9fcHRfX2E3X18wIiBkYXRhLXJv
+bGU9ImNvbm5lY3RvciI+CiAgICAgIDxsaW5lIHgxPSI0Mi43NSIgeTE9IjY5IiB4Mj0iNTkuNzUiIHkyP
+SI2OSIgY2xhc3M9Im0tcGF0aCBidXMtbGluZSIvPgogICAgPC9nPgogICAgPGcgY2xhc3M9Im0tZW
+RnZSIgaWQ9Im1mM2JjMjJfX2VkZ2VfX3B0X19hMTVfXzAiIGRhdGEtcm9sZT0iY29ubmVjdG9yIj4
+KICAgICAgPGxpbmUgeDE9IjQyLjc1IiB5MT0iOTEiIHgyPSI1OS43NSIgeTI9IjkxIiBjbGFzcz0ibS1wYX
+RoIGJ1cy1saW5lIi8+CiAgICA8L2c+CiAgICA8ZyBjbGFzcz0ibS1lZGdlIiBpZD0ibWYzYmMyMl9fZW
+RnZV9fcHRfX2EyMF9fMCIgZGF0YS1yb2xlPSJjb25uZWN0b3IiPgogICAgICA8bGluZSB4MT0iNDIu
+NzUiIHkxPSIxMTMiIHgyPSI1OS43NSIgeTI9IjExMyIgY2xhc3M9Im0tcGF0aCBidXMtbGluZSIvPgogI
+CAgPC9nPgogICAgPGcgY2xhc3M9Im0tZWRnZSIgaWQ9Im1mM2JjMjJfX2VkZ2VfX3B0X19wdF9f
+MCIgZGF0YS1yb2xlPSJjb25uZWN0b3IiPgogICAgICA8bGluZSB4MT0iODUuMjUiIHkxPSIxNTciIHg
+yPSIyNTUuMjUiIHkyPSIxNTciIGNsYXNzPSJtLXBhdGggYnVzLWxpbmUiLz4KICAgIDwvZz4KICAgID
+xnIGNsYXNzPSJtLWVkZ2UiIGlkPSJtZjNiYzIyX19lZGdlX19uMF9fcHRfXzAiIGRhdGEtcm9sZT0iY29u
+bmVjdG9yIj4KICAgICAgPGxpbmUgeDE9IjQyLjc1IiB5MT0iMzUiIHgyPSI0Mi43NSIgeTI9IjExMyIgY
+2xhc3M9Im0tcGF0aCBidXMtbGluZSIvPgogICAgPC9nPgogICAgPGcgY2xhc3M9Im0tZWRnZSIga
+WQ9Im1mM2JjMjJfX2VkZ2VfX3B0X19uMV9fMCIgZGF0YS1yb2xlPSJjb25uZWN0b3IiPgogICAgIC
+A8bGluZSB4MT0iODUuMjUiIHkxPSIxNTciIHgyPSI4NS4yNSIgeTI9IjE4OS42NSIgY2xhc3M9Im0tc
+GF0aCBhcnJvdy1saW5lIiBtYXJrZXItZW5kPSJ1cmwoI21mM2JjMjJfX21rLWFycm93KSIvPgogICAgP
+C9nPgogICAgPGcgY2xhc3M9Im0tZWRnZSIgaWQ9Im1mM2JjMjJfX2VkZ2VfX3B0X19wdF9fMSIg
+ZGF0YS1yb2xlPSJjb25uZWN0b3IiPgogICAgICA8bGluZSB4MT0iMTcwLjI1IiB5MT0iMTM1IiB4Mj0i
+MTcwLjI1IiB5Mj0iMTU3IiBjbGFzcz0ibS1wYXRoIGJ1cy1saW5lIi8+CiAgICA8L2c+CiAgICA8ZyBjbGF
+zcz0ibS1lZGdlIiBpZD0ibWYzYmMyMl9fZWRnZV9fcHRfX24yX18wIiBkYXRhLXJvbGU9ImNvbm5lY
+3RvciI+CiAgICAgIDxsaW5lIHgxPSIyNTUuMjUiIHkxPSIxNTciIHgyPSIyNTUuMjUiIHkyPSIxODkuNj
+UiIGNsYXNzPSJtLXBhdGggYXJyb3ctbGluZSIgbWFya2VyLWVuZD0idXJsKCNtZjNiYzIyX19tay1hcn
+JvdykiLz4KICAgIDwvZz4KICAgIDxnIGNsYXNzPSJtLW5vZGUgbS1ub3RlIiBpZD0ibWYzYmMyMl9f
+bm90ZV9fYTAiIGRhdGEtcm9sZT0iYW5ub3RhdGlvbiI+CiAgICAgIDx0ZXh0IHg9IjcyLjUiIHk9IjQ3Ii
+BjbGFzcz0ibS1sYWJlbCB0LWxhYmVsIGFubm90YXRpb24tdGV4dCIgdGV4dC1hbmNob3I9InN0YX
+J0Ij7moLw8L3RleHQ+CiAgICA8L2c+CiAgICA8ZyBjbGFzcz0ibS1ub2RlIG0tbm90ZSIgaWQ9Im1m
+M2JjMjJfX25vdGVfX2ExIiBkYXRhLXJvbGU9ImFubm90YXRpb24iPgogICAgICA8dGV4dCB4PSI4OS
+41IiB5PSI0NyIgY2xhc3M9Im0tbGFiZWwgdC1sYWJlbCBhbm5vdGF0aW9uLXRleHQiIHRleHQtYW
+5jaG9yPSJzdGFydCI+5byPPC90ZXh0PgogICAgPC9nPgogICAgPGcgY2xhc3M9Im0tbm9kZSBtLW
+5vdGUiIGlkPSJtZjNiYzIyX19ub3RlX19hMiIgZGF0YS1yb2xlPSJhbm5vdGF0aW9uIj4KICAgICAgPHR
+leHQgeD0iMTA2LjUiIHk9IjQ3IiBjbGFzcz0ibS1sYWJlbCB0LWxhYmVsIGFubm90YXRpb24tdGV4dCI
+gdGV4dC1hbmNob3I9InN0YXJ0Ij7op6M8L3RleHQ+CiAgICA8L2c+CiAgICA8ZyBjbGFzcz0ibS1ub
+2RlIG0tbm90ZSIgaWQ9Im1mM2JjMjJfX25vdGVfX2EzIiBkYXRhLXJvbGU9ImFubm90YXRpb24iPg
+ogICAgICA8dGV4dCB4PSIxMjMuNSIgeT0iNDciIGNsYXNzPSJtLWxhYmVsIHQtbGFiZWwgYW5ub
+3RhdGlvbi10ZXh0IiB0ZXh0LWFuY2hvcj0ic3RhcnQiPuaekDwvdGV4dD4KICAgIDwvZz4KICAgIDxn
+IGNsYXNzPSJtLW5vZGUgbS1ub3RlIiBpZD0ibWYzYmMyMl9fbm90ZV9fYTQiIGRhdGEtcm9sZT0iY
+W5ub3RhdGlvbiI+CiAgICAgIDx0ZXh0IHg9IjE0MC41IiB5PSI0NyIgY2xhc3M9Im0tbGFiZWwgdC1s
+YWJlbCBhbm5vdGF0aW9uLXRleHQiIHRleHQtYW5jaG9yPSJzdGFydCI+5ZmoPC90ZXh0PgogICA
+gPC9nPgogICAgPGcgY2xhc3M9Im0tbm9kZSBtLW5vdGUiIGlkPSJtZjNiYzIyX19ub3RlX19hNSIgZG
+F0YS1yb2xlPSJhbm5vdGF0aW9uIj4KICAgICAgPHRleHQgeD0iMTY2IiB5PSI0NyIgY2xhc3M9Im0t
+bGFiZWwgdC1sYWJlbCBhbm5vdGF0aW9uLXRleHQiIHRleHQtYW5jaG9yPSJzdGFydCI+KC5uZm8
+gLyDpnZnliqjmgIE8L3RleHQ+CiAgICA8L2c+CiAgICA8ZyBjbGFzcz0ibS1ub2RlIG0tbm90ZSIgaWQ
+9Im1mM2JjMjJfX25vdGVfX2E2IiBkYXRhLXJvbGU9ImFubm90YXRpb24iPgogICAgICA8dGV4dCB4
+PSIyOTMuNSIgeT0iNDciIGNsYXNzPSJtLWxhYmVsIHQtbGFiZWwgYW5ub3RhdGlvbi10ZXh0IiB0Z
+Xh0LWFuY2hvcj0ic3RhcnQiPi5hbnMgLyAueGIgLyAucmlwIC8gLmNhc3QpPC90ZXh0PgogICAgP
+C9nPgogICAgPGcgY2xhc3M9Im0tbm9kZSBtLW5vdGUiIGlkPSJtZjNiYzIyX19ub3RlX19hNyIgZGF0
+YS1yb2xlPSJhbm5vdGF0aW9uIj4KICAgICAgPHRleHQgeD0iNzIuNSIgeT0iNjkiIGNsYXNzPSJtLWx
+hYmVsIHQtbGFiZWwgYW5ub3RhdGlvbi10ZXh0IiB0ZXh0LWFuY2hvcj0ic3RhcnQiPuaXtjwvdGV4d
+D4KICAgIDwvZz4KICAgIDxnIGNsYXNzPSJtLW5vZGUgbS1ub3RlIiBpZD0ibWYzYmMyMl9fbm90Z
+V9fYTgiIGRhdGEtcm9sZT0iYW5ub3RhdGlvbiI+CiAgICAgIDx0ZXh0IHg9Ijg5LjUiIHk9IjY5IiBjbGFzc
+z0ibS1sYWJlbCB0LWxhYmVsIGFubm90YXRpb24tdGV4dCIgdGV4dC1hbmNob3I9InN0YXJ0Ij7pl7
+Q8L3RleHQ+CiAgICA8L2c+CiAgICA8ZyBjbGFzcz0ibS1ub2RlIG0tbm90ZSIgaWQ9Im1mM2JjMjJf
+X25vdGVfX2E5IiBkYXRhLXJvbGU9ImFubm90YXRpb24iPgogICAgICA8dGV4dCB4PSIxMDYuNSIg
+eT0iNjkiIGNsYXNzPSJtLWxhYmVsIHQtbGFiZWwgYW5ub3RhdGlvbi10ZXh0IiB0ZXh0LWFuY2hvcj
+0ic3RhcnQiPuiwgzwvdGV4dD4KICAgIDwvZz4KICAgIDxnIGNsYXNzPSJtLW5vZGUgbS1ub3RlIiBp
+ZD0ibWYzYmMyMl9fbm90ZV9fYTEwIiBkYXRhLXJvbGU9ImFubm90YXRpb24iPgogICAgICA8dGV
+4dCB4PSIxMjMuNSIgeT0iNjkiIGNsYXNzPSJtLWxhYmVsIHQtbGFiZWwgYW5ub3RhdGlvbi10ZXh0
+IiB0ZXh0LWFuY2hvcj0ic3RhcnQiPuW6pjwvdGV4dD4KICAgIDwvZz4KICAgIDxnIGNsYXNzPSJtLW
+5vZGUgbS1ub3RlIiBpZD0ibWYzYmMyMl9fbm90ZV9fYTExIiBkYXRhLXJvbGU9ImFubm90YXRpb2
+4iPgogICAgICA8dGV4dCB4PSIxNDAuNSIgeT0iNjkiIGNsYXNzPSJtLWxhYmVsIHQtbGFiZWwgYW5
+ub3RhdGlvbi10ZXh0IiB0ZXh0LWFuY2hvcj0ic3RhcnQiPuS4jjwvdGV4dD4KICAgIDwvZz4KICAgIDx
+nIGNsYXNzPSJtLW5vZGUgbS1ub3RlIiBpZD0ibWYzYmMyMl9fbm90ZV9fYTEyIiBkYXRhLXJvbGU9
+ImFubm90YXRpb24iPgogICAgICA8dGV4dCB4PSIxNTcuNSIgeT0iNjkiIGNsYXNzPSJtLWxhYmVsIH
+QtbGFiZWwgYW5ub3RhdGlvbi10ZXh0IiB0ZXh0LWFuY2hvcj0ic3RhcnQiPuW/qzwvdGV4dD4KIC
+AgIDwvZz4KICAgIDxnIGNsYXNzPSJtLW5vZGUgbS1ub3RlIiBpZD0ibWYzYmMyMl9fbm90ZV9fYT
+EzIiBkYXRhLXJvbGU9ImFubm90YXRpb24iPgogICAgICA8dGV4dCB4PSIxNzQuNSIgeT0iNjkiIGNs
+YXNzPSJtLWxhYmVsIHQtbGFiZWwgYW5ub3RhdGlvbi10ZXh0IiB0ZXh0LWFuY2hvcj0ic3RhcnQiPu
+eFpzwvdGV4dD4KICAgIDwvZz4KICAgIDxnIGNsYXNzPSJtLW5vZGUgbS1ub3RlIiBpZD0ibWYzYm
+MyMl9fbm90ZV9fYTE0IiBkYXRhLXJvbGU9ImFubm90YXRpb24iPgogICAgICA8dGV4dCB4PSIyMD
+AiIHk9IjY5IiBjbGFzcz0ibS1sYWJlbCB0LWxhYmVsIGFubm90YXRpb24tdGV4dCIgdGV4dC1hbmNo
+b3I9InN0YXJ0Ij4o5rOi54m5546H6IqC5rWBIOOAgeaXtumXtOaIs+mpseWKqCDjgIFTZWVrIOW/q
++eFpyApPC90ZXh0PgogICAgPC9nPgogICAgPGcgY2xhc3M9Im0tbm9kZSBtLW5vdGUiIGlkPSJtZj
+NiYzIyX19ub3RlX19hMTUiIGRhdGEtcm9sZT0iYW5ub3RhdGlvbiI+CiAgICAgIDx0ZXh0IHg9IjcyLjU
+iIHk9IjkxIiBjbGFzcz0ibS1sYWJlbCB0LWxhYmVsIGFubm90YXRpb24tdGV4dCIgdGV4dC1hbmNob
+3I9InN0YXJ0Ij7lrZc8L3RleHQ+CiAgICA8L2c+CiAgICA8ZyBjbGFzcz0ibS1ub2RlIG0tbm90ZSIgaW
+Q9Im1mM2JjMjJfX25vdGVfX2ExNiIgZGF0YS1yb2xlPSJhbm5vdGF0aW9uIj4KICAgICAgPHRleHQg
+eD0iODkuNSIgeT0iOTEiIGNsYXNzPSJtLWxhYmVsIHQtbGFiZWwgYW5ub3RhdGlvbi10ZXh0IiB0Z
+Xh0LWFuY2hvcj0ic3RhcnQiPuespjwvdGV4dD4KICAgIDwvZz4KICAgIDxnIGNsYXNzPSJtLW5vZGU
+gbS1ub3RlIiBpZD0ibWYzYmMyMl9fbm90ZV9fYTE3IiBkYXRhLXJvbGU9ImFubm90YXRpb24iPgog
+ICAgICA8dGV4dCB4PSIxMDYuNSIgeT0iOTEiIGNsYXNzPSJtLWxhYmVsIHQtbGFiZWwgYW5ub3R
+hdGlvbi10ZXh0IiB0ZXh0LWFuY2hvcj0ic3RhcnQiPue9kTwvdGV4dD4KICAgIDwvZz4KICAgIDxnIG
+NsYXNzPSJtLW5vZGUgbS1ub3RlIiBpZD0ibWYzYmMyMl9fbm90ZV9fYTE4IiBkYXRhLXJvbGU9ImF
+ubm90YXRpb24iPgogICAgICA8dGV4dCB4PSIxMjMuNSIgeT0iOTEiIGNsYXNzPSJtLWxhYmVsIHQt
+bGFiZWwgYW5ub3RhdGlvbi10ZXh0IiB0ZXh0LWFuY2hvcj0ic3RhcnQiPuagvDwvdGV4dD4KICAgI
+DwvZz4KICAgIDxnIGNsYXNzPSJtLW5vZGUgbS1ub3RlIiBpZD0ibWYzYmMyMl9fbm90ZV9fYTE5Ii
+BkYXRhLXJvbGU9ImFubm90YXRpb24iPgogICAgICA8dGV4dCB4PSIxNDkiIHk9IjkxIiBjbGFzcz0ibS
+1sYWJlbCB0LWxhYmVsIGFubm90YXRpb24tdGV4dCIgdGV4dC1hbmNob3I9InN0YXJ0Ij4oQ2hhc
+mFjdGVyIEdyaWQpICZhbXA7IDJEIOefoumHj+WFieagheWZqDwvdGV4dD4KICAgIDwvZz4KICAg
+IDxnIGNsYXNzPSJtLW5vZGUgbS1ub3RlIiBpZD0ibWYzYmMyMl9fbm90ZV9fYTIwIiBkYXRhLXJvbG
+U9ImFubm90YXRpb24iPgogICAgICA8dGV4dCB4PSI3Mi41IiB5PSIxMTMiIGNsYXNzPSJtLWxhYm
+VsIHQtbGFiZWwgYW5ub3RhdGlvbi10ZXh0IiB0ZXh0LWFuY2hvcj0ic3RhcnQiPui+k+WHuu+8mu
+e7n+S4gDwvdGV4dD4KICAgIDwvZz4KICAgIDxnIGNsYXNzPSJtLW5vZGUgbS1ub3RlIiBpZD0ibW
+YzYmMyMl9fbm90ZV9fYTIxIiBkYXRhLXJvbGU9ImFubm90YXRpb24iPgogICAgICA8dGV4dCB4PSI
+xNjYiIHk9IjExMyIgY2xhc3M9Im0tbGFiZWwgdC1sYWJlbCBhbm5vdGF0aW9uLXRleHQiIHRleHQt
+YW5jaG9yPSJzdGFydCI+UkdCQSDlg4/ntKDluKfnvJPlhrI8L3RleHQ+CiAgICA8L2c+CiAgICA8ZyBj
+bGFzcz0ibS1ub2RlIG0tbm90ZSIgaWQ9Im1mM2JjMjJfX25vdGVfX2EyMiIgZGF0YS1yb2xlPSJhbm
+5vdGF0aW9uIj4KICAgICAgPHRleHQgeD0iMzAyIiB5PSIxMTMiIGNsYXNzPSJtLWxhYmVsIHQtbGFi
+ZWwgYW5ub3RhdGlvbi10ZXh0IiB0ZXh0LWFuY2hvcj0ic3RhcnQiPihQaXhlbCBGcmFtZWJ1ZmZlci
+k8L3RleHQ+CiAgICA8L2c+CiAgICA8ZyBjbGFzcz0ibS1ub2RlIG0tbm90ZSIgaWQ9Im1mM2JjMjJfX
+25vdGVfX2EyMyIgZGF0YS1yb2xlPSJhbm5vdGF0aW9uIj4KICAgICAgPHRleHQgeD0iMzguNSIgeT
+0iMjIzIiBjbGFzcz0ibS1sYWJlbCB0LWxhYmVsIGFubm90YXRpb24tdGV4dCIgdGV4dC1hbmNob3I9
+InN0YXJ0Ij7nprs8L3RleHQ+CiAgICA8L2c+CiAgICA8ZyBjbGFzcz0ibS1ub2RlIG0tbm90ZSIgaWQ9I
+m1mM2JjMjJfX25vdGVfX2EyNCIgZGF0YS1yb2xlPSJhbm5vdGF0aW9uIj4KICAgICAgPHRleHQge
+D0iNTUuNSIgeT0iMjIzIiBjbGFzcz0ibS1sYWJlbCB0LWxhYmVsIGFubm90YXRpb24tdGV4dCIgdGV4
+dC1hbmNob3I9InN0YXJ0Ij7lsY88L3RleHQ+CiAgICA8L2c+CiAgICA8ZyBjbGFzcz0ibS1ub2RlIG0tb
+m90ZSIgaWQ9Im1mM2JjMjJfX25vdGVfX2EyNSIgZGF0YS1yb2xlPSJhbm5vdGF0aW9uIj4KICAgIC
+AgPHRleHQgeD0iNzIuNSIgeT0iMjIzIiBjbGFzcz0ibS1sYWJlbCB0LWxhYmVsIGFubm90YXRpb24td
+GV4dCIgdGV4dC1hbmNob3I9InN0YXJ0Ij7kvY08L3RleHQ+CiAgICA8L2c+CiAgICA8ZyBjbGFzcz0i
+bS1ub2RlIG0tbm90ZSIgaWQ9Im1mM2JjMjJfX25vdGVfX2EyNiIgZGF0YS1yb2xlPSJhbm5vdGF0a
+W9uIj4KICAgICAgPHRleHQgeD0iODkuNSIgeT0iMjIzIiBjbGFzcz0ibS1sYWJlbCB0LWxhYmVsIGFub
+m90YXRpb24tdGV4dCIgdGV4dC1hbmNob3I9InN0YXJ0Ij7lm748L3RleHQ+CiAgICA8L2c+CiAgIC
+A8ZyBjbGFzcz0ibS1ub2RlIG0tbm90ZSIgaWQ9Im1mM2JjMjJfX25vdGVfX2EyNyIgZGF0YS1yb2xlP
+SJhbm5vdGF0aW9uIj4KICAgICAgPHRleHQgeD0iMTE1IiB5PSIyMjMiIGNsYXNzPSJtLWxhYmVsIH
+QtbGFiZWwgYW5ub3RhdGlvbi10ZXh0IiB0ZXh0LWFuY2hvcj0ic3RhcnQiPi8g57q555CGPC90ZXh
+0PgogICAgPC9nPgogICAgPGcgY2xhc3M9Im0tbm9kZSBtLW5vdGUiIGlkPSJtZjNiYzIyX19ub3RlX1
+9hMjgiIGRhdGEtcm9sZT0iYW5ub3RhdGlvbiI+CiAgICAgIDx0ZXh0IHg9IjI0Mi41IiB5PSIyMjMiIGN
+sYXNzPSJtLWxhYmVsIHQtbGFiZWwgYW5ub3RhdGlvbi10ZXh0IiB0ZXh0LWFuY2hvcj0ic3RhcnQiP
+ui3r+W+hOS4gO+8muebtOaOpei+k+WHuuWtl+espue9keagvO+8iOmAguWQiOagh+WHhjw
+vdGV4dD4KICAgIDwvZz4KICAgIDxnIGNsYXNzPSJtLW5vZGUgbS1ub3RlIiBpZD0ibWYzYmMyMl9
+fbm90ZV9fYTI5IiBkYXRhLXJvbGU9ImFubm90YXRpb24iPgogICAgICA8dGV4dCB4PSI1NDAiIHk9Ij
+IyMyIgY2xhc3M9Im0tbGFiZWwgdC1sYWJlbCBhbm5vdGF0aW9uLXRleHQiIHRleHQtYW5jaG9yP
+SJzdGFydCI+Lm5mby8uYW5zLy5jYXN077yJPC90ZXh0PgogICAgPC9nPgogICAgPGcgY2xhc3M9I
+m0tbm9kZSBtLW5vdGUiIGlkPSJtZjNiYzIyX19ub3RlX19hMzAiIGRhdGEtcm9sZT0iYW5ub3RhdGlv
+biI+CiAgICAgIDx0ZXh0IHg9IjM4LjUiIHk9IjI0NSIgY2xhc3M9Im0tbGFiZWwgdC1sYWJlbCBhbm5v
+dGF0aW9uLXRleHQiIHRleHQtYW5jaG9yPSJzdGFydCI+SEFMRlRPTkUgLyDmnIDov5HpgrvnvKnm
+lL48L3RleHQ+CiAgICA8L2c+CiAgICA8ZyBjbGFzcz0ibS1ub2RlIG0tbm90ZSIgaWQ9Im1mM2JjMjJ
+fX25vdGVfX2EzMSIgZGF0YS1yb2xlPSJhbm5vdGF0aW9uIj4KICAgICAgPHRleHQgeD0iMjQyLjUiI
+Hk9IjI0NSIgY2xhc3M9Im0tbGFiZWwgdC1sYWJlbCBhbm5vdGF0aW9uLXRleHQiIHRleHQtYW5ja
+G9yPSJzdGFydCI+6Lev5b6E5LqM77ya5YOP57Sg5bin57yT5Yay6L2s57uI56uv5Zu+5b2iIC/ljYrlnZf
+lrZfnrKbvvIjpgILlkIg8L3RleHQ+CiAgICA8L2c+CiAgICA8ZyBjbGFzcz0ibS1ub2RlIG0tbm90ZSIgaW
+Q9Im1mM2JjMjJfX25vdGVfX2EzMiIgZGF0YS1yb2xlPSJhbm5vdGF0aW9uIj4KICAgICAgPHRleHQ
+geD0iNjE2LjUiIHk9IjI0NSIgY2xhc3M9Im0tbGFiZWwgdC1sYWJlbCBhbm5vdGF0aW9uLXRleHQiI
+HRleHQtYW5jaG9yPSJzdGFydCI+LnhiIOiHquWumuS5ieWtl+S9k+S4jjwvdGV4dD4KICAgIDwvZz
+4KICAgIDxnIGNsYXNzPSJtLW5vZGUgbS1ub3RlIiBpZD0ibWYzYmMyMl9fbm90ZV9fYTMzIiBkYXR
+hLXJvbGU9ImFubm90YXRpb24iPgogICAgICA8dGV4dCB4PSI3NjEiIHk9IjI0NSIgY2xhc3M9Im0tb
+GFiZWwgdC1sYWJlbCBhbm5vdGF0aW9uLXRleHQiIHRleHQtYW5jaG9yPSJzdGFydCI+LnJpcCDn
+n6Lph4/lm77vvIk8L3RleHQ+CiAgICA8L2c+CiAgICA8ZyBjbGFzcz0ibS1ub2RlIG0tbm90ZSIgaWQ
+9Im1mM2JjMjJfX25vdGVfX2EzNCIgZGF0YS1yb2xlPSJhbm5vdGF0aW9uIj4KICAgICAgPHRleHQg
+eD0iMzguNSIgeT0iMjY3IiBjbGFzcz0ibS1sYWJlbCB0LWxhYmVsIGFubm90YXRpb24tdGV4dCIgdG
+V4dC1hbmNob3I9InN0YXJ0Ij7pvKDmoIfmu5rova7nvKnmlL4gL+aLluaLvTwvdGV4dD4KICAgIDw
+vZz4KICAgIDxnIGNsYXNzPSJtLW5vZGUgbS1ub3RlIiBpZD0ibWYzYmMyMl9fbm90ZV9fYTM1IiBk
+YXRhLXJvbGU9ImFubm90YXRpb24iPgogICAgICA8dGV4dCB4PSIyNDIuNSIgeT0iMjY3IiBjbGFzcz
+0ibS1sYWJlbCB0LWxhYmVsIGFubm90YXRpb24tdGV4dCIgdGV4dC1hbmNob3I9InN0YXJ0Ij7plK7
+nm5jmlrnlkJHplK4gL+m8oOagh+a7mui9ruW5s+enu+S4jue8qeaUvjwvdGV4dD4KICAgIDwvZz4
+KICA8L2c+Cjwvc3ZnPgo=)
+
+
+
+
+二、现代终端 TUI 如何渲染像素级画面（ .xb 自定义字体与 .rip ）？
+
+对于普通 .nfo 、 .ans 和 .cast ，终端可以直接输出 UTF-8 字符和 24-bit TrueColor ANSI 转
+义序列；但 .xb （自带非标准点阵字库） 和 .rip （矢量绘图） 无法靠终端自带字体直接还
+原，必须把内核生成的 RGBA Framebuffer 送到终端显示。现代终端有三种成熟方案，按画质从
+高到低排列：
+
+
+                                                        兼容性（如 Windows
+ 终端渲染方案                      原理与视觉效果
+                                                        Terminal / iTerm2）
+
+                             直接把离屏 RGBA                 画质 100% 还原，支持任意
+                             Framebuffer （或缩放裁剪         缩放。现代主流终端
+ 1. 原生终端图形协议
+                             后的视口区域）编码为 Sixel           （Windows Terminal 新版、
+ （Sixel / Kitty Graphics /
+                             或 Kitty/iTerm2 图像协议发       WezTerm、Kitty、iTerm2、
+ iTerm2 Inline Images）
+                             给终端，终端原生按像素显               Foot）均已原生支持 Sixel 或
+                             示。                         Kitty 协议。
+
+                             利用 ▀ （上半块）+ 24-bit         兼容性 100%，任何支持
+ 2. Unicode 象限半块渲
+                             前景色与背景色，把 1 个终             UTF-8 和 TrueColor 的终端
+ 染
+                             端字符格变成 1×2 像素（或            都能直接看，无需任何图形
+ （Half-Block ▀▄ /
+                             用象限字符实现 2×2 像              协议支持，适合作为默认兜
+ Quadrant ▘▝▖▗ ）
+                             素）。                        底方案。
+                                                   兼容性（如 Windows
+ 终端渲染方案                  原理与视觉效果
+                                                   Terminal / iTerm2）
+
+                         跳过离屏位图光栅化，直接
+                                                   速度最快、CPU 占用最低，
+ 3. 终端字符直通模式             将解析后的字符网格（转为
+                                                   支持终端原生选中复制文
+ （仅限普通                   UTF-8）和标准 ANSI 颜色
+                                                   字，但不支持自定义字体和
+ .nfo / .ans / .cast ）   码输出到终端，并做视口裁
+                                                   矢量缩放。
+                         剪。
+
+
+
+
+三、GUI 与 TUI 在交互（缩放、平移）上的对齐设计
+
+在内核层维护一个统一的 Viewport 视口状态对象，两个前端只需把各自的输入事件映射成相同
+的动作指令即可：
+
+  状态变量： offsetX 、 offsetY 、 scale 、 isPlaying 、 baudRate 。
+
+  GUI 映射：
+      鼠标左键拖拽 ➔ 修改 offsetX, offsetY
+
+      鼠标滚轮 ➔ 修改 scale （离屏位图切换 HALFTONE / COLORONCOLOR 重绘）
+
+  TUI 映射：
+      方向键 / hjkl / 终端鼠标拖拽（开启 \x1b[?1003h 鼠标追踪）➔ 修改 offsetX,
+      offsetY
+
+      + / - 键或终端鼠标滚轮 ➔ 修改 scale （内核对 RGBA Framebuffer 做一次软件双线
+      性缩小或最近邻放大，再通过 Sixel 或 ▀ 半块字符输出到终端）。
+
+
+
+
+四、推荐技术选型（一码双端编译）
+
+  Rust（最推荐）：用纯粹的 no_std / 标准库写核心解析与 Vec<u32> 像素帧缓冲；GUI 后
+  端接 egui / pixels / Win32 ，TUI 后端接 ratatui + viuer （自动探测终端支持 Kitty、
+  iTerm2、Sixel 还是退化为 ▀ 半块字符）。
+
+  C / C++：核心层写纯 C/C++ 输出 BGRA 数组；GUI 后端直接接 Win32 GDI（ StretchBlt
+  + HALFTONE ），TUI 后端接 libsixel 或自写几十行 ▀ 半块转义输出。
+
+  Go：核心层输出 image.RGBA ；GUI 后端接 Ebitengine 或 Fyne ，TUI 后端接 Bubble Tea
+  （同前文 gabe565/ascii-movie 所用框架）。
+
+如果你想着手搭建这套双端架构，可以告诉我：
+
+  你倾向于选择哪门语言（C/C++、Rust 还是 Go）作为统一内核？
+
+  在 TUI 端你更看重 零依赖全终端兼容（ ▀ 半块渲染），还是 最高像素清晰度（Sixel / Kitty
+  协议）？
+您说：那我可以设计一个解析引擎core,然后编程出能用于
+totalcmd lister 和 yazi的插件
+
+那我可以设计一个解析引擎core,然后编程出能用于totalcmd lister 和 yazi的插件
+
+上午12:38
+
+
+AI 模式针对“那我可以设计一个解析引擎core，然后编程出能用于totalcmd lister 和
+yazi的插件”的回复
+
+这个架构思路非常精准且极具工程美感。 Total Commander（Windows 经典双栏文件管理器，
+通过 .wlx Lister 插件提供原生 Win32 GUI 预览）与 Yazi（现代 Rust 编写的跨平台终端文件管
+理器，支持通过 Lua 插件或外部命令调用图像/文本协议进行 TUI 预览）恰好完美代表了 原生桌
+面 GUI 与 现代终端 TUI 的两大标杆。
+
+通过设计一个纯粹的 Core 解析与渲染引擎，你只需要写一遍格式解析与光栅化代码，就能同时
+挂载到这两个生态中。
+
+
+
+
+一、整体跨生态架构设计
+
+![ASCII diagram]
+(data:image/svg+xml;base64,PHN2ZyBjbGFzcz0ibGlnaHQiIHhtbG5zPSJodHRwOi8vd3d3LnczLm
+9yZy8yMDAwL3N2ZyIgdmlld0JveD0iMCAwIDcwNSAyOTIiIHdpZHRoPSI3MDUiIGhlaWdodD0iMj
+kyIiBpZD0ibWMzYWZkMF9fcm9vdCIgZGF0YS1kaWFncmFtLXR5cGU9ImFzY2lpIj4KICA8c3R5bG
+UgZGF0YS1tZXJjYXQtc3R5bGU9InVuaXZlcnNhbCI+Lm1lcmNhdCB0ZXh0e2ZvbnQtZmFtaWx5Oi
+dHb29nbGUgU2FucycsUm9ib3RvLEFyaWFsLHNhbnMtc2VyaWY7ZmlsbDp2YXIoLS1tLXRleHQp
+O2RvbWluYW50LWJhc2VsaW5lOmNlbnRyYWx9Lm1lcmNhdCAubS1ub2RlIC5tLXNoYXBle2Zpb
+Gw6dmFyKC0tbS1ub2RlLWZpbGwpO3N0cm9rZTp2YXIoLS1tLW5vZGUtc3Ryb2tlKTtzdHJva2Utd
+2lkdGg6MS41cHh9Lm1lcmNhdCAubS1lZGdlIC5tLXBhdGh7ZmlsbDpub25lO3N0cm9rZTp2YXIoL
+S1tLWxpbmUpO3N0cm9rZS13aWR0aDoxLjVweH0ubWVyY2F0IC5tLW5vdGUgLm0tc2hhcGV7Z
+mlsbDp2YXIoLS1tLW5vdGUtZmlsbCk7c3Ryb2tlOnZhcigtLW0tbm90ZS1zdHJva2UpO3N0cm9rZS
+13aWR0aDoxcHh9Lm1lcmNhdCAubS1ub3RlIC5tLWxhYmVse2ZpbGw6dmFyKC0tbS1ub3RlLXRle
+HQpfS5tZXJjYXQgLnQtbGFiZWx7Zm9udC1zaXplOjEzcHg7Zm9udC13ZWlnaHQ6NTAwfTwvc3R5
+bGU+CiAgPHN0eWxlIGRhdGEtbWVyY2F0LXN0eWxlPSJ0aGVtZS1saWdodCI+I21jM2FmZDBfX3J
+vb3R7LS1tLWJnOiNmZmZmZmY7LS1tLXRleHQ6IzFmMWYxZjstLW0tbGluZTojNTQ1NDU0Oy0tb
+S1ub2RlLWZpbGw6I2Y4ZjlmYTstLW0tbm9kZS1zdHJva2U6Izc0Nzc3NTstLW0tbm90ZS1maWxsOi
+NmZWY5ZTc7LS1tLW5vdGUtc3Ryb2tlOiNmMzljMTI7LS1tLW5vdGUtdGV4dDojMWYxZjFmfTwvc
+3R5bGU+CiAgPHN0eWxlIGRhdGEtbWVyY2F0LXN0eWxlPSJ0aGVtZS1kYXJrIj4jbWMzYWZkMF9f
+cm9vdC5kYXJrey0tbS1iZzojMWYxZjFmOy0tbS10ZXh0OiNlM2UzZTM7LS1tLWxpbmU6I2JmYmZi
+ZjstLW0tbm9kZS1maWxsOiMyZDJlMzA7LS1tLW5vZGUtc3Ryb2tlOiM4ZTkxOGY7LS1tLW5vdGUt
+ZmlsbDojNjk1NTBkOy0tbS1ub3RlLXN0cm9rZTojZjM5YzEyOy0tbS1ub3RlLXRleHQ6I2UzZTNlM3
+08L3N0eWxlPgogIDxzdHlsZSBkYXRhLW1lcmNhdC1zdHlsZT0idHlwZSI+I21jM2FmZDBfX3Jvb3Q
+gLnJlY3QtcGlsbCwjbWMzYWZkMF9fcm9vdCAuc3RhZGl1bS1waWxse2ZpbGw6dmFyKC0tbS1iZy
+k7c3Ryb2tlOnZhcigtLW0tbm9kZS1zdHJva2UpO3N0cm9rZS13aWR0aDoxLjVweH0jbWMzYWZk
+MF9fcm9vdCAubGFiZWwtdGV4dHtmaWxsOnZhcigtLW0tdGV4dCk7Zm9udC1zaXplOjEzcHg7Z
+m9udC13ZWlnaHQ6NTAwO3doaXRlLXNwYWNlOnByZX0jbWMzYWZkMF9fcm9vdCAuYXJyb3ct
+bGluZSwjbWMzYWZkMF9fcm9vdCAuYnVzLWxpbmV7ZmlsbDpub25lO3N0cm9rZTp2YXIoLS1tL
+WxpbmUpO3N0cm9rZS13aWR0aDoxLjVweDtzdHJva2UtbGluZWNhcDpyb3VuZDtzdHJva2UtbGl
+uZWpvaW46cm91bmR9I21jM2FmZDBfX3Jvb3QgLmFubm90YXRpb24tdGV4dHtmaWxsOnZhcig
+tLW0tdGV4dCk7Zm9udC1zaXplOjEycHg7Zm9udC13ZWlnaHQ6NTAwO3doaXRlLXNwYWNlOnB
+yZX08L3N0eWxlPgogIDxzdHlsZSBkYXRhLW1lcmNhdC1zdHlsZT0iZGlhZ3JhbSI+I21jM2FmZDBfX
+3Jvb3QgdGV4dHtmb250LWZhbWlseTpHb29nbGUgU2FucyBNb25vLCBSb2JvdG8gTW9ubywgb
+W9ub3NwYWNlfTwvc3R5bGU+CiAgPGcgY2xhc3M9Im1lcmNhdCBtZXJjYXQtYXNjaWkiPgogICA
+gPGRlZnM+CiAgICAgIDxtYXJrZXIgaWQ9Im1jM2FmZDBfX21rLWFycm93IiByZWZYPSI5LjQ1IiByZ
+WZZPSIzLjQiIG1hcmtlcldpZHRoPSIxMC44IiBtYXJrZXJIZWlnaHQ9IjYuOCIgbWFya2VyVW5pdHM
+9InVzZXJTcGFjZU9uVXNlIiBvcmllbnQ9ImF1dG8tc3RhcnQtcmV2ZXJzZSI+CiAgICAgICAgPHBhdG
+ggZD0iTSAwIDAgTCAxMC44IDMuNCBMIDAgNi44IFoiIGNsYXNzPSJtLW1hcmtlciIgZmlsbD0idmF
+yKC0tbS1saW5lKSIgc3Ryb2tlPSJub25lIi8+CiAgICAgIDwvbWFya2VyPgogICAgPC9kZWZzPgogIC
+AgPGcgY2xhc3M9Im0tbm9kZSBzaGFwZSBpbm5lciIgaWQ9Im1jM2FmZDBfX25vZGVfX24wIiBkY
+XRhLXJvbGU9InN0ZXAiPgogICAgICA8cmVjdCB4PSIxNTEiIHk9IjE1IiB3aWR0aD0iMzYxLjUiIGhla
+WdodD0iMjAiIHJ4PSIzIiByeT0iMyIgY2xhc3M9Im0tc2hhcGUgcmVjdC1waWxsIi8+CiAgICAgIDx0Z
+Xh0IHg9IjMzMS43NSIgeT0iMjUiIGNsYXNzPSJtLWxhYmVsIHQtbGFiZWwgbGFiZWwtdGV4dCIgd
+GV4dC1hbmNob3I9Im1pZGRsZSI+5YWx5Lqr5qC45b+D5byV5pOO77yaIFJldHJvQXJ0Q29yZSAo
+QyBBQkkg5a+85Ye6ICk8L3RleHQ+CiAgICA8L2c+CiAgICA8ZyBjbGFzcz0ibS1ub2RlIHNoYXBlIGlu
+bmVyIiBpZD0ibWMzYWZkMF9fbm9kZV9fbjEiIGRhdGEtcm9sZT0ic3RlcCI+CiAgICAgIDxyZWN0I
+Hg9IjE1IiB5PSIxNjkiIHdpZHRoPSIzMDIiIGhlaWdodD0iMjAiIHJ4PSIzIiByeT0iMyIgY2xhc3M9Im0tc
+2hhcGUgcmVjdC1waWxsIi8+CiAgICAgIDx0ZXh0IHg9IjE2NiIgeT0iMTc5IiBjbGFzcz0ibS1sYWJlbC
+B0LWxhYmVsIGxhYmVsLXRleHQiIHRleHQtYW5jaG9yPSJtaWRkbGUiPlRvdGFsIENvbW1hbmRlciB
+MaXN0ZXIg5o+S5Lu2ICgud2x4KTwvdGV4dD4KICAgIDwvZz4KICAgIDxnIGNsYXNzPSJtLW5vZG
+Ugc2hhcGUgaW5uZXIiIGlkPSJtYzNhZmQwX19ub2RlX19uMiIgZGF0YS1yb2xlPSJzdGVwIj4KICAgI
+CAgPHJlY3QgeD0iMzQ2LjUiIHk9IjE2OSIgd2lkdGg9IjI4NSIgaGVpZ2h0PSIyMCIgcng9IjMiIHJ5PSI
+zIiBjbGFzcz0ibS1zaGFwZSByZWN0LXBpbGwiLz4KICAgICAgPHRleHQgeD0iNDg5IiB5PSIxNzkiIG
+NsYXNzPSJtLWxhYmVsIHQtbGFiZWwgbGFiZWwtdGV4dCIgdGV4dC1hbmNob3I9Im1pZGRsZSI+
+WWF6aSDpooTop4jmj5Lku7YgKEx1YSArIENMSSDmuLLmn5PlmaggKTwvdGV4dD4KICAgIDwvZz
+4KICAgIDxnIGNsYXNzPSJtLW5vZGUgc2hhcGUgaW5uZXIiIGlkPSJtYzNhZmQwX19ub2RlX19uMyI
+gZGF0YS1yb2xlPSJzdGVwIj4KICAgICAgPHJlY3QgeD0iMTU0LjIiIHk9IjE5MSIgd2lkdGg9IjE0Mi42Ii
+BoZWlnaHQ9IjIwIiByeD0iMTAiIHJ5PSIxMCIgY2xhc3M9Im0tc2hhcGUgc3RhZGl1bS1waWxsIi8+Ci
+AgICAgIDx0ZXh0IHg9IjIyNS41IiB5PSIyMDEiIGNsYXNzPSJtLWxhYmVsIHQtbGFiZWwgbGFiZWwt
+dGV4dCIgdGV4dC1hbmNob3I9Im1pZGRsZSI+5oiWIFJ1c3QgY2R5bGliPC90ZXh0PgogICAgPC9n
+PgogICAgPGcgY2xhc3M9Im0tZWRnZSIgaWQ9Im1jM2FmZDBfX2VkZ2VfX3B0X19wdF9fMCIgZG
+F0YS1yb2xlPSJjb25uZWN0b3IiPgogICAgICA8bGluZSB4MT0iODUuMjUiIHkxPSIxMzUiIHgyPSIzN
+TcuMjUiIHkyPSIxMzUiIGNsYXNzPSJtLXBhdGggYnVzLWxpbmUiLz4KICAgIDwvZz4KICAgIDxnIGN
+sYXNzPSJtLWVkZ2UiIGlkPSJtYzNhZmQwX19lZGdlX19uMV9fbjNfXzAiIGRhdGEtcm9sZT0iY29ub
+mVjdG9yIj4KICAgICAgPGxpbmUgeDE9IjEzNi4yNSIgeTE9IjIwMSIgeDI9IjE1NC4yIiB5Mj0iMjAxIiBj
+bGFzcz0ibS1wYXRoIGJ1cy1saW5lIi8+CiAgICA8L2c+CiAgICA8ZyBjbGFzcz0ibS1lZGdlIiBpZD0ibW
+MzYWZkMF9fZWRnZV9fcHRfX24xX18wIiBkYXRhLXJvbGU9ImNvbm5lY3RvciI+CiAgICAgIDxsaW
+5lIHgxPSI4NS4yNSIgeTE9IjEzNSIgeDI9Ijg1LjI1IiB5Mj0iMTY3LjY1IiBjbGFzcz0ibS1wYXRoIGFycm9
+3LWxpbmUiIG1hcmtlci1lbmQ9InVybCgjbWMzYWZkMF9fbWstYXJyb3cpIi8+CiAgICA8L2c+CiAgI
+CA8ZyBjbGFzcz0ibS1lZGdlIiBpZD0ibWMzYWZkMF9fZWRnZV9fbjBfX2ExX18wIiBkYXRhLXJvbGU
+9ImNvbm5lY3RvciI+CiAgICAgIDxsaW5lIHgxPSIyMjEuMjUiIHkxPSIzNSIgeDI9IjIyMS4yNSIgeTI9Ij
+M5LjYiIGNsYXNzPSJtLXBhdGggYnVzLWxpbmUiLz4KICAgIDwvZz4KICAgIDxnIGNsYXNzPSJtLWVk
+Z2UiIGlkPSJtYzNhZmQwX19lZGdlX19hMV9fYTNfXzAiIGRhdGEtcm9sZT0iY29ubmVjdG9yIj4KICA
+gICAgPGxpbmUgeDE9IjIyMS4yNSIgeTE9IjU0LjQiIHgyPSIyMjEuMjUiIHkyPSI2MS42IiBjbGFzcz0ib
+S1wYXRoIGJ1cy1saW5lIi8+CiAgICA8L2c+CiAgICA8ZyBjbGFzcz0ibS1lZGdlIiBpZD0ibWMzYWZk
+MF9fZWRnZV9fYTNfX2E2X18wIiBkYXRhLXJvbGU9ImNvbm5lY3RvciI+CiAgICAgIDxsaW5lIHgxPS
+IyMjEuMjUiIHkxPSI3Ni40IiB4Mj0iMjIxLjI1IiB5Mj0iODMuNiIgY2xhc3M9Im0tcGF0aCBidXMtbGluZ
+SIvPgogICAgPC9nPgogICAgPGcgY2xhc3M9Im0tZWRnZSIgaWQ9Im1jM2FmZDBfX2VkZ2VfX2E2
+X19wdF9fMCIgZGF0YS1yb2xlPSJjb25uZWN0b3IiPgogICAgICA8bGluZSB4MT0iMjIxLjI1IiB5MT0i
+OTguNCIgeDI9IjIyMS4yNSIgeTI9IjEzNSIgY2xhc3M9Im0tcGF0aCBidXMtbGluZSIvPgogICAgPC9n
+PgogICAgPGcgY2xhc3M9Im0tZWRnZSIgaWQ9Im1jM2FmZDBfX2VkZ2VfX3B0X19uMl9fMCIgZG
+F0YS1yb2xlPSJjb25uZWN0b3IiPgogICAgICA8bGluZSB4MT0iMzU3LjI1IiB5MT0iMTM1IiB4Mj0iMz
+U3LjI1IiB5Mj0iMTY3LjY1IiBjbGFzcz0ibS1wYXRoIGFycm93LWxpbmUiIG1hcmtlci1lbmQ9InVybCgj
+bWMzYWZkMF9fbWstYXJyb3cpIi8+CiAgICA8L2c+CiAgICA8ZyBjbGFzcz0ibS1ub2RlIG0tbm90ZSI
+gaWQ9Im1jM2FmZDBfX25vdGVfX2EwIiBkYXRhLXJvbGU9ImFubm90YXRpb24iPgogICAgICA8dG
+V4dCB4PSI2NCIgeT0iNDciIGNsYXNzPSJtLWxhYmVsIHQtbGFiZWwgYW5ub3RhdGlvbi10ZXh0IiB
+0ZXh0LWFuY2hvcj0ic3RhcnQiPui+k+WFpe+8muaWh+S7tui3r+W+hDwvdGV4dD4KICAgIDwvZ
+z4KICAgIDxnIGNsYXNzPSJtLW5vZGUgbS1ub3RlIiBpZD0ibWMzYWZkMF9fbm90ZV9fYTEiIGRhd
+GEtcm9sZT0iYW5ub3RhdGlvbiI+CiAgICAgIDx0ZXh0IHg9IjE5MS41IiB5PSI0NyIgY2xhc3M9Im0tb
+GFiZWwgdC1sYWJlbCBhbm5vdGF0aW9uLXRleHQiIHRleHQtYW5jaG9yPSJzdGFydCI+LyDlhoXlrZ
+jlrZfoioLmtYEg44CB6KeG5Y+j5bC65a+4IOOAgee8qeaUviAv5bmz56e75Y+C5pWwIOOAgeW9k
++WJjeaXtumXtOaIszwvdGV4dD4KICAgIDwvZz4KICAgIDxnIGNsYXNzPSJtLW5vZGUgbS1ub3RlIiB
+pZD0ibWMzYWZkMF9fbm90ZV9fYTIiIGRhdGEtcm9sZT0iYW5ub3RhdGlvbiI+CiAgICAgIDx0ZXh0
+IHg9IjY0IiB5PSI2OSIgY2xhc3M9Im0tbGFiZWwgdC1sYWJlbCBhbm5vdGF0aW9uLXRleHQiIHRleH
+QtYW5jaG9yPSJzdGFydCI+5YaF6YOo77yaIFNBVUNF5ZeF5o6iPC90ZXh0PgogICAgPC9nPgogICA
+gPGcgY2xhc3M9Im0tbm9kZSBtLW5vdGUiIGlkPSJtYzNhZmQwX19ub3RlX19hMyIgZGF0YS1yb2x
+lPSJhbm5vdGF0aW9uIj4KICAgICAgPHRleHQgeD0iMjAwIiB5PSI2OSIgY2xhc3M9Im0tbGFiZWwg
+dC1sYWJlbCBhbm5vdGF0aW9uLXRleHQiIHRleHQtYW5jaG9yPSJzdGFydCI+KyAoLm5mby8uYW
+5zLy54Yi8ucmlwLy5jYXN0KSDop6PmnpDlmag8L3RleHQ+CiAgICA8L2c+CiAgICA8ZyBjbGFzcz0i
+bS1ub2RlIG0tbm90ZSIgaWQ9Im1jM2FmZDBfX25vdGVfX2E0IiBkYXRhLXJvbGU9ImFubm90YXRp
+b24iPgogICAgICA8dGV4dCB4PSI1MDYiIHk9IjY5IiBjbGFzcz0ibS1sYWJlbCB0LWxhYmVsIGFubm90
+YXRpb24tdGV4dCIgdGV4dC1hbmNob3I9InN0YXJ0Ij4rIOe7n+S4gOWtl+espiAv55+i6YeP5YWJ5
+qCF5ZmoPC90ZXh0PgogICAgPC9nPgogICAgPGcgY2xhc3M9Im0tbm9kZSBtLW5vdGUiIGlkPSJtY
+zNhZmQwX19ub3RlX19hNSIgZGF0YS1yb2xlPSJhbm5vdGF0aW9uIj4KICAgICAgPHRleHQgeD0i
+NjQiIHk9IjkxIiBjbGFzcz0ibS1sYWJlbCB0LWxhYmVsIGFubm90YXRpb24tdGV4dCIgdGV4dC1hbm
+Nob3I9InN0YXJ0Ij7ovpPlh7rvvJrnu5/kuIA8L3RleHQ+CiAgICA8L2c+CiAgICA8ZyBjbGFzcz0ibS1u
+b2RlIG0tbm90ZSIgaWQ9Im1jM2FmZDBfX25vdGVfX2E2IiBkYXRhLXJvbGU9ImFubm90YXRpb24i
+PgogICAgICA8dGV4dCB4PSIxNTcuNSIgeT0iOTEiIGNsYXNzPSJtLWxhYmVsIHQtbGFiZWwgYW5u
+b3RhdGlvbi10ZXh0IiB0ZXh0LWFuY2hvcj0ic3RhcnQiPjMyLWJpdCBSR0JBL0JHUkEg5YOP57Sg5bi
+n57yT5YayPC90ZXh0PgogICAgPC9nPgogICAgPGcgY2xhc3M9Im0tbm9kZSBtLW5vdGUiIGlkPSJt
+YzNhZmQwX19ub3RlX19hNyIgZGF0YS1yb2xlPSJhbm5vdGF0aW9uIj4KICAgICAgPHRleHQgeD0i
+Mzk1LjUiIHk9IjkxIiBjbGFzcz0ibS1sYWJlbCB0LWxhYmVsIGFubm90YXRpb24tdGV4dCIgdGV4dC1h
+bmNob3I9InN0YXJ0Ij4oUGl4ZWwgRnJhbWVidWZmZXIpICsg5Yqo55S754q25oCBPC90ZXh0Pgo
+gICAgPC9nPgogICAgPGcgY2xhc3M9Im0tbm9kZSBtLW5vdGUiIGlkPSJtYzNhZmQwX19ub3RlX19
+hOCIgZGF0YS1yb2xlPSJhbm5vdGF0aW9uIj4KICAgICAgPHRleHQgeD0iMzguNSIgeT0iMjAxIiBjb
+GFzcz0ibS1sYWJlbCB0LWxhYmVsIGFubm90YXRpb24tdGV4dCIgdGV4dC1hbmNob3I9InN0YXJ0Ij
+7or63oqIDvvJogQyAvIEM8L3RleHQ+CiAgICA8L2c+CiAgICA8ZyBjbGFzcz0ibS1ub2RlIG0tbm90Z
+SIgaWQ9Im1jM2FmZDBfX25vdGVfX2E5IiBkYXRhLXJvbGU9ImFubm90YXRpb24iPgogICAgICA8d
+GV4dCB4PSIzNzAiIHk9IjIwMSIgY2xhc3M9Im0tbGFiZWwgdC1sYWJlbCBhbm5vdGF0aW9uLXRle
+HQiIHRleHQtYW5jaG9yPSJzdGFydCI+6K+t6KiA77yaIFJ1c3QgLyBDIENMSSArIFlhemkgTHVhIOiE
+muacrDwvdGV4dD4KICAgIDwvZz4KICAgIDxnIGNsYXNzPSJtLW5vZGUgbS1ub3RlIiBpZD0ibWMz
+YWZkMF9fbm90ZV9fYTEwIiBkYXRhLXJvbGU9ImFubm90YXRpb24iPgogICAgICA8dGV4dCB4PSIz
+OC41IiB5PSIyMjMiIGNsYXNzPSJtLWxhYmVsIHQtbGFiZWwgYW5ub3RhdGlvbi10ZXh0IiB0ZXh0L
+WFuY2hvcj0ic3RhcnQiPua4suafk++8miBXaW4zMiBNZW1vcnkgREMgKyBESUJTZWN0aW9uPC9
+0ZXh0PgogICAgPC9nPgogICAgPGcgY2xhc3M9Im0tbm9kZSBtLW5vdGUiIGlkPSJtYzNhZmQwX1
+9ub3RlX19hMTEiIGRhdGEtcm9sZT0iYW5ub3RhdGlvbiI+CiAgICAgIDx0ZXh0IHg9IjM3MCIgeT0i
+MjIzIiBjbGFzcz0ibS1sYWJlbCB0LWxhYmVsIGFubm90YXRpb24tdGV4dCIgdGV4dC1hbmNob3I9In
+N0YXJ0Ij7muLLmn5PvvJogWWF6aSDljp/nlJ/lm77lg4/ljY/orq48L3RleHQ+CiAgICA8L2c+CiAgICA
+8ZyBjbGFzcz0ibS1ub2RlIG0tbm90ZSIgaWQ9Im1jM2FmZDBfX25vdGVfX2ExMiIgZGF0YS1yb2xlP
+SJhbm5vdGF0aW9uIj4KICAgICAgPHRleHQgeD0iNTc0IiB5PSIyMjMiIGNsYXNzPSJtLWxhYmVsIHQ
+tbGFiZWwgYW5ub3RhdGlvbi10ZXh0IiB0ZXh0LWFuY2hvcj0ic3RhcnQiPihLaXR0eS9TaXhlbC88L3
+RleHQ+CiAgICA8L2c+CiAgICA8ZyBjbGFzcz0ibS1ub2RlIG0tbm90ZSIgaWQ9Im1jM2FmZDBfX25v
+dGVfX2ExMyIgZGF0YS1yb2xlPSJhbm5vdGF0aW9uIj4KICAgICAgPHRleHQgeD0iODEiIHk9IjI0NSI
+gY2xhc3M9Im0tbGFiZWwgdC1sYWJlbCBhbm5vdGF0aW9uLXRleHQiIHRleHQtYW5jaG9yPSJzdG
+FydCI+KyBTdHJldGNoQmx0IChIQUxGVE9ORS/mnIDov5HpgrsgKTwvdGV4dD4KICAgIDwvZz4KI
+CAgIDxnIGNsYXNzPSJtLW5vZGUgbS1ub3RlIiBpZD0ibWMzYWZkMF9fbm90ZV9fYTE0IiBkYXRhL
+XJvbGU9ImFubm90YXRpb24iPgogICAgICA8dGV4dCB4PSI0MTIuNSIgeT0iMjQ1IiBjbGFzcz0ibS1s
+YWJlbCB0LWxhYmVsIGFubm90YXRpb24tdGV4dCIgdGV4dC1hbmNob3I9InN0YXJ0Ij5pVGVybTIv
+Q2hhZmHljYrlnZcgKSDmiJbmoIflh4Y8L3RleHQ+CiAgICA8L2c+CiAgICA8ZyBjbGFzcz0ibS1ub2RlI
+G0tbm90ZSIgaWQ9Im1jM2FmZDBfX25vdGVfX2ExNSIgZGF0YS1yb2xlPSJhbm5vdGF0aW9uIj4KI
+CAgICAgPHRleHQgeD0iNjI1IiB5PSIyNDUiIGNsYXNzPSJtLWxhYmVsIHQtbGFiZWwgYW5ub3Rhd
+Glvbi10ZXh0IiB0ZXh0LWFuY2hvcj0ic3RhcnQiPkFOU0kg5paH5pysPC90ZXh0PgogICAgPC9nPgo
+gICAgPGcgY2xhc3M9Im0tbm9kZSBtLW5vdGUiIGlkPSJtYzNhZmQwX19ub3RlX19hMTYiIGRhdGE
+tcm9sZT0iYW5ub3RhdGlvbiI+CiAgICAgIDx0ZXh0IHg9IjM4LjUiIHk9IjI2NyIgY2xhc3M9Im0tbGFiZ
+WwgdC1sYWJlbCBhbm5vdGF0aW9uLXRleHQiIHRleHQtYW5jaG9yPSJzdGFydCI+5Lqk5LqS77ya5
+Y6f55Sf6byg5qCH5ouW5ou9IOOAgea7mui9rue8qeaUviDjgIHlrprml7blmag8L3RleHQ+CiAgICA
+8L2c+CiAgICA8ZyBjbGFzcz0ibS1ub2RlIG0tbm90ZSIgaWQ9Im1jM2FmZDBfX25vdGVfX2ExNyIgZ
+GF0YS1yb2xlPSJhbm5vdGF0aW9uIj4KICAgICAgPHRleHQgeD0iMzYxLjUiIHk9IjI2NyIgY2xhc3M9I
+m0tbGFiZWwgdC1sYWJlbCBhbm5vdGF0aW9uLXRleHQiIHRleHQtYW5jaG9yPSJzdGFydCI+5Lqk
+5LqS77ya5pa55ZCR6ZSu5rua5YqoIOOAgeW/q+aNt+mUruWIh+aNouWPguaVsCAv5pKt5pS+P
+C90ZXh0PgogICAgPC9nPgogIDwvZz4KPC9zdmc+Cg==)
+二、两端的具体接入与技术细节
+
+1. Total Commander Lister 插件端（ .wlx / .wlx64 ）
+
+Total Commander 的 Lister 插件本质上是一个导出标准 Win32 C 函数的动态链接库（DLL）：
+
+   核心接口实现：
+       ListGetDetectString ：注册扩展名嗅探规则（如 EXT="NFO" | EXT="ANS" | EXT="XB"
+      | EXT="RIP" | EXT="CAST" ）。
+
+       ListLoad ：TC 传入父窗口句柄 ParentWin 和文件路径。在此创建子窗口，调用 Core
+      加载文件，并申请一块与 Core 帧缓冲匹配的 CreateDIBSection 。
+
+       ListLoadNext ：用户按 N / P 切换下一个文件时复用现有窗口，直接调用 Core 重载
+      文件，响应极快。
+
+   静态与动画渲染：
+      静态文件： Core 一次性生成离屏像素缓冲， WM_PAINT 中根据缩放比例自动切换
+       HALFTONE （缩小）或 COLORONCOLOR （放大）执行视口裁剪 StretchBlt 。
+
+      动态文件（ .ans / .rip / .cast ）：在 ListLoad 中启动一个 Win32 定时器
+      （ SetTimer(hwnd, 1, 16, NULL) ），每次触发时推进 Core 的虚拟时钟并更新帧缓
+      冲，调用 InvalidateRect 即可在 TC 预览窗格（按 Ctrl+Q 快速查看）或独立 Lister 窗
+      口中流畅播放动画。
+
+2. Yazi 预览插件端（ ~/.config/yazi/plugins/retro-art.yazi ）
+
+Yazi 的预览窗格（Preview Pane）原生支持渲染图像（自动适配 Kitty、Sixel、iTerm2 和半块字
+符）以及带 ANSI 颜色的富文本：
+
+   静态预览方案（最简且画质最高）：
+      编写一个轻量级命令行工具（ retro-render ）链接你的 Core 引擎。
+
+      在 Yazi 的 Lua 插件 peek(job) 函数中，调用 retro-render --input <file> --width
+      <pane_w> --out /tmp/preview.png （直接将 Core 的离屏像素缓冲保存为无压缩或快速
+      编码的 PNG/图像传给 ya.image_show() ）。
+
+      Yazi 会自动调用终端的 Kitty / Sixel / iTerm2 协议（或退化为高清半块字符）在右侧预
+      览窗格完美呈现 .xb 自定义字体、 .rip 矢量图和超长 .nfo 。
+
+      平滑滚动（平移）：Yazi 滚动预览时会传入不同的 job.skip 值，Lua 插件只需把 skip
+      作为偏移量传给 retro-render --offset-y <skip> 重新截取对应区域输出即可。
+
+   纯文本高速直通分支（可选优化）：
+      对于普通的 .nfo 和 .ans ，如果用户希望能在 Yazi 里直接选中复制文字， retro-
+      render 也可以加一个 --mode ansi 参数，跳过像素光栅化，直接把 Core 状态机输出
+      的字符网格转为 UTF-8 + TrueColor ANSI 字符串，交由 Yazi 的
+       ya.preview_widget(job, ui.Text.parse(...)) 原生渲染。
+
+   动画预览方案（Yazi 专属技巧）：
+      Yazi 默认的 peek 是按需触发的静态快照，若要在 Yazi 预览窗格里播放
+       .ans / .rip / .cast 动画，可以在 Lua 插件中使用 ya.async 启动一个循环任务：每隔
+       33ms （30 FPS）推进一帧并调用 ya.image_show 刷新当前预览区域，当用户移动光标
+      离开该文件时（ seek 或插件生命周期结束）自动终止循环。
+
+
+
+
+三、内核语言选型建议（兼顾 .wlx DLL 与 Yazi CLI）
+
+为了同时让 Total Commander（需要标准 Win32 C ABI DLL）和 Yazi（跨平台 CLI，且 Yazi 本身
+是 Rust 生态）开发体验最好，推荐以下两种选择：
+
+ 1. Rust（最契合现代全栈方案）：
+      同一套 Cargo Workspace：
+          core crate：纯粹的解析与 Vec<u8> RGBA 光栅化引擎（无任何平台依赖）。
+
+          tc-wlx crate：配置 crate-type = ["cdylib"] ，通过 extern "system" 导出
+          ListLoad 等函数并调用 windows-sys 完成 StretchBlt 贴图，直接编译出
+          .wlx64 。
+
+          yazi-cli crate：编译为独立命令行二进制文件供 Yazi Lua 插件调用。
+
+
+ 2. C / C++（Win32 原生体验最直接）：
+      核心引擎写成零外部依赖的纯 C99/C++17 库（方便直接操作内存指针和 Win32
+       DIBSection ）；
+
+      Windows 下直接编译为 .wlx / .wlx64 ；同时编译出一个跨平台的 CLI 可执行文件供
+      Yazi 调用（Windows / Linux / macOS 的 Yazi 都能用）。
+
+如果你准备开始搭建这个双插件项目，我可以为你提供以下任一方向的起步代码骨架：
+
+   Total Commander .wlx64 插件骨架（包含 ListLoad 、定时器动画循环与 HALFTONE 视口
+   裁剪绘制）
+
+   Yazi retro-art.yazi Lua 插件模板（包含 peek 图像显示、 skip 滚动对接与异步动画帧
+   刷新）
+
+   统一内核 Core 的 C ABI 头文件接口设计（让 .wlx 和 CLI 共享同一份接口规范）
+
+我的方案应该是核心引擎用 c/c++, 然后ui输出分为 DLL -> 类total commander，exe，+lua脚
+本-> yazi manager
+
+
+AI 模式针对“我的方案应该是核心引擎用 c/c++, 然后ui输出分为 DLL -> 类total
+commander，exe，+lua脚本-> yazi manager”的回复
+
+[突显文字开始] 这是一个非常干净、工业级的跨生态架构方案。 [突显文字结束] 以纯 C/C++ 作
+为零依赖静态库（ RetroCore.lib / .a ），向上同时编译出面向类 Total Commander（如 TC、
+Double Commander、Unreal Commander）的 .wlx/.wlx64 DLL，以及面向 Yazi 的独立 .exe
++ Lua 胶水脚本，能将核心解析与渲染逻辑的复用率拉到极致。
+一、工程目录与构建产物规划（CMake 推荐结构）
+
+建议采用单一 CMake 工程管理所有模块，一次构建直接输出两端所需产物：
+
+![ASCII diagram]
+(data:image/svg+xml;base64,PHN2ZyBjbGFzcz0ibGlnaHQiIHhtbG5zPSJodHRwOi8vd3d3LnczLm
+9yZy8yMDAwL3N2ZyIgdmlld0JveD0iMCAwIDg2OC41IDQ2OCIgd2lkdGg9Ijg2OC41IiBoZWlnaH
+Q9IjQ2OCIgaWQ9Im1kMDE1YzNfX3Jvb3QiIGRhdGEtZGlhZ3JhbS10eXBlPSJhc2NpaSI+CiAgPHN
+0eWxlIGRhdGEtbWVyY2F0LXN0eWxlPSJ1bml2ZXJzYWwiPi5tZXJjYXQgdGV4dHtmb250LWZhbW
+lseTonR29vZ2xlIFNhbnMnLFJvYm90byxBcmlhbCxzYW5zLXNlcmlmO2ZpbGw6dmFyKC0tbS10ZX
+h0KTtkb21pbmFudC1iYXNlbGluZTpjZW50cmFsfS5tZXJjYXQgLm0tZWRnZSAubS1wYXRoe2ZpbG
+w6bm9uZTtzdHJva2U6dmFyKC0tbS1saW5lKTtzdHJva2Utd2lkdGg6MS41cHh9Lm1lcmNhdCAub
+S1ub3RlIC5tLWxhYmVse2ZpbGw6dmFyKC0tbS1ub3RlLXRleHQpfS5tZXJjYXQgLnQtbGFiZWx7Zm
+9udC1zaXplOjEzcHg7Zm9udC13ZWlnaHQ6NTAwfTwvc3R5bGU+CiAgPHN0eWxlIGRhdGEtbWV
+yY2F0LXN0eWxlPSJ0aGVtZS1saWdodCI+I21kMDE1YzNfX3Jvb3R7LS1tLXRleHQ6IzFmMWYxZjst
+LW0tbGluZTojNTQ1NDU0Oy0tbS1ub3RlLXRleHQ6IzFmMWYxZn08L3N0eWxlPgogIDxzdHlsZSBk
+YXRhLW1lcmNhdC1zdHlsZT0idGhlbWUtZGFyayI+I21kMDE1YzNfX3Jvb3QuZGFya3stLW0tdGV4
+dDojZTNlM2UzOy0tbS1saW5lOiNiZmJmYmY7LS1tLW5vdGUtdGV4dDojZTNlM2UzfTwvc3R5bG
+U+CiAgPHN0eWxlIGRhdGEtbWVyY2F0LXN0eWxlPSJ0eXBlIj4jbWQwMTVjM19fcm9vdCAuYnVzL
+WxpbmV7ZmlsbDpub25lO3N0cm9rZTp2YXIoLS1tLWxpbmUpO3N0cm9rZS13aWR0aDoxLjVweD
+tzdHJva2UtbGluZWNhcDpyb3VuZDtzdHJva2UtbGluZWpvaW46cm91bmR9I21kMDE1YzNfX3Jvb
+3QgLmFubm90YXRpb24tdGV4dHtmaWxsOnZhcigtLW0tdGV4dCk7Zm9udC1zaXplOjEzcHg7Zm
+9udC13ZWlnaHQ6NTAwO3doaXRlLXNwYWNlOnByZX08L3N0eWxlPgogIDxzdHlsZSBkYXRhLW1l
+cmNhdC1zdHlsZT0iZGlhZ3JhbSI+I21kMDE1YzNfX3Jvb3QgdGV4dHtmb250LWZhbWlseTpHb29
+nbGUgU2FucyBNb25vLCBSb2JvdG8gTW9ubywgbW9ub3NwYWNlfTwvc3R5bGU+CiAgPGcgY2x
+hc3M9Im1lcmNhdCBtZXJjYXQtYXNjaWkiPgogICAgPGcgY2xhc3M9Im0tZWRnZSIgaWQ9Im1kM
+DE1YzNfX2VkZ2VfX3B0X19hMV9fMCIgZGF0YS1yb2xlPSJjb25uZWN0b3IiPgogICAgICA8bGluZS
+B4MT0iMTkuMjUiIHkxPSI0NyIgeDI9IjM2LjI1IiB5Mj0iNDciIGNsYXNzPSJtLXBhdGggYnVzLWxpbm
+UiLz4KICAgIDwvZz4KICAgIDxnIGNsYXNzPSJtLWVkZ2UiIGlkPSJtZDAxNWMzX19lZGdlX19wdF9fY
+TJfXzAiIGRhdGEtcm9sZT0iY29ubmVjdG9yIj4KICAgICAgPGxpbmUgeDE9IjE5LjI1IiB5MT0iNjkiIHg
+yPSIzNi4yNSIgeTI9IjY5IiBjbGFzcz0ibS1wYXRoIGJ1cy1saW5lIi8+CiAgICA8L2c+CiAgICA8ZyBjbGFz
+cz0ibS1lZGdlIiBpZD0ibWQwMTVjM19fZWRnZV9fYTRfX2E1X18wIiBkYXRhLXJvbGU9ImNvbm5lY
+3RvciI+CiAgICAgIDxsaW5lIHgxPSI0MzUuNzUiIHkxPSI2OSIgeDI9IjQ0NC4yNSIgeTI9IjY5IiBjbGFzc
+z0ibS1wYXRoIGJ1cy1saW5lIi8+CiAgICA8L2c+CiAgICA8ZyBjbGFzcz0ibS1lZGdlIiBpZD0ibWQwMT
+VjM19fZWRnZV9fcHRfX2E3X18wIiBkYXRhLXJvbGU9ImNvbm5lY3RvciI+CiAgICAgIDxsaW5lIHgx
+PSI1My4yNSIgeTE9IjkxIiB4Mj0iNzAuMjUiIHkyPSI5MSIgY2xhc3M9Im0tcGF0aCBidXMtbGluZSIvP
+gogICAgPC9nPgogICAgPGcgY2xhc3M9Im0tZWRnZSIgaWQ9Im1kMDE1YzNfX2VkZ2VfX3B0X19
+hMTBfXzAiIGRhdGEtcm9sZT0iY29ubmVjdG9yIj4KICAgICAgPGxpbmUgeDE9IjUzLjI1IiB5MT0iMT
+EzIiB4Mj0iNzAuMjUiIHkyPSIxMTMiIGNsYXNzPSJtLXBhdGggYnVzLWxpbmUiLz4KICAgIDwvZz4KI
+CAgIDxnIGNsYXNzPSJtLWVkZ2UiIGlkPSJtZDAxNWMzX19lZGdlX19wdF9fYTExX18wIiBkYXRhLXJv
+bGU9ImNvbm5lY3RvciI+CiAgICAgIDxsaW5lIHgxPSI4Ny4yNSIgeTE9IjEzNSIgeDI9IjEwNC4yNSIge
+TI9IjEzNSIgY2xhc3M9Im0tcGF0aCBidXMtbGluZSIvPgogICAgPC9nPgogICAgPGcgY2xhc3M9Im0t
+ZWRnZSIgaWQ9Im1kMDE1YzNfX2VkZ2VfX3B0X19hMTNfXzAiIGRhdGEtcm9sZT0iY29ubmVjdG
+9yIj4KICAgICAgPGxpbmUgeDE9Ijg3LjI1IiB5MT0iMTU3IiB4Mj0iMTA0LjI1IiB5Mj0iMTU3IiBjbGFzcz
+0ibS1wYXRoIGJ1cy1saW5lIi8+CiAgICA8L2c+CiAgICA8ZyBjbGFzcz0ibS1lZGdlIiBpZD0ibWQwMT
+VjM19fZWRnZV9fcHRfX2ExNl9fMCIgZGF0YS1yb2xlPSJjb25uZWN0b3IiPgogICAgICA8bGluZSB4
+MT0iODcuMjUiIHkxPSIxNzkiIHgyPSIxMDQuMjUiIHkyPSIxNzkiIGNsYXNzPSJtLXBhdGggYnVzLWx
+pbmUiLz4KICAgIDwvZz4KICAgIDxnIGNsYXNzPSJtLWVkZ2UiIGlkPSJtZDAxNWMzX19lZGdlX19w
+dF9fYTE5X18wIiBkYXRhLXJvbGU9ImNvbm5lY3RvciI+CiAgICAgIDxsaW5lIHgxPSI4Ny4yNSIgeTE9
+IjIwMSIgeDI9IjEwNC4yNSIgeTI9IjIwMSIgY2xhc3M9Im0tcGF0aCBidXMtbGluZSIvPgogICAgPC9nP
+gogICAgPGcgY2xhc3M9Im0tZWRnZSIgaWQ9Im1kMDE1YzNfX2VkZ2VfX3B0X19hMjJfXzAiIGRh
+dGEtcm9sZT0iY29ubmVjdG9yIj4KICAgICAgPGxpbmUgeDE9Ijg3LjI1IiB5MT0iMjIzIiB4Mj0iMTA0Lj
+I1IiB5Mj0iMjIzIiBjbGFzcz0ibS1wYXRoIGJ1cy1saW5lIi8+CiAgICA8L2c+CiAgICA8ZyBjbGFzcz0ibS1l
+ZGdlIiBpZD0ibWQwMTVjM19fZWRnZV9fcHRfX2EyNV9fMCIgZGF0YS1yb2xlPSJjb25uZWN0b3IiP
+gogICAgICA8bGluZSB4MT0iNTMuMjUiIHkxPSIyNDUiIHgyPSI3MC4yNSIgeTI9IjI0NSIgY2xhc3M9
+Im0tcGF0aCBidXMtbGluZSIvPgogICAgPC9nPgogICAgPGcgY2xhc3M9Im0tZWRnZSIgaWQ9Im1k
+MDE1YzNfX2VkZ2VfX3B0X19hMjhfXzAiIGRhdGEtcm9sZT0iY29ubmVjdG9yIj4KICAgICAgPGxpb
+mUgeDE9IjE5LjI1IiB5MT0iMjY3IiB4Mj0iMzYuMjUiIHkyPSIyNjciIGNsYXNzPSJtLXBhdGggYnVzLWx
+pbmUiLz4KICAgIDwvZz4KICAgIDxnIGNsYXNzPSJtLWVkZ2UiIGlkPSJtZDAxNWMzX19lZGdlX19w
+dF9fYTI5X18wIiBkYXRhLXJvbGU9ImNvbm5lY3RvciI+CiAgICAgIDxsaW5lIHgxPSI1My4yNSIgeTE9I
+jI4OSIgeDI9IjcwLjI1IiB5Mj0iMjg5IiBjbGFzcz0ibS1wYXRoIGJ1cy1saW5lIi8+CiAgICA8L2c+CiAgICA
+8ZyBjbGFzcz0ibS1lZGdlIiBpZD0ibWQwMTVjM19fZWRnZV9fcHRfX2EzM19fMCIgZGF0YS1yb2xlP
+SJjb25uZWN0b3IiPgogICAgICA8bGluZSB4MT0iODcuMjUiIHkxPSIzMTEiIHgyPSIxMDQuMjUiIHky
+PSIzMTEiIGNsYXNzPSJtLXBhdGggYnVzLWxpbmUiLz4KICAgIDwvZz4KICAgIDxnIGNsYXNzPSJtLW
+VkZ2UiIGlkPSJtZDAxNWMzX19lZGdlX19wdF9fYTM1X18wIiBkYXRhLXJvbGU9ImNvbm5lY3RvciI+
+CiAgICAgIDxsaW5lIHgxPSI4Ny4yNSIgeTE9IjMzMyIgeDI9IjEwNC4yNSIgeTI9IjMzMyIgY2xhc3M9I
+m0tcGF0aCBidXMtbGluZSIvPgogICAgPC9nPgogICAgPGcgY2xhc3M9Im0tZWRnZSIgaWQ9Im1k
+MDE1YzNfX2VkZ2VfX3B0X19hMzhfXzAiIGRhdGEtcm9sZT0iY29ubmVjdG9yIj4KICAgICAgPGxpb
+mUgeDE9Ijg3LjI1IiB5MT0iMzU1IiB4Mj0iMTA0LjI1IiB5Mj0iMzU1IiBjbGFzcz0ibS1wYXRoIGJ1cy1sa
+W5lIi8+CiAgICA8L2c+CiAgICA8ZyBjbGFzcz0ibS1lZGdlIiBpZD0ibWQwMTVjM19fZWRnZV9fcHRf
+X2E0Ml9fMCIgZGF0YS1yb2xlPSJjb25uZWN0b3IiPgogICAgICA8bGluZSB4MT0iNTMuMjUiIHkxPS
+IzNzciIHgyPSI3MC4yNSIgeTI9IjM3NyIgY2xhc3M9Im0tcGF0aCBidXMtbGluZSIvPgogICAgPC9nPg
+ogICAgPGcgY2xhc3M9Im0tZWRnZSIgaWQ9Im1kMDE1YzNfX2VkZ2VfX3B0X19hNDZfXzAiIGRh
+dGEtcm9sZT0iY29ubmVjdG9yIj4KICAgICAgPGxpbmUgeDE9Ijg3LjI1IiB5MT0iMzk5IiB4Mj0iMTA0
+LjI1IiB5Mj0iMzk5IiBjbGFzcz0ibS1wYXRoIGJ1cy1saW5lIi8+CiAgICA8L2c+CiAgICA8ZyBjbGFzcz0ib
+S1lZGdlIiBpZD0ibWQwMTVjM19fZWRnZV9fcHRfX2E1MF9fMCIgZGF0YS1yb2xlPSJjb25uZWN0b
+3IiPgogICAgICA8bGluZSB4MT0iMTkuMjUiIHkxPSI0MjEiIHgyPSIzNi4yNSIgeTI9IjQyMSIgY2xhc3
+M9Im0tcGF0aCBidXMtbGluZSIvPgogICAgPC9nPgogICAgPGcgY2xhc3M9Im0tZWRnZSIgaWQ9I
+m1kMDE1YzNfX2VkZ2VfX3B0X19hNTNfXzAiIGRhdGEtcm9sZT0iY29ubmVjdG9yIj4KICAgICAgPG
+xpbmUgeDE9IjUzLjI1IiB5MT0iNDQzIiB4Mj0iNzAuMjUiIHkyPSI0NDMiIGNsYXNzPSJtLXBhdGggY
+nVzLWxpbmUiLz4KICAgIDwvZz4KICAgIDxnIGNsYXNzPSJtLWVkZ2UiIGlkPSJtZDAxNWMzX19lZG
+dlX19wdF9fcHRfXzAiIGRhdGEtcm9sZT0iY29ubmVjdG9yIj4KICAgICAgPGxpbmUgeDE9IjE5LjI1IiB
+5MT0iNDciIHgyPSIxOS4yNSIgeTI9IjQyMSIgY2xhc3M9Im0tcGF0aCBidXMtbGluZSIvPgogICAgPC
+9nPgogICAgPGcgY2xhc3M9Im0tZWRnZSIgaWQ9Im1kMDE1YzNfX2VkZ2VfX3B0X19wdF9fMSIg
+ZGF0YS1yb2xlPSJjb25uZWN0b3IiPgogICAgICA8bGluZSB4MT0iNTMuMjUiIHkxPSI5MSIgeDI9IjU
+zLjI1IiB5Mj0iMjQ1IiBjbGFzcz0ibS1wYXRoIGJ1cy1saW5lIi8+CiAgICA8L2c+CiAgICA8ZyBjbGFzcz0i
+bS1lZGdlIiBpZD0ibWQwMTVjM19fZWRnZV9fcHRfX3B0X18yIiBkYXRhLXJvbGU9ImNvbm5lY3Rvc
+iI+CiAgICAgIDxsaW5lIHgxPSI1My4yNSIgeTE9IjI4OSIgeDI9IjUzLjI1IiB5Mj0iMzc3IiBjbGFzcz0ibS1
+wYXRoIGJ1cy1saW5lIi8+CiAgICA8L2c+CiAgICA8ZyBjbGFzcz0ibS1lZGdlIiBpZD0ibWQwMTVjM19
+fZWRnZV9fcHRfX3B0X18zIiBkYXRhLXJvbGU9ImNvbm5lY3RvciI+CiAgICAgIDxsaW5lIHgxPSI4Ny
+4yNSIgeTE9IjEzNSIgeDI9Ijg3LjI1IiB5Mj0iMjIzIiBjbGFzcz0ibS1wYXRoIGJ1cy1saW5lIi8+CiAgICA8L
+2c+CiAgICA8ZyBjbGFzcz0ibS1lZGdlIiBpZD0ibWQwMTVjM19fZWRnZV9fcHRfX3B0X180IiBkYXRh
+LXJvbGU9ImNvbm5lY3RvciI+CiAgICAgIDxsaW5lIHgxPSI4Ny4yNSIgeTE9IjMxMSIgeDI9Ijg3LjI1IiB
+5Mj0iMzU1IiBjbGFzcz0ibS1wYXRoIGJ1cy1saW5lIi8+CiAgICA8L2c+CiAgICA8ZyBjbGFzcz0ibS1ub
+2RlIG0tbm90ZSIgaWQ9Im1kMDE1YzNfX25vdGVfX2EwIiBkYXRhLXJvbGU9ImFubm90YXRpb24iP
+gogICAgICA8dGV4dCB4PSIxNSIgeT0iMjUiIGNsYXNzPSJtLWxhYmVsIHQtbGFiZWwgYW5ub3Rhd
+Glvbi10ZXh0IiB0ZXh0LWFuY2hvcj0ic3RhcnQiPlJldHJvQXJ0U3VpdGUvPC90ZXh0PgogICAgPC9n
+PgogICAgPGcgY2xhc3M9Im0tbm9kZSBtLW5vdGUiIGlkPSJtZDAxNWMzX19ub3RlX19hMSIgZGF
+0YS1yb2xlPSJhbm5vdGF0aW9uIj4KICAgICAgPHRleHQgeD0iNDkiIHk9IjQ3IiBjbGFzcz0ibS1sYWJl
+bCB0LWxhYmVsIGFubm90YXRpb24tdGV4dCIgdGV4dC1hbmNob3I9InN0YXJ0Ij5DTWFrZUxpc3R
+zLnR4dDwvdGV4dD4KICAgIDwvZz4KICAgIDxnIGNsYXNzPSJtLW5vZGUgbS1ub3RlIiBpZD0ibWQ
+wMTVjM19fbm90ZV9fYTIiIGRhdGEtcm9sZT0iYW5ub3RhdGlvbiI+CiAgICAgIDx0ZXh0IHg9IjQ5IiB
+5PSI2OSIgY2xhc3M9Im0tbGFiZWwgdC1sYWJlbCBhbm5vdGF0aW9uLXRleHQiIHRleHQtYW5jaG
+9yPSJzdGFydCI+Y29yZS88L3RleHQ+CiAgICA8L2c+CiAgICA8ZyBjbGFzcz0ibS1ub2RlIG0tbm90ZS
+IgaWQ9Im1kMDE1YzNfX25vdGVfX2EzIiBkYXRhLXJvbGU9ImFubm90YXRpb24iPgogICAgICA8dG
+V4dCB4PSIzMTIuNSIgeT0iNjkiIGNsYXNzPSJtLWxhYmVsIHQtbGFiZWwgYW5ub3RhdGlvbi10ZXh
+0IiB0ZXh0LWFuY2hvcj0ic3RhcnQiPiMg44CQ5qC45b+D5bGCIOOAkee6rzwvdGV4dD4KICAgIDw
+vZz4KICAgIDxnIGNsYXNzPSJtLW5vZGUgbS1ub3RlIiBpZD0ibWQwMTVjM19fbm90ZV9fYTQiIGR
+hdGEtcm9sZT0iYW5ub3RhdGlvbiI+CiAgICAgIDx0ZXh0IHg9IjQyMyIgeT0iNjkiIGNsYXNzPSJtLWx
+hYmVsIHQtbGFiZWwgYW5ub3RhdGlvbi10ZXh0IiB0ZXh0LWFuY2hvcj0ic3RhcnQiPkM8L3RleHQ+
+CiAgICA8L2c+CiAgICA8ZyBjbGFzcz0ibS1ub2RlIG0tbm90ZSIgaWQ9Im1kMDE1YzNfX25vdGVfX2
+E1IiBkYXRhLXJvbGU9ImFubm90YXRpb24iPgogICAgICA8dGV4dCB4PSI0NDguNSIgeT0iNjkiIGNs
+YXNzPSJtLWxhYmVsIHQtbGFiZWwgYW5ub3RhdGlvbi10ZXh0IiB0ZXh0LWFuY2hvcj0ic3RhcnQiPj
+E3IC8gQzEx77yM6Zu25bmz5Y+w5L6d6LWW77yM57yW6K+R5Li66Z2Z5oCB5bqTPC90ZXh0Pgo
+gICAgPC9nPgogICAgPGcgY2xhc3M9Im0tbm9kZSBtLW5vdGUiIGlkPSJtZDAxNWMzX19ub3RlX19
+hNiIgZGF0YS1yb2xlPSJhbm5vdGF0aW9uIj4KICAgICAgPHRleHQgeD0iNzQ2IiB5PSI2OSIgY2xhc3
+M9Im0tbGFiZWwgdC1sYWJlbCBhbm5vdGF0aW9uLXRleHQiIHRleHQtYW5jaG9yPSJzdGFydCI+U
+mV0cm9Db3JlPC90ZXh0PgogICAgPC9nPgogICAgPGcgY2xhc3M9Im0tbm9kZSBtLW5vdGUiIGlk
+PSJtZDAxNWMzX19ub3RlX19hNyIgZGF0YS1yb2xlPSJhbm5vdGF0aW9uIj4KICAgICAgPHRleHQg
+eD0iODMiIHk9IjkxIiBjbGFzcz0ibS1sYWJlbCB0LWxhYmVsIGFubm90YXRpb24tdGV4dCIgdGV4dC1
+hbmNob3I9InN0YXJ0Ij5pbmNsdWRlL3JldHJvX2NvcmUuaDwvdGV4dD4KICAgIDwvZz4KICAgIDx
+nIGNsYXNzPSJtLW5vZGUgbS1ub3RlIiBpZD0ibWQwMTVjM19fbm90ZV9fYTgiIGRhdGEtcm9sZT0i
+YW5ub3RhdGlvbiI+CiAgICAgIDx0ZXh0IHg9IjMxMi41IiB5PSI5MSIgY2xhc3M9Im0tbGFiZWwgdC
+1sYWJlbCBhbm5vdGF0aW9uLXRleHQiIHRleHQtYW5jaG9yPSJzdGFydCI+IyDnu5/kuIDlr7nlpJbm
+mrTpnLLnmoTnuq88L3RleHQ+CiAgICA8L2c+CiAgICA8ZyBjbGFzcz0ibS1ub2RlIG0tbm90ZSIgaW
+Q9Im1kMDE1YzNfX25vdGVfX2E5IiBkYXRhLXJvbGU9ImFubm90YXRpb24iPgogICAgICA8dGV4dC
+B4PSI0NzQiIHk9IjkxIiBjbGFzcz0ibS1sYWJlbCB0LWxhYmVsIGFubm90YXRpb24tdGV4dCIgdGV4d
+C1hbmNob3I9InN0YXJ0Ij5DIEFCSSDmjqXlj6M8L3RleHQ+CiAgICA8L2c+CiAgICA8ZyBjbGFzcz0i
+bS1ub2RlIG0tbm90ZSIgaWQ9Im1kMDE1YzNfX25vdGVfX2ExMCIgZGF0YS1yb2xlPSJhbm5vdGF0
+aW9uIj4KICAgICAgPHRleHQgeD0iODMiIHk9IjExMyIgY2xhc3M9Im0tbGFiZWwgdC1sYWJlbCBhb
+m5vdGF0aW9uLXRleHQiIHRleHQtYW5jaG9yPSJzdGFydCI+c3JjLzwvdGV4dD4KICAgIDwvZz4KIC
+AgIDxnIGNsYXNzPSJtLW5vZGUgbS1ub3RlIiBpZD0ibWQwMTVjM19fbm90ZV9fYTExIiBkYXRhLXJ
+vbGU9ImFubm90YXRpb24iPgogICAgICA8dGV4dCB4PSIxMTciIHk9IjEzNSIgY2xhc3M9Im0tbGFiZ
+WwgdC1sYWJlbCBhbm5vdGF0aW9uLXRleHQiIHRleHQtYW5jaG9yPSJzdGFydCI+c2F1Y2UuY3Bw
+PC90ZXh0PgogICAgPC9nPgogICAgPGcgY2xhc3M9Im0tbm9kZSBtLW5vdGUiIGlkPSJtZDAxNWM
+zX19ub3RlX19hMTIiIGRhdGEtcm9sZT0iYW5ub3RhdGlvbiI+CiAgICAgIDx0ZXh0IHg9IjMxMi41IiB
+5PSIxMzUiIGNsYXNzPSJtLWxhYmVsIHQtbGFiZWwgYW5ub3RhdGlvbi10ZXh0IiB0ZXh0LWFuY2hv
+cj0ic3RhcnQiPiMgU0FVQ0Ug5YWD5pWw5o2u5ZeF5o6i5LiO5Yml56a7PC90ZXh0PgogICAgPC9
+nPgogICAgPGcgY2xhc3M9Im0tbm9kZSBtLW5vdGUiIGlkPSJtZDAxNWMzX19ub3RlX19hMTMiIG
+RhdGEtcm9sZT0iYW5ub3RhdGlvbiI+CiAgICAgIDx0ZXh0IHg9IjExNyIgeT0iMTU3IiBjbGFzcz0ibS1s
+YWJlbCB0LWxhYmVsIGFubm90YXRpb24tdGV4dCIgdGV4dC1hbmNob3I9InN0YXJ0Ij5wYXJzZXJf
+YW5zaS5jcHA8L3RleHQ+CiAgICA8L2c+CiAgICA8ZyBjbGFzcz0ibS1ub2RlIG0tbm90ZSIgaWQ9Im
+1kMDE1YzNfX25vdGVfX2ExNCIgZGF0YS1yb2xlPSJhbm5vdGF0aW9uIj4KICAgICAgPHRleHQgeD
+0iMzEyLjUiIHk9IjE1NyIgY2xhc3M9Im0tbGFiZWwgdC1sYWJlbCBhbm5vdGF0aW9uLXRleHQiIHRl
+eHQtYW5jaG9yPSJzdGFydCI+IyBORk8gLyDpnZnliqjmgIE8L3RleHQ+CiAgICA8L2c+CiAgICA8ZyB
+jbGFzcz0ibS1ub2RlIG0tbm90ZSIgaWQ9Im1kMDE1YzNfX25vdGVfX2ExNSIgZGF0YS1yb2xlPSJhb
+m5vdGF0aW9uIj4KICAgICAgPHRleHQgeD0iNDQwIiB5PSIxNTciIGNsYXNzPSJtLWxhYmVsIHQtbG
+FiZWwgYW5ub3RhdGlvbi10ZXh0IiB0ZXh0LWFuY2hvcj0ic3RhcnQiPkFOUyAvIENBU1Qg54q25oC
+B5py6PC90ZXh0PgogICAgPC9nPgogICAgPGcgY2xhc3M9Im0tbm9kZSBtLW5vdGUiIGlkPSJtZDA
+xNWMzX19ub3RlX19hMTYiIGRhdGEtcm9sZT0iYW5ub3RhdGlvbiI+CiAgICAgIDx0ZXh0IHg9IjExN
+yIgeT0iMTc5IiBjbGFzcz0ibS1sYWJlbCB0LWxhYmVsIGFubm90YXRpb24tdGV4dCIgdGV4dC1hbm
+Nob3I9InN0YXJ0Ij5wYXJzZXJfeGJpbi5jcHA8L3RleHQ+CiAgICA8L2c+CiAgICA8ZyBjbGFzcz0ibS1
+ub2RlIG0tbm90ZSIgaWQ9Im1kMDE1YzNfX25vdGVfX2ExNyIgZGF0YS1yb2xlPSJhbm5vdGF0aW9
+uIj4KICAgICAgPHRleHQgeD0iMzEyLjUiIHk9IjE3OSIgY2xhc3M9Im0tbGFiZWwgdC1sYWJlbCBhb
+m5vdGF0aW9uLXRleHQiIHRleHQtYW5jaG9yPSJzdGFydCI+IyBYQmluIOWktCDjgIHoh6rlrprkuYnl
+rZfkvZMgL+iwg+iJsuadv+S4jjwvdGV4dD4KICAgIDwvZz4KICAgIDxnIGNsYXNzPSJtLW5vZGUgbS
+1ub3RlIiBpZD0ibWQwMTVjM19fbm90ZV9fYTE4IiBkYXRhLXJvbGU9ImFubm90YXRpb24iPgogIC
+AgICA8dGV4dCB4PSI1NjcuNSIgeT0iMTc5IiBjbGFzcz0ibS1sYWJlbCB0LWxhYmVsIGFubm90YXRp
+b24tdGV4dCIgdGV4dC1hbmNob3I9InN0YXJ0Ij5STEUg6Kej5Y6LPC90ZXh0PgogICAgPC9nPgogI
+CAgPGcgY2xhc3M9Im0tbm9kZSBtLW5vdGUiIGlkPSJtZDAxNWMzX19ub3RlX19hMTkiIGRhdGEtc
+m9sZT0iYW5ub3RhdGlvbiI+CiAgICAgIDx0ZXh0IHg9IjExNyIgeT0iMjAxIiBjbGFzcz0ibS1sYWJlbCB
+0LWxhYmVsIGFubm90YXRpb24tdGV4dCIgdGV4dC1hbmNob3I9InN0YXJ0Ij5wYXJzZXJfcmlwLm
+NwcDwvdGV4dD4KICAgIDwvZz4KICAgIDxnIGNsYXNzPSJtLW5vZGUgbS1ub3RlIiBpZD0ibWQw
+MTVjM19fbm90ZV9fYTIwIiBkYXRhLXJvbGU9ImFubm90YXRpb24iPgogICAgICA8dGV4dCB4PSIz
+MTIuNSIgeT0iMjAxIiBjbGFzcz0ibS1sYWJlbCB0LWxhYmVsIGFubm90YXRpb24tdGV4dCIgdGV4dC
+1hbmNob3I9InN0YXJ0Ij4jIFJJUHNjcmlwIOefoumHj+WbvuWFg+S4jjwvdGV4dD4KICAgIDwvZz4
+KICAgIDxnIGNsYXNzPSJtLW5vZGUgbS1ub3RlIiBpZD0ibWQwMTVjM19fbm90ZV9fYTIxIiBkYXRh
+LXJvbGU9ImFubm90YXRpb24iPgogICAgICA8dGV4dCB4PSI0OTkuNSIgeT0iMjAxIiBjbGFzcz0ibS1
+sYWJlbCB0LWxhYmVsIGFubm90YXRpb24tdGV4dCIgdGV4dC1hbmNob3I9InN0YXJ0Ij5CR0kg5a2
+X5L2T5YWJ5qCF5YyWPC90ZXh0PgogICAgPC9nPgogICAgPGcgY2xhc3M9Im0tbm9kZSBtLW5vd
+GUiIGlkPSJtZDAxNWMzX19ub3RlX19hMjIiIGRhdGEtcm9sZT0iYW5ub3RhdGlvbiI+CiAgICAgIDx0
+ZXh0IHg9IjExNyIgeT0iMjIzIiBjbGFzcz0ibS1sYWJlbCB0LWxhYmVsIGFubm90YXRpb24tdGV4dCIgd
+GV4dC1hbmNob3I9InN0YXJ0Ij5yYXN0ZXJpemVyLmNwcDwvdGV4dD4KICAgIDwvZz4KICAgIDx
+nIGNsYXNzPSJtLW5vZGUgbS1ub3RlIiBpZD0ibWQwMTVjM19fbm90ZV9fYTIzIiBkYXRhLXJvbGU9
+ImFubm90YXRpb24iPgogICAgICA8dGV4dCB4PSIzMTIuNSIgeT0iMjIzIiBjbGFzcz0ibS1sYWJlbCB0
+LWxhYmVsIGFubm90YXRpb24tdGV4dCIgdGV4dC1hbmNob3I9InN0YXJ0Ij4jIOe7n+S4gDwvdGV
+4dD4KICAgIDwvZz4KICAgIDxnIGNsYXNzPSJtLW5vZGUgbS1ub3RlIiBpZD0ibWQwMTVjM19fbm
+90ZV9fYTI0IiBkYXRhLXJvbGU9ImFubm90YXRpb24iPgogICAgICA8dGV4dCB4PSIzNzIiIHk9IjIyMyI
+gY2xhc3M9Im0tbGFiZWwgdC1sYWJlbCBhbm5vdGF0aW9uLXRleHQiIHRleHQtYW5jaG9yPSJzdG
+FydCI+MzItYml0IEJHUkEvUkdCQSDluKfnvJPlhrLmuLLmn5Plmag8L3RleHQ+CiAgICA8L2c+CiAgI
+CA8ZyBjbGFzcz0ibS1ub2RlIG0tbm90ZSIgaWQ9Im1kMDE1YzNfX25vdGVfX2EyNSIgZGF0YS1yb2
+xlPSJhbm5vdGF0aW9uIj4KICAgICAgPHRleHQgeD0iODMiIHk9IjI0NSIgY2xhc3M9Im0tbGFiZWwg
+dC1sYWJlbCBhbm5vdGF0aW9uLXRleHQiIHRleHQtYW5jaG9yPSJzdGFydCI+YXNzZXRzL2NwND
+M3Xzh4MTYuaDwvdGV4dD4KICAgIDwvZz4KICAgIDxnIGNsYXNzPSJtLW5vZGUgbS1ub3RlIiBpZ
+D0ibWQwMTVjM19fbm90ZV9fYTI2IiBkYXRhLXJvbGU9ImFubm90YXRpb24iPgogICAgICA8dGV4
+dCB4PSIzMTIuNSIgeT0iMjQ1IiBjbGFzcz0ibS1sYWJlbCB0LWxhYmVsIGFubm90YXRpb24tdGV4dCI
+gdGV4dC1hbmNob3I9InN0YXJ0Ij4jIOWGhee9ruagh+WHhjwvdGV4dD4KICAgIDwvZz4KICAgIDx
+nIGNsYXNzPSJtLW5vZGUgbS1ub3RlIiBpZD0ibWQwMTVjM19fbm90ZV9fYTI3IiBkYXRhLXJvbGU9
+ImFubm90YXRpb24iPgogICAgICA8dGV4dCB4PSI0MDYiIHk9IjI0NSIgY2xhc3M9Im0tbGFiZWwgd
+C1sYWJlbCBhbm5vdGF0aW9uLXRleHQiIHRleHQtYW5jaG9yPSJzdGFydCI+SUJNIENQNDM3IOW
+tl+S9k+eCuemYteaVsOe7hDwvdGV4dD4KICAgIDwvZz4KICAgIDxnIGNsYXNzPSJtLW5vZGUgbS1
+ub3RlIiBpZD0ibWQwMTVjM19fbm90ZV9fYTI4IiBkYXRhLXJvbGU9ImFubm90YXRpb24iPgogICAg
+ICA8dGV4dCB4PSI0OSIgeT0iMjY3IiBjbGFzcz0ibS1sYWJlbCB0LWxhYmVsIGFubm90YXRpb24tdG
+V4dCIgdGV4dC1hbmNob3I9InN0YXJ0Ij5mcm9udGVuZHMvPC90ZXh0PgogICAgPC9nPgogICAg
+PGcgY2xhc3M9Im0tbm9kZSBtLW5vdGUiIGlkPSJtZDAxNWMzX19ub3RlX19hMjkiIGRhdGEtcm9s
+ZT0iYW5ub3RhdGlvbiI+CiAgICAgIDx0ZXh0IHg9IjgzIiB5PSIyODkiIGNsYXNzPSJtLWxhYmVsIHQtb
+GFiZWwgYW5ub3RhdGlvbi10ZXh0IiB0ZXh0LWFuY2hvcj0ic3RhcnQiPnRjX3dseC88L3RleHQ+CiA
+gICA8L2c+CiAgICA8ZyBjbGFzcz0ibS1ub2RlIG0tbm90ZSIgaWQ9Im1kMDE1YzNfX25vdGVfX2Ez
+MCIgZGF0YS1yb2xlPSJhbm5vdGF0aW9uIj4KICAgICAgPHRleHQgeD0iMzEyLjUiIHk9IjI4OSIgY2xh
+c3M9Im0tbGFiZWwgdC1sYWJlbCBhbm5vdGF0aW9uLXRleHQiIHRleHQtYW5jaG9yPSJzdGFydCI
++IyDjgJBHVUkg56uvIOOAkemTvuaOpTwvdGV4dD4KICAgIDwvZz4KICAgIDxnIGNsYXNzPSJtLW5
+vZGUgbS1ub3RlIiBpZD0ibWQwMTVjM19fbm90ZV9fYTMxIiBkYXRhLXJvbGU9ImFubm90YXRpb2
+4iPgogICAgICA8dGV4dCB4PSI0NDAiIHk9IjI4OSIgY2xhc3M9Im0tbGFiZWwgdC1sYWJlbCBhbm5
+vdGF0aW9uLXRleHQiIHRleHQtYW5jaG9yPSJzdGFydCI+UmV0cm9Db3JlIOKelCDovpPlh7o8L3Rl
+eHQ+CiAgICA8L2c+CiAgICA8ZyBjbGFzcz0ibS1ub2RlIG0tbm90ZSIgaWQ9Im1kMDE1YzNfX25vd
+GVfX2EzMiIgZGF0YS1yb2xlPSJhbm5vdGF0aW9uIj4KICAgICAgPHRleHQgeD0iNTg0LjUiIHk9IjI4O
+SIgY2xhc3M9Im0tbGFiZWwgdC1sYWJlbCBhbm5vdGF0aW9uLXRleHQiIHRleHQtYW5jaG9yPSJzd
+GFydCI+cmV0cm9hcnQud2x4IC8gcmV0cm9hcnQud2x4NjQ8L3RleHQ+CiAgICA8L2c+CiAgICA8
+ZyBjbGFzcz0ibS1ub2RlIG0tbm90ZSIgaWQ9Im1kMDE1YzNfX25vdGVfX2EzMyIgZGF0YS1yb2xlPS
+Jhbm5vdGF0aW9uIj4KICAgICAgPHRleHQgeD0iMTE3IiB5PSIzMTEiIGNsYXNzPSJtLWxhYmVsIHQt
+bGFiZWwgYW5ub3RhdGlvbi10ZXh0IiB0ZXh0LWFuY2hvcj0ic3RhcnQiPndseF9leHBvcnRzLmNwc
+DwvdGV4dD4KICAgIDwvZz4KICAgIDxnIGNsYXNzPSJtLW5vZGUgbS1ub3RlIiBpZD0ibWQwMTVj
+M19fbm90ZV9fYTM0IiBkYXRhLXJvbGU9ImFubm90YXRpb24iPgogICAgICA8dGV4dCB4PSIzMTIu
+NSIgeT0iMzExIiBjbGFzcz0ibS1sYWJlbCB0LWxhYmVsIGFubm90YXRpb24tdGV4dCIgdGV4dC1hb
+mNob3I9InN0YXJ0Ij4jIExpc3RMb2FkLCBMaXN0TG9hZE5leHQsIExpc3RDbG9zZVdpbmRvdyDnrY
+nlr7zlh7rlh73mlbA8L3RleHQ+CiAgICA8L2c+CiAgICA8ZyBjbGFzcz0ibS1ub2RlIG0tbm90ZSIgaWQ
+9Im1kMDE1YzNfX25vdGVfX2EzNSIgZGF0YS1yb2xlPSJhbm5vdGF0aW9uIj4KICAgICAgPHRleHQ
+geD0iMTE3IiB5PSIzMzMiIGNsYXNzPSJtLWxhYmVsIHQtbGFiZWwgYW5ub3RhdGlvbi10ZXh0IiB0
+ZXh0LWFuY2hvcj0ic3RhcnQiPndseF9leHBvcnRzLmRlZjwvdGV4dD4KICAgIDwvZz4KICAgIDxnIGN
+sYXNzPSJtLW5vZGUgbS1ub3RlIiBpZD0ibWQwMTVjM19fbm90ZV9fYTM2IiBkYXRhLXJvbGU9ImF
+ubm90YXRpb24iPgogICAgICA8dGV4dCB4PSIzMTIuNSIgeT0iMzMzIiBjbGFzcz0ibS1sYWJlbCB0L
+WxhYmVsIGFubm90YXRpb24tdGV4dCIgdGV4dC1hbmNob3I9InN0YXJ0Ij4jIOehruS/nTwvdGV4d
+D4KICAgIDwvZz4KICAgIDxnIGNsYXNzPSJtLW5vZGUgbS1ub3RlIiBpZD0ibWQwMTVjM19fbm90
+ZV9fYTM3IiBkYXRhLXJvbGU9ImFubm90YXRpb24iPgogICAgICA8dGV4dCB4PSIzNzIiIHk9IjMzMy
+IgY2xhc3M9Im0tbGFiZWwgdC1sYWJlbCBhbm5vdGF0aW9uLXRleHQiIHRleHQtYW5jaG9yPSJzd
+GFydCI+MzIvNjQg5L2N5a+85Ye656ym5Y+35ZCN5peg5L+u6aWwPC90ZXh0PgogICAgPC9nPg
+ogICAgPGcgY2xhc3M9Im0tbm9kZSBtLW5vdGUiIGlkPSJtZDAxNWMzX19ub3RlX19hMzgiIGRhd
+GEtcm9sZT0iYW5ub3RhdGlvbiI+CiAgICAgIDx0ZXh0IHg9IjExNyIgeT0iMzU1IiBjbGFzcz0ibS1sYWJ
+lbCB0LWxhYmVsIGFubm90YXRpb24tdGV4dCIgdGV4dC1hbmNob3I9InN0YXJ0Ij5nZGlfdmlld3Bv
+cnQuY3BwPC90ZXh0PgogICAgPC9nPgogICAgPGcgY2xhc3M9Im0tbm9kZSBtLW5vdGUiIGlkPSJt
+ZDAxNWMzX19ub3RlX19hMzkiIGRhdGEtcm9sZT0iYW5ub3RhdGlvbiI+CiAgICAgIDx0ZXh0IHg9Ij
+MxMi41IiB5PSIzNTUiIGNsYXNzPSJtLWxhYmVsIHQtbGFiZWwgYW5ub3RhdGlvbi10ZXh0IiB0ZXh0
+LWFuY2hvcj0ic3RhcnQiPiMgRElCU2VjdGlvbiDnu5Hlrpo8L3RleHQ+CiAgICA8L2c+CiAgICA8ZyBj
+bGFzcz0ibS1ub2RlIG0tbm90ZSIgaWQ9Im1kMDE1YzNfX25vdGVfX2E0MCIgZGF0YS1yb2xlPSJhb
+m5vdGF0aW9uIj4KICAgICAgPHRleHQgeD0iNDY1LjUiIHk9IjM1NSIgY2xhc3M9Im0tbGFiZWwgd
+C1sYWJlbCBhbm5vdGF0aW9uLXRleHQiIHRleHQtYW5jaG9yPSJzdGFydCI+KyBIQUxGVE9ORS9D
+T0xPUk9OQ09MT1Ig6KOB5YmqPC90ZXh0PgogICAgPC9nPgogICAgPGcgY2xhc3M9Im0tbm9kZ
+SBtLW5vdGUiIGlkPSJtZDAxNWMzX19ub3RlX19hNDEiIGRhdGEtcm9sZT0iYW5ub3RhdGlvbiI+Ci
+AgICAgIDx0ZXh0IHg9IjcxMiIgeT0iMzU1IiBjbGFzcz0ibS1sYWJlbCB0LWxhYmVsIGFubm90YXRpb2
+4tdGV4dCIgdGV4dC1hbmNob3I9InN0YXJ0Ij5TdHJldGNoQmx0PC90ZXh0PgogICAgPC9nPgogIC
+AgPGcgY2xhc3M9Im0tbm9kZSBtLW5vdGUiIGlkPSJtZDAxNWMzX19ub3RlX19hNDIiIGRhdGEtcm
+9sZT0iYW5ub3RhdGlvbiI+CiAgICAgIDx0ZXh0IHg9IjgzIiB5PSIzNzciIGNsYXNzPSJtLWxhYmVsIHQt
+bGFiZWwgYW5ub3RhdGlvbi10ZXh0IiB0ZXh0LWFuY2hvcj0ic3RhcnQiPnlhemlfY2xpLzwvdGV4dD
+4KICAgIDwvZz4KICAgIDxnIGNsYXNzPSJtLW5vZGUgbS1ub3RlIiBpZD0ibWQwMTVjM19fbm90ZV
+9fYTQzIiBkYXRhLXJvbGU9ImFubm90YXRpb24iPgogICAgICA8dGV4dCB4PSIzMTIuNSIgeT0iMzc3
+IiBjbGFzcz0ibS1sYWJlbCB0LWxhYmVsIGFubm90YXRpb24tdGV4dCIgdGV4dC1hbmNob3I9InN0Y
+XJ0Ij4jIOOAkFRVSSDnq68g44CR6ZO+5o6lPC90ZXh0PgogICAgPC9nPgogICAgPGcgY2xhc3M9I
+m0tbm9kZSBtLW5vdGUiIGlkPSJtZDAxNWMzX19ub3RlX19hNDQiIGRhdGEtcm9sZT0iYW5ub3Rh
+dGlvbiI+CiAgICAgIDx0ZXh0IHg9IjQ0MCIgeT0iMzc3IiBjbGFzcz0ibS1sYWJlbCB0LWxhYmVsIGFub
+m90YXRpb24tdGV4dCIgdGV4dC1hbmNob3I9InN0YXJ0Ij5SZXRyb0NvcmUg4p6UIOi+k+WHujw
+vdGV4dD4KICAgIDwvZz4KICAgIDxnIGNsYXNzPSJtLW5vZGUgbS1ub3RlIiBpZD0ibWQwMTVjM1
+9fbm90ZV9fYTQ1IiBkYXRhLXJvbGU9ImFubm90YXRpb24iPgogICAgICA8dGV4dCB4PSI1ODQuN
+SIgeT0iMzc3IiBjbGFzcz0ibS1sYWJlbCB0LWxhYmVsIGFubm90YXRpb24tdGV4dCIgdGV4dC1hbm
+Nob3I9InN0YXJ0Ij5yZXRyby1yZW5kZXIuZXhlPC90ZXh0PgogICAgPC9nPgogICAgPGcgY2xhc3M
+9Im0tbm9kZSBtLW5vdGUiIGlkPSJtZDAxNWMzX19ub3RlX19hNDYiIGRhdGEtcm9sZT0iYW5ub3R
+hdGlvbiI+CiAgICAgIDx0ZXh0IHg9IjExNyIgeT0iMzk5IiBjbGFzcz0ibS1sYWJlbCB0LWxhYmVsIGFub
+m90YXRpb24tdGV4dCIgdGV4dC1hbmNob3I9InN0YXJ0Ij5tYWluLmNwcDwvdGV4dD4KICAgIDw
+vZz4KICAgIDxnIGNsYXNzPSJtLW5vZGUgbS1ub3RlIiBpZD0ibWQwMTVjM19fbm90ZV9fYTQ3IiBk
+YXRhLXJvbGU9ImFubm90YXRpb24iPgogICAgICA8dGV4dCB4PSIzMTIuNSIgeT0iMzk5IiBjbGFzcz
+0ibS1sYWJlbCB0LWxhYmVsIGFubm90YXRpb24tdGV4dCIgdGV4dC1hbmNob3I9InN0YXJ0Ij4jIEN
+MSSDlj4LmlbDop6PmnpAg44CBUE5HIOWvvOWHuu+8iOWNleWktOaWh+S7tjwvdGV4dD4KIC
+AgIDwvZz4KICAgIDxnIGNsYXNzPSJtLW5vZGUgbS1ub3RlIiBpZD0ibWQwMTVjM19fbm90ZV9fYT
+Q4IiBkYXRhLXJvbGU9ImFubm90YXRpb24iPgogICAgICA8dGV4dCB4PSI2MDEuNSIgeT0iMzk5IiBj
+bGFzcz0ibS1sYWJlbCB0LWxhYmVsIGFubm90YXRpb24tdGV4dCIgdGV4dC1hbmNob3I9InN0YXJ
+0Ij5zdGJfaW1hZ2Vfd3JpdGUuaO+8ieaIljwvdGV4dD4KICAgIDwvZz4KICAgIDxnIGNsYXNzPSJtLW
+5vZGUgbS1ub3RlIiBpZD0ibWQwMTVjM19fbm90ZV9fYTQ5IiBkYXRhLXJvbGU9ImFubm90YXRpb
+24iPgogICAgICA8dGV4dCB4PSI3ODguNSIgeT0iMzk5IiBjbGFzcz0ibS1sYWJlbCB0LWxhYmVsIGFu
+bm90YXRpb24tdGV4dCIgdGV4dC1hbmNob3I9InN0YXJ0Ij5BTlNJIOebtOWHujwvdGV4dD4KICA
+gIDwvZz4KICAgIDxnIGNsYXNzPSJtLW5vZGUgbS1ub3RlIiBpZD0ibWQwMTVjM19fbm90ZV9fYTU
+wIiBkYXRhLXJvbGU9ImFubm90YXRpb24iPgogICAgICA8dGV4dCB4PSI0OSIgeT0iNDIxIiBjbGFzcz
+0ibS1sYWJlbCB0LWxhYmVsIGFubm90YXRpb24tdGV4dCIgdGV4dC1hbmNob3I9InN0YXJ0Ij55YX
+ppX3BsdWdpbi88L3RleHQ+CiAgICA8L2c+CiAgICA8ZyBjbGFzcz0ibS1ub2RlIG0tbm90ZSIgaWQ9
+Im1kMDE1YzNfX25vdGVfX2E1MSIgZGF0YS1yb2xlPSJhbm5vdGF0aW9uIj4KICAgICAgPHRleHQg
+eD0iMzEyLjUiIHk9IjQyMSIgY2xhc3M9Im0tbGFiZWwgdC1sYWJlbCBhbm5vdGF0aW9uLXRleHQiI
+HRleHQtYW5jaG9yPSJzdGFydCI+IyDjgJBZYXppIOiEmuacrOWxgiDjgJHnm7TmjqXmi7flhaU8L3Rl
+eHQ+CiAgICA8L2c+CiAgICA8ZyBjbGFzcz0ibS1ub2RlIG0tbm90ZSIgaWQ9Im1kMDE1YzNfX25vd
+GVfX2E1MiIgZGF0YS1yb2xlPSJhbm5vdGF0aW9uIj4KICAgICAgPHRleHQgeD0iNTE2LjUiIHk9IjQy
+MSIgY2xhc3M9Im0tbGFiZWwgdC1sYWJlbCBhbm5vdGF0aW9uLXRleHQiIHRleHQtYW5jaG9yPSJ
+zdGFydCI+fi8uY29uZmlnL3lhemkvcGx1Z2lucy9yZXRyby1hcnQueWF6aS88L3RleHQ+CiAgICA8L
+2c+CiAgICA8ZyBjbGFzcz0ibS1ub2RlIG0tbm90ZSIgaWQ9Im1kMDE1YzNfX25vdGVfX2E1MyIgZG
+F0YS1yb2xlPSJhbm5vdGF0aW9uIj4KICAgICAgPHRleHQgeD0iODMiIHk9IjQ0MyIgY2xhc3M9Im0t
+bGFiZWwgdC1sYWJlbCBhbm5vdGF0aW9uLXRleHQiIHRleHQtYW5jaG9yPSJzdGFydCI+bWFpbi5
+sdWE8L3RleHQ+CiAgICA8L2c+CiAgICA8ZyBjbGFzcz0ibS1ub2RlIG0tbm90ZSIgaWQ9Im1kMDE1
+YzNfX25vdGVfX2E1NCIgZGF0YS1yb2xlPSJhbm5vdGF0aW9uIj4KICAgICAgPHRleHQgeD0iMzEyLj
+UiIHk9IjQ0MyIgY2xhc3M9Im0tbGFiZWwgdC1sYWJlbCBhbm5vdGF0aW9uLXRleHQiIHRleHQtYW
+5jaG9yPSJzdGFydCI+IyDosIPnlKg8L3RleHQ+CiAgICA8L2c+CiAgICA8ZyBjbGFzcz0ibS1ub2RlIG0t
+bm90ZSIgaWQ9Im1kMDE1YzNfX25vdGVfX2E1NSIgZGF0YS1yb2xlPSJhbm5vdGF0aW9uIj4KICAg
+ICAgPHRleHQgeD0iMzcyIiB5PSI0NDMiIGNsYXNzPSJtLWxhYmVsIHQtbGFiZWwgYW5ub3RhdGlv
+bi10ZXh0IiB0ZXh0LWFuY2hvcj0ic3RhcnQiPnJldHJvLXJlbmRlci5leGUg5bm25a+55o6lPC90ZXh0P
+gogICAgPC9nPgogICAgPGcgY2xhc3M9Im0tbm9kZSBtLW5vdGUiIGlkPSJtZDAxNWMzX19ub3Rl
+X19hNTYiIGRhdGEtcm9sZT0iYW5ub3RhdGlvbiI+CiAgICAgIDx0ZXh0IHg9IjU3NiIgeT0iNDQzIiBjb
+GFzcz0ibS1sYWJlbCB0LWxhYmVsIGFubm90YXRpb24tdGV4dCIgdGV4dC1hbmNob3I9InN0YXJ0Ij
+5ZYXppIOmihOiniCAv5rua5YqoIC/lvILmraXliqjnlLs8L3RleHQ+CiAgICA8L2c+CiAgICA8ZyBjbGFzc
+z0ibS1ub2RlIG0tbm90ZSIgaWQ9Im1kMDE1YzNfX25vdGVfX2E1NyIgZGF0YS1yb2xlPSJhbm5vdG
+F0aW9uIj4KICAgICAgPHRleHQgeD0iNzgwIiB5PSI0NDMiIGNsYXNzPSJtLWxhYmVsIHQtbGFiZWw
+gYW5ub3RhdGlvbi10ZXh0IiB0ZXh0LWFuY2hvcj0ic3RhcnQiPkFQSTwvdGV4dD4KICAgIDwvZz4KI
+CA8L2c+Cjwvc3ZnPgo=)
+
+
+
+
+二、核心引擎接口设计（ retro_core.h ）
+为了让 DLL 和 EXE 都能零拷贝或低开销地读取画面，核心层直接输出 32-bit BGRA 格式（既可
+直接喂给 Windows GDI 的 CreateDIBSection ，也只需调换 R/B 通道即可写入 PNG）：
+
+c
+
+
+    #pragma once
+    #include <stdint.h>
+    #include <stdbool.h>
+
+    #ifdef __cplusplus
+    extern "C" {
+    #endif
+
+    typedef struct RetroContext RetroContext;
+
+    typedef enum {
+        RETRO_FMT_AUTO = 0,
+        RETRO_FMT_NFO,
+        RETRO_FMT_ANS_STATIC,
+        RETRO_FMT_ANS_ANIM,
+        RETRO_FMT_XBIN,
+        RETRO_FMT_RIP,
+        RETRO_FMT_CAST
+    } RetroFormat;
+
+    // 1. 创建与加载
+    RetroContext* retro_create(void);
+    void          retro_destroy(RetroContext* ctx);
+    bool          retro_load_file(RetroContext* ctx, const wchar_t* path, RetroFormat hint);
+
+    // 2. 动画与状态查询
+    bool      retro_is_animated(const RetroContext* ctx);
+    bool      retro_tick(RetroContext* ctx, double delta_seconds); // 返回 true 表示画面
+    void      retro_seek_percent(RetroContext* ctx, double percent); // 0.0 ~ 1.0 进度跳
+
+    // 3. 帧缓冲读取（32-bit BGRA，每像素 4 字节）
+    int           retro_get_width(const RetroContext* ctx);
+    int           retro_get_height(const RetroContext* ctx);
+    const uint8_t* retro_get_pixels(const RetroContext* ctx);
+
+    // 4. 文本直通模式（供 Yazi 纯文本高速预览，返回 UTF-8 + ANSI 颜色序列）
+    const char* retro_export_ansi_utf8(RetroContext* ctx, int skip_rows, int max_rows);
+
+    #ifdef __cplusplus
+    }
+    #endif
+
+
+
+请谨慎使用此类代码。
+
+
+
+
+三、两端实现的关键工程细节
+1. DLL 端（Total Commander / Double Commander Lister）
+
+   零拷贝帧缓冲绑定：
+       在 ListLoad 加载文件后，调用 retro_get_width 和 retro_get_height ，用
+       CreateDIBSection 创建一张与引擎尺寸完全一致的 32-bit Top-Down 位图（ biHeight
+       = -height ）。
+
+       每次 WM_PAINT 或定时器触发 retro_tick 返回 true 时，将 retro_get_pixels() 直
+       接 memcpy 进 DIBSection 的内存指针（或直接让 RetroContext 写入外部传入的像素
+       指针），然后执行带视口裁剪的 StretchBlt ：
+          scale < 1.0 ： SetStretchBltMode(hdc, HALFTONE); SetBrushOrgEx(hdc, 0, 0,
+          NULL); （缩小平滑不丢线）。
+
+          scale >= 1.0 ： SetStretchBltMode(hdc, COLORONCOLOR); （放大保持复古像素锐
+          利边缘）。
+
+   类 TC 兼容性注意：Double Commander 等软件同样原生兼容 .wlx / .wlx64 接口，只需确
+   保同时导出 ListLoad 和 ListLoadW （Unicode 路径版本，避免中文路径打开失败）。
+
+2. EXE + Lua 端（Yazi File Manager）
+
+   retro-render.exe 设计：
+       保持单文件零外部 DLL 依赖（使用 /MT 静态链接 CRT，内置 stb_image_write.h 写
+       PNG），启动耗时控制在 5~15 毫秒以内，确保在 Yazi 中快速上下移动光标选文件时无
+       任何卡顿。
+
+       支持两种模式参数：
+          retro-render.exe --in file.xb --out cache.png --crop-y 0 --crop-h 800 ：导
+          出视口裁剪后的 PNG，供 Yazi 以高清像素图像（Kitty / Sixel / 半块）渲染。
+
+          retro-render.exe --in file.nfo --mode text --skip 0 --lines 50 ：直接向
+          stdout 输出转换好编码的 UTF-8 字符流，供 Yazi 文本组件极速显示。
+
+
+   Yazi main.lua 协作逻辑：
+       静态文件：在 peek(job) 中判断后缀，若是 .xb / .rip 或带复杂特效的 .ans ，调用
+       Command("retro-render") 生成临时 PNG 并传给 ya.image_show(rect, url) ；滚动时
+       把 job.skip 换算为 --crop-y 传给 .exe 。
+
+       动画文件：在 peek(job) 中通过 retro-render --probe 检测到文件为动态流
+       （ ANSiMation / .cast / 动态 .rip ）后，利用 Yazi 的异步协程循环执行 retro-
+       render --time <t> --out frame.png 并刷新 ya.image_show ，实现预览窗格内的原位
+       动画播放。
+
+已记下你的架构方向（C/C++ 核心引擎 + TC Lister .wlx DLL + Yazi .exe 与 Lua 脚本）。接下
+来你可以告诉我优先从哪一块切入：
+
+   Core 核心层：需要 retro_core 的 C++ 工程骨架与 SAUCE + ANSI/XBin/RIP 解析分发实
+   现
+  TC 插件端：需要 .wlx64 导出配置、 ListLoadW 窗口创建与 HALFTONE 缩放平移消息循环
+  代码
+
+  Yazi 插件端：需要 retro-render.exe 命令行入口与 Yazi main.lua 预览/动画调度脚本
+
+跳至上一个提示
+
+AI 模式回答已准备就绪
+
+询问相关信息
+
