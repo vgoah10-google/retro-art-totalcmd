@@ -122,7 +122,7 @@ static CONFIG loadConfig(void) {
     resolveConfigIni();
     CONFIG c;
     c.center = (GetPrivateProfileIntA("Settings", "Center", 1, g_configIni) != 0);
-    c.fitDefault = (GetPrivateProfileIntA("Settings", "FitToWindow", 0, g_configIni) != 0);
+    c.fitDefault = (GetPrivateProfileIntA("Settings", "FitToWindow", 0, g_pluginIni) != 0);
     /* Initial playback speed (default 1). */
     c.speed = 1.0;
     {
@@ -174,6 +174,11 @@ typedef struct {
     HWND    btnStart, btnStop, btnSpeed, seekbar;
 
     HBRUSH  bgBrush;
+
+    /* Persistent double-buffer (avoids flicker during scroll/zoom). */
+    HDC     backDC;
+    HBITMAP backBmp, backOld;
+    int     backW, backH;
 } VIEW;
 
 #define GETPV(hwnd) ((VIEW*)GetWindowLongPtrW((hwnd), GWLP_USERDATA))
@@ -292,6 +297,37 @@ static void rebuildView(HWND hwnd, VIEW* v) {
 /* Paint                                                               */
 /* ------------------------------------------------------------------ */
 
+/* Choose a stretch mode that avoids sharp geometric distortion: use crisp
+   COLORONCOLOR for (near-)integer scales (keeps pixel art sharp) and smooth
+   HALFTONE otherwise (non-integer scales would otherwise produce jagged,
+   uneven pixels). */
+static void setStretchMode(HDC dc, double z) {
+    int ri = (int)(z + 0.5);
+    if (z >= 1.0 && fabs(z - ri) < 0.01) SetStretchBltMode(dc, COLORONCOLOR);
+    else SetStretchBltMode(dc, HALFTONE);
+    SetBrushOrgEx(dc, 0, 0, NULL);
+}
+
+/* Ensure the persistent back buffer matches the client size. */
+static BOOL ensureBackBuffer(HWND hwnd, VIEW* v, int w, int h) {
+    if (v->backDC && v->backW == w && v->backH == h) return TRUE;
+    if (v->backDC) {
+        if (v->backOld) SelectObject(v->backDC, v->backOld);
+        if (v->backBmp) DeleteObject(v->backBmp);
+        DeleteDC(v->backDC);
+        v->backDC = NULL; v->backBmp = NULL; v->backOld = NULL;
+    }
+    if (w < 1) w = 1;
+    if (h < 1) h = 1;
+    HDC screen = GetDC(hwnd);
+    v->backDC = CreateCompatibleDC(screen);
+    v->backBmp = CreateCompatibleBitmap(screen, w, h);
+    v->backOld = (HBITMAP)SelectObject(v->backDC, v->backBmp);
+    ReleaseDC(hwnd, screen);
+    v->backW = w; v->backH = h;
+    return v->backDC != NULL;
+}
+
 static void paint(HWND hwnd, VIEW* v) {
     PAINTSTRUCT ps;
     HDC dc = BeginPaint(hwnd, &ps);
@@ -302,8 +338,19 @@ static void paint(HWND hwnd, VIEW* v) {
     if (viewW < 1) viewW = 1;
     if (viewH < 1) viewH = 1;
 
-    FillRect(dc, &rc, v->bgBrush);
-    if (!v->memDC || v->bmpW <= 0 || v->bmpH <= 0) { EndPaint(hwnd, &ps); return; }
+    /* Draw into the persistent back buffer, then blit once (no flicker). */
+    if (!ensureBackBuffer(hwnd, v, rc.right - rc.left, rc.bottom - rc.top)) {
+        FillRect(dc, &rc, v->bgBrush);
+        EndPaint(hwnd, &ps);
+        return;
+    }
+    HDC bdc = v->backDC;
+    FillRect(bdc, &rc, v->bgBrush);
+    if (!v->memDC || v->bmpW <= 0 || v->bmpH <= 0) {
+        BitBlt(dc, 0, 0, rc.right - rc.left, rc.bottom - rc.top, bdc, 0, 0, SRCCOPY);
+        EndPaint(hwnd, &ps);
+        return;
+    }
 
     if (v->fit) {
         double sx = (double)viewW / v->bmpW;
@@ -317,9 +364,8 @@ static void paint(HWND hwnd, VIEW* v) {
         int oy = v->cfg.center ? (viewH - dstH) / 2 : 0;
         if (ox < 0) ox = 0;
         if (oy < 0) oy = 0;
-        SetStretchBltMode(dc, (s < 1.0) ? HALFTONE : COLORONCOLOR);
-        SetBrushOrgEx(dc, 0, 0, NULL);
-        StretchBlt(dc, ox, viewY + oy, dstW, dstH, v->memDC, 0, 0, v->bmpW, v->bmpH, SRCCOPY);
+        setStretchMode(bdc, s);
+        StretchBlt(bdc, ox, viewY + oy, dstW, dstH, v->memDC, 0, 0, v->bmpW, v->bmpH, SRCCOPY);
     } else {
         int srcX = v->leftCol, srcY = v->topLine;
         int srcW = v->visW, srcH = v->visH;
@@ -331,16 +377,15 @@ static void paint(HWND hwnd, VIEW* v) {
         int dstH = (int)(srcH * v->zoom + 0.5);
         if (dstW < 1) dstW = 1;
         if (dstH < 1) dstH = 1;
-        /* Center when the scaled image is smaller than the viewport. */
         int dx = viewX, dy = viewY;
         if (v->cfg.center) {
             if (dstW < viewW) dx = viewX + (viewW - dstW) / 2;
             if (dstH < viewH) dy = viewY + (viewH - dstH) / 2;
         }
-        SetStretchBltMode(dc, (v->zoom < 1.0) ? HALFTONE : COLORONCOLOR);
-        SetBrushOrgEx(dc, 0, 0, NULL);
-        StretchBlt(dc, dx, dy, dstW, dstH, v->memDC, srcX, srcY, srcW, srcH, SRCCOPY);
+        setStretchMode(bdc, v->zoom);
+        StretchBlt(bdc, dx, dy, dstW, dstH, v->memDC, srcX, srcY, srcW, srcH, SRCCOPY);
     }
+    BitBlt(dc, 0, 0, rc.right - rc.left, rc.bottom - rc.top, bdc, 0, 0, SRCCOPY);
     EndPaint(hwnd, &ps);
 }
 
@@ -447,6 +492,22 @@ static void setZoom(VIEW* v, double z) {
     v->zoom = z;
     if (v->zoom < MIN_ZOOM) v->zoom = MIN_ZOOM;
     if (v->zoom > MAX_ZOOM) v->zoom = MAX_ZOOM;
+}
+
+/* Toggle fit-to-window. When turning fit OFF we always return to 1:1 (100%%)
+   so the user gets the true pixel size back. The last fit/1:1 choice is
+   remembered in the plugin's own ini (never the TC wincmd.ini) so the next
+   window opens in the same mode. */
+static void toggleFit(HWND hwnd, VIEW* v) {
+    v->fit = !v->fit;
+    v->zoom = 1.0;   /* reset to 1:1; computeFitZoom overrides if fit */
+    if (g_pluginIni[0]) {
+        char buf[8];
+        sprintf(buf, "%d", v->fit ? 1 : 0);
+        WritePrivateProfileStringA("Settings", "FitToWindow", buf, g_pluginIni);
+    }
+    rebuildView(hwnd, v);
+    updateToolbar(v);
 }
 
 /* ------------------------------------------------------------------ */
@@ -586,8 +647,8 @@ static LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPara
             case IDC_ZOOMIN:  setZoom(v, v->zoom * 1.15); rebuildView(hwnd, v); updateToolbar(v); return 0;
             case IDC_ZOOMRESET: setZoom(v, 1.0); rebuildView(hwnd, v); updateToolbar(v); return 0;
             case IDC_FIT:
-                v->fit = !v->fit; if (v->fit) v->zoom = 1.0;
-                rebuildView(hwnd, v); updateToolbar(v); return 0;
+                toggleFit(hwnd, v);
+                return 0;
             case IDC_START:
                 /* Toggle play/pause on the single control. */
                 if (v->animating) stopAnimation(hwnd, v);
@@ -693,8 +754,7 @@ static LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPara
         case VK_HOME: v->topLine = 0; v->leftCol = 0; break;
         case VK_END: v->topLine = v->bmpH - v->visH; break;
         case 0x46: /* F */
-            v->fit = !v->fit; if (v->fit) v->zoom = 1.0;
-            rebuildView(hwnd, v); updateToolbar(v); return 0;
+            toggleFit(hwnd, v); return 0;
         case 0x2B: case 0x6B:
             setZoom(v, v->zoom * 1.15); rebuildView(hwnd, v); updateToolbar(v); return 0;
         case 0x2D: case 0x6D:
@@ -723,6 +783,12 @@ static LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPara
         if (v) {
             stopAnimation(hwnd, v);
             freeRaster(v);
+            if (v->backDC) {
+                if (v->backOld) SelectObject(v->backDC, v->backOld);
+                if (v->backBmp) DeleteObject(v->backBmp);
+                DeleteDC(v->backDC);
+                v->backDC = NULL; v->backBmp = NULL; v->backOld = NULL;
+            }
             if (v->bgBrush) DeleteObject(v->bgBrush);
             if (v->core) retro_destroy(v->core);
             free(v);

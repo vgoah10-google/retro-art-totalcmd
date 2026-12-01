@@ -39,6 +39,7 @@ struct RetroContext {
 
     /* Document model */
     int cols = 0, rows = 0;
+    int fixedCols = 0, fixedRows = 0;  /* locked canvas size (animations) */
     int fontW = 8, fontH = 16;
     bool iceColors = false;
     bool ninePixel = false;
@@ -442,6 +443,35 @@ static int parse_ans_anim(RetroContext* c, const uint8_t* data, size_t len,
     return 1;
 }
 
+/* Lock the animation canvas to its final (max) size so the viewport does not
+   resize while the stream is being played back. A raw VT stream draws content
+   incrementally (cursor moves + overwrites) and may grow the terminal past the
+   initial 25x80; we dry-run the whole stream once to find the final size and
+   keep it fixed from then on, and pre-size the grid so feeding never re-grows
+   it (which is what made the canvas change during playback). */
+static void fix_anim_canvas(RetroContext* c) {
+    if (c->stream.empty()) return;
+    std::vector<RetroCell> g;
+    int gc = 0, gr = 0;
+    RetroTerm t;
+    t.defFg = 15; t.defBg = 0;
+    t.fg = 15; t.bg = 0;
+    retro_ansi_feed(&t, g, &gc, &gr, c->stream.data(), c->stream.size());
+    int fc = gc > 0 ? gc : 80;
+    int fr = gr > 0 ? gr : 25;
+    if (fc > 4096) fc = 4096;
+    if (fr > 32768) fr = 32768;
+    if (fc < 1) fc = 1;
+    if (fr < 1) fr = 1;
+    c->fixedCols = fc;
+    c->fixedRows = fr;
+    c->cols = fc;
+    c->rows = fr;
+    /* Pre-size the grid so feeding never triggers grid_grow (which would
+       change cols/rows and hence the canvas size mid-playback). */
+    c->grid.assign((size_t)fc * fr, RetroCell{32, 15, 0});
+}
+
 /* ------------------------------------------------------------------ */
 /* Rasterizer: grid -> BGRA                                            */
 /* ------------------------------------------------------------------ */
@@ -545,7 +575,7 @@ int retro_load_memory(RetroContext* c, const uint8_t* data, size_t len,
         /* VT streams are timeline recordings: always play as animation. */
         if (hint == RETRO_FMT_VT) isAnim = true;
 
-        if (isAnim) ok = parse_ans_anim(c, data, dataLen, &sauce);
+        if (isAnim) { ok = parse_ans_anim(c, data, dataLen, &sauce); if (ok) fix_anim_canvas(c); }
         else ok = parse_ans_static(c, data, dataLen, &sauce, kind == RetroKind::Nfo);
     }
     if (!ok) return 0;
@@ -723,12 +753,19 @@ void retro_seek_percent(RetroContext* c, double percent) {
     c->term = RetroTerm();
     c->term.defFg = 15; c->term.defBg = 0;
     c->term.fg = c->term.defFg; c->term.bg = c->term.defBg;
+    /* Keep the locked canvas size (from fix_anim_canvas) so the canvas does
+       not change during playback; pre-size the grid so feeding is safe. */
     c->grid.clear();
+    if (c->fixedCols > 0 && c->fixedRows > 0) {
+        c->cols = c->fixedCols;
+        c->rows = c->fixedRows;
+        c->grid.assign((size_t)c->cols * c->rows, RetroCell{32, 15, 0});
+    }
     int gc = 0, gr = 0;
     retro_ansi_feed(&c->term, c->grid, &gc, &gr,
                     c->stream.data(), target);
     c->cols = c->cols > 0 ? c->cols : (gc > 0 ? gc : 80);
-    c->rows = gr > 0 ? gr : c->rows;
+    if (c->fixedRows <= 0) c->rows = gr > 0 ? gr : c->rows;
     if (c->grid.size() < (size_t)c->cols * c->rows)
         c->grid.resize((size_t)c->cols * c->rows, RetroCell{32, 15, 0});
     /* For a raw VT stream we pre-fed a small chunk so the first frame is
@@ -789,13 +826,18 @@ void retro_seek_frame(RetroContext* c, int frame) {
     c->term.defFg = 15; c->term.defBg = 0;
     c->term.fg = c->term.defFg; c->term.bg = c->term.defBg;
     c->grid.clear();
+    if (c->fixedCols > 0 && c->fixedRows > 0) {
+        c->cols = c->fixedCols;
+        c->rows = c->fixedRows;
+        c->grid.assign((size_t)c->cols * c->rows, RetroCell{32, 15, 0});
+    }
     int gc = 0, gr = 0;
     retro_ansi_feed(&c->term, c->grid, &gc, &gr,
                     c->stream.data(), target);
     c->cols = c->cols > 0 ? c->cols : (gc > 0 ? gc : 80);
-    /* Grow to the actual fed height so VT streams (no SAUCE rows) show all
-       their lines; keep the SAUCE height for fixed-canvas ANSImation. */
-    if (gr > c->rows) c->rows = gr;
+    /* Grow to the actual fed height for VT streams (no SAUCE rows), but keep
+       the locked canvas size when fix_anim_canvas was applied. */
+    if (c->fixedRows <= 0 && gr > c->rows) c->rows = gr;
     if (c->rows < 1) c->rows = 1;
     if (c->grid.size() < (size_t)c->cols * c->rows)
         c->grid.resize((size_t)c->cols * c->rows, RetroCell{32, 15, 0});

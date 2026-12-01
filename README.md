@@ -144,6 +144,13 @@ animation from the beginning (like [theattyr](https://github.com/orhun/theattyr)
 Keyboard: mouse wheel = scroll, `Ctrl`+wheel = zoom, `+`/`-`/`0` = zoom,
 `F` = fit, `Space` = play/pause animation.
 
+View rendering uses a persistent double-buffer (no flicker) and smooth
+scaling (`HALFTONE` for non-integer zoom, crisp `COLORONCOLOR` for integer
+zoom) so panning/zooming is smooth without sharp geometric distortion.
+Toggling fit returns to a true **1:1 (100%)** view, and the last fit/1:1
+choice is remembered in the plugin ini for the next window. Animation canvases
+are locked to their final size so the viewport does not resize mid-playback.
+
 ### Yazi
 
 1. Copy `retrobin\retro-art.yazi` to `~/.config/yazi/plugins/`.
