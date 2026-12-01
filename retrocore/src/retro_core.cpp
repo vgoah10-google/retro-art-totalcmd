@@ -8,6 +8,7 @@
 #include "retro_core.h"
 #include "retro_internal.h"
 #include "retro_font.h"
+#include "retro_dur.h"
 
 #include <cstring>
 #include <cstdio>
@@ -45,7 +46,8 @@ struct RetroContext {
     bool ninePixel = false;
     bool animated = false;
     std::vector<RetroCell> grid;
-    RetroRGB palette[16];
+    RetroRGB palette[256];
+    RetroRGB artFg = {135, 206, 235};   /* NFO art colour (iNFekt default) */
     const uint8_t* font = retro_font_cp437_8x16; /* embedded CP437 by default */
     size_t fontLen = 4096;
 
@@ -56,6 +58,11 @@ struct RetroContext {
     RetroTerm term;                /* live ANSI terminal for animation */
     double streamT = 0.0, streamDur = 0.0;
     bool dirty = true;
+
+    /* Durdraw frame animation (.dur) */
+    std::vector<std::vector<RetroCell>> durFrames;
+    double fps = 6.0;
+    int durFrame = 0;
 
     /* Rendered raster (BGRA). */
     std::vector<uint8_t> pixels;
@@ -76,6 +83,20 @@ static int clamp_int(int v, int lo, int hi) {
 
 static void init_palette(RetroContext* c) {
     memcpy(c->palette, k_vga, sizeof(k_vga));
+    /* Xterm-256 extension (16-231 cube, 232-255 greyscale). */
+    static const int cube[6] = {0, 95, 135, 175, 215, 255};
+    for (int r = 0; r < 6; r++)
+        for (int g = 0; g < 6; g++)
+            for (int b = 0; b < 6; b++) {
+                int idx = 16 + r * 36 + g * 6 + b;
+                c->palette[idx].r = (uint8_t)cube[r];
+                c->palette[idx].g = (uint8_t)cube[g];
+                c->palette[idx].b = (uint8_t)cube[b];
+            }
+    for (int i = 0; i < 24; i++) {
+        int v = 8 + i * 10;
+        c->palette[232 + i].r = c->palette[232 + i].g = c->palette[232 + i].b = (uint8_t)v;
+    }
 }
 
 /* ------------------------------------------------------------------ */
@@ -374,10 +395,28 @@ static int parse_ans_static(RetroContext* c, const uint8_t* data, size_t len,
     std::vector<RetroCell> grid;
     int gc = 0, gr = 0;
     RetroTerm term;
-    term.defFg = isNfo ? 7 : 15;
-    term.defBg = 0;
+    if (isNfo) {
+        /* iNFekt renders NFO as light-blue art on a white background. */
+        term.defFg = 0;    /* black text */
+        term.defBg = 15;   /* white */
+    } else {
+        term.defFg = 15;
+        term.defBg = 0;
+    }
     term.fg = term.defFg; term.bg = term.defBg;
     retro_ansi_feed(&term, grid, &gc, &gr, data, len);
+
+    /* NFO: box-drawing / block characters are "art" (iNFekt's light-blue
+       art colour), everything else is black text, and the canvas background
+       is white. grid_grow default-fills never-written cells with bg=0, so
+       force every cell's background to the white defBg here. */
+    if (isNfo) {
+        for (auto& cell : grid) {
+            cell.bg = term.defBg;
+            if (cell.code >= 0xB0 && cell.code <= 0xDF) cell.fg = 256;
+            else cell.fg = 0;
+        }
+    }
 
     /* Wrap each logical row at the canvas width (iNFekt behavior). */
     int wrapW = c->cols > 0 ? c->cols : (gc > 0 ? gc : 80);
@@ -391,8 +430,13 @@ static int parse_ans_static(RetroContext* c, const uint8_t* data, size_t len,
         }
         rowEnd[r] = last + 1;
     }
+    /* iNFekt trims trailing blank lines, so the canvas does not include a
+       run of empty rows at the bottom. */
+    int lastContent = logicalRows - 1;
+    while (lastContent > 0 && rowEnd[lastContent] == 0) lastContent--;
+    if (rowEnd[lastContent] == 0) lastContent = 0;
     int outRows = 0;
-    for (int r = 0; r < logicalRows; r++) {
+    for (int r = 0; r <= lastContent; r++) {
         int end = rowEnd[r];
         int n = end / wrapW + ((end % wrapW) ? 1 : 0);
         if (n < 1) n = 1;
@@ -403,7 +447,7 @@ static int parse_ans_static(RetroContext* c, const uint8_t* data, size_t len,
     c->rows = outRows;
     c->grid.assign((size_t)c->cols * c->rows, RetroCell{32, term.defFg, term.defBg});
     int outR = 0;
-    for (int r = 0; r < logicalRows && outR < c->rows; r++) {
+    for (int r = 0; r <= lastContent && outR < c->rows; r++) {
         int end = rowEnd[r];
         if (end > gc) end = gc;
         int pos = 0;
@@ -494,8 +538,11 @@ static void rasterize(RetroContext* c) {
     for (int ry = 0; ry < c->rows; ry++) {
         for (int cx = 0; cx < c->cols; cx++) {
             const RetroCell& cell = c->grid[(size_t)ry * c->cols + cx];
-            const RetroRGB& fgc = c->palette[cell.fg & 15];
-            const RetroRGB& bgc = c->palette[cell.bg & 15];
+            RetroRGB fgv;
+            if (cell.fg >= 256) fgv = c->artFg;          /* NFO art colour */
+            else fgv = c->palette[cell.fg & 255];
+            const RetroRGB& fgc = fgv;
+            const RetroRGB& bgc = c->palette[cell.bg & 255];
             int px = cx * c->fontW;
             int py = ry * c->fontH;
 
@@ -557,7 +604,32 @@ int retro_load_memory(RetroContext* c, const uint8_t* data, size_t len,
         case RETRO_FMT_RIP: kind = RetroKind::Rip; break;
         case RETRO_FMT_CAST: kind = RetroKind::Cast; break;
         case RETRO_FMT_VT: kind = RetroKind::Ans; break; /* VT => animated ANSI */
+        case RETRO_FMT_DUR: kind = RetroKind::Ans; break; /* dur => frame anim */
         default: kind = retro_sniff(data, len);
+    }
+
+    /* Durdraw .dur: gzip-compressed JSON with explicit frames. */
+    if (hint == RETRO_FMT_DUR ||
+        (hint == RETRO_FMT_AUTO && len >= 2 && data[0] == 0x1F && data[1] == 0x8B)) {
+        DurMovieData d;
+        if (parse_dur(data, len, d)) {
+            c->cols = d.cols;
+            c->rows = d.rows;
+            c->fontW = 8; c->fontH = 16;
+            c->fps = d.fps;
+            c->durFrames.clear();
+            for (auto& f : d.frames) c->durFrames.push_back(std::move(f.cells));
+            c->animated = !c->durFrames.empty() && c->durFrames.size() > 1;
+            c->kind = RetroKind::Ans;
+            init_palette(c);
+            if (!c->durFrames.empty()) {
+                c->grid = c->durFrames[0];
+                c->durFrame = 0;
+            }
+            rasterize(c);
+            return 1;
+        }
+        return 0;
     }
 
     int ok;
@@ -617,13 +689,23 @@ int retro_load_file(RetroContext* c, const wchar_t* path, RetroFormat hint) {
         buf.resize(read);
     }
     CloseHandle(h);
-    /* Infer .vt from the wide path (case-insensitive). */
+    /* Infer .vt / .nfo from the wide path (case-insensitive). */
     if (hint == RETRO_FMT_AUTO) {
         size_t plen = wcslen(path);
         if (plen >= 3 && (path[plen - 3] == L'.') &&
             (path[plen - 2] == L'v' || path[plen - 2] == L'V') &&
             (path[plen - 1] == L't' || path[plen - 1] == L'T'))
             hint = RETRO_FMT_VT;
+        else if (plen >= 4 && (path[plen - 4] == L'.') &&
+                 (path[plen - 3] == L'n' || path[plen - 3] == L'N') &&
+                 (path[plen - 2] == L'f' || path[plen - 2] == L'F') &&
+                 (path[plen - 1] == L'o' || path[plen - 1] == L'O'))
+            hint = RETRO_FMT_NFO;
+        else if (plen >= 4 && (path[plen - 4] == L'.') &&
+                 (path[plen - 3] == L'd' || path[plen - 3] == L'D') &&
+                 (path[plen - 2] == L'u' || path[plen - 2] == L'U') &&
+                 (path[plen - 1] == L'r' || path[plen - 1] == L'R'))
+            hint = RETRO_FMT_DUR;
     }
     return retro_load_memory(c, buf.data(), buf.size(), hint);
 #else
@@ -660,10 +742,15 @@ static RetroFormat hint_from_path(const char* path, RetroFormat hint) {
     const char* dot = strrchr(path, '.');
     if (!dot) return hint;
     /* Case-insensitive compare, portable (no strcasecmp on MSVC). */
-    if (dot[1] && dot[2] &&
-        (dot[1] == 'v' || dot[1] == 'V') &&
-        (dot[2] == 't' || dot[2] == 'T') && dot[3] == '\0')
+    char a1 = (char)tolower((unsigned char)dot[1]);
+    char a2 = (char)tolower((unsigned char)dot[2]);
+    char a3 = (char)tolower((unsigned char)dot[3]);
+    if (a1 == 'v' && a2 == 't' && dot[3] == '\0')
         return RETRO_FMT_VT;
+    if (a1 == 'n' && a2 == 'f' && a3 == 'o' && dot[4] == '\0')
+        return RETRO_FMT_NFO;
+    if (a1 == 'd' && a2 == 'u' && a3 == 'r' && dot[4] == '\0')
+        return RETRO_FMT_DUR;
     return hint;
 }
 
@@ -710,7 +797,36 @@ const uint8_t* retro_get_pixels(const RetroContext* c) {
 /* Animation                                                           */
 /* ------------------------------------------------------------------ */
 int retro_tick(RetroContext* c, double delta_seconds) {
-    if (!c || !c->animated || c->stream.empty()) return 0;
+    if (!c || !c->animated) return 0;
+
+    /* Durdraw: frame-based refresh at the movie's framerate. */
+    if (!c->durFrames.empty()) {
+        c->streamT += delta_seconds;
+        int n = (int)c->durFrames.size();
+        int f = (int)(c->streamT * c->fps);
+        if (f >= n) {
+            f = n - 1;
+            if (f < 0) f = 0;
+            if (f != c->durFrame) {
+                c->grid = c->durFrames[f];
+                c->durFrame = f;
+                rasterize(c);
+                c->dirty = true;
+            }
+            c->streamPos = (size_t)f;
+            return 2; /* reached the end */
+        }
+        if (f != c->durFrame) {
+            c->grid = c->durFrames[f];
+            c->durFrame = f;
+            c->streamPos = (size_t)f;
+            rasterize(c);
+            c->dirty = true;
+            return 1;
+        }
+        return 0;
+    }
+    if (c->stream.empty()) return 0;
 
     /* Feed a chunk of the stream at the virtual baud rate. */
     double bytesPerSec = (double)c->baudRate / 10.0;
@@ -738,6 +854,20 @@ void retro_seek_percent(RetroContext* c, double percent) {
     if (!c || !c->animated) return;
     if (percent < 0) percent = 0;
     if (percent > 1) percent = 1;
+    /* Durdraw: frame-based seek. */
+    if (!c->durFrames.empty()) {
+        int n = (int)c->durFrames.size();
+        int f = (int)(percent * n);
+        if (f >= n) f = n - 1;
+        if (f < 0) f = 0;
+        c->grid = c->durFrames[f];
+        c->durFrame = f;
+        c->streamPos = (size_t)f;
+        c->streamT = (double)f / c->fps;
+        rasterize(c);
+        c->dirty = true;
+        return;
+    }
     size_t target = (size_t)(percent * c->stream.size());
     const uint8_t* sep = NULL;
     /* For the very start, feed at least through the first frame separator
@@ -778,12 +908,17 @@ void retro_seek_percent(RetroContext* c, double percent) {
 }
 
 double retro_get_percent(const RetroContext* c) {
-    if (!c || !c->animated || c->stream.empty()) return 0.0;
+    if (!c || !c->animated) return 0.0;
+    if (!c->durFrames.empty())
+        return (double)c->durFrame / (double)c->durFrames.size();
+    if (c->stream.empty()) return 0.0;
     return (double)c->streamPos / (double)c->stream.size();
 }
 
 int retro_get_frame_count(const RetroContext* c) {
-    if (!c || !c->animated || c->stream.empty()) return 0;
+    if (!c || !c->animated) return 0;
+    if (!c->durFrames.empty()) return (int)c->durFrames.size();
+    if (c->stream.empty()) return 0;
     int n = 0;
     for (uint8_t b : c->stream)
         if (b == 0x1A) n++;
@@ -791,7 +926,20 @@ int retro_get_frame_count(const RetroContext* c) {
 }
 
 void retro_seek_frame(RetroContext* c, int frame) {
-    if (!c || !c->animated || c->stream.empty()) return;
+    if (!c || !c->animated) return;
+    /* Durdraw: direct frame lookup. */
+    if (!c->durFrames.empty()) {
+        int n = (int)c->durFrames.size();
+        if (frame < 0) frame = 0;
+        if (frame >= n) frame = n - 1;
+        c->grid = c->durFrames[frame];
+        c->durFrame = frame;
+        c->streamPos = (size_t)frame;
+        rasterize(c);
+        c->dirty = true;
+        return;
+    }
+    if (c->stream.empty()) return;
     if (frame < 0) frame = 0;
     int count = retro_get_frame_count(c);
     if (frame >= count && count > 0) frame = count - 1;
@@ -898,7 +1046,7 @@ int retro_get_cell(const RetroContext* c, int col, int row,
     if (!c || col < 0 || row < 0 || col >= c->cols || row >= c->rows) return 0;
     const RetroCell& cell = c->grid[(size_t)row * c->cols + col];
     if (code) *code = cell.code;
-    if (fg) *fg = cell.fg;
-    if (bg) *bg = cell.bg;
+    if (fg) *fg = (uint8_t)(cell.fg & 255);
+    if (bg) *bg = (uint8_t)(cell.bg & 255);
     return 1;
 }

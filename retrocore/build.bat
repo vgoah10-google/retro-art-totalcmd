@@ -12,7 +12,13 @@ cl /nologo /O2 /W3 /EHsc /std:c++17 /DUNICODE /D_UNICODE /D_CRT_SECURE_NO_WARNIN
    /c src\retro_core.cpp /Fo:build\retro_core.obj /Iinclude /Isrc || exit /b 1
 cl /nologo /O2 /W3 /EHsc /std:c++17 /DUNICODE /D_UNICODE /D_CRT_SECURE_NO_WARNINGS ^
    /c src\retro_ansi.cpp /Fo:build\retro_ansi.obj /Iinclude /Isrc || exit /b 1
-lib /nologo /out:build\retrocore.lib build\retro_core.obj build\retro_ansi.obj || exit /b 1
+cl /nologo /O2 /W3 /EHsc /std:c++17 /DUNICODE /D_UNICODE /D_CRT_SECURE_NO_WARNINGS ^
+   /c src\retro_gzip.cpp /Fo:build\retro_gzip.obj /Iinclude /Isrc || exit /b 1
+cl /nologo /O2 /W3 /EHsc /std:c++17 /DUNICODE /D_UNICODE /D_CRT_SECURE_NO_WARNINGS ^
+   /c src\retro_json.cpp /Fo:build\retro_json.obj /Iinclude /Isrc || exit /b 1
+cl /nologo /O2 /W3 /EHsc /std:c++17 /DUNICODE /D_UNICODE /D_CRT_SECURE_NO_WARNINGS ^
+   /c src\retro_dur.cpp /Fo:build\retro_dur.obj /Iinclude /Isrc || exit /b 1
+lib /nologo /out:build\retrocore.lib build\retro_core.obj build\retro_ansi.obj build\retro_gzip.obj build\retro_json.obj build\retro_dur.obj || exit /b 1
 cl /nologo /O2 /W3 /EHsc /std:c++17 /DUNICODE /D_UNICODE /D_CRT_SECURE_NO_WARNINGS ^
    probe.cpp build\retrocore.lib /Fe:build\retro_probe.exe /Fo:build\probe.obj /Iinclude || exit /b 1
 echo.

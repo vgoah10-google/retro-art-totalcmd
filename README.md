@@ -26,6 +26,7 @@ This matches the architecture in `docs/what.md`:
 | `.rip` | Static | RIPscrip basic vector primitives (line/rect/fill) |
 | `.cast` | **animated** | asciicast v2 NDJSON timeline |
 | `.vt` | **animated** | VT100 stream, played as a timeline animation |
+| `.dur` | **animated** | Durdraw movie (gzip JSON; per-frame contents + colorMap) |
 
 ## Project layout
 
@@ -34,6 +35,9 @@ retrocore/              Shared engine (static lib, C ABI)
   include/retro_core.h  Public C API
   src/retro_core.cpp    Context, format dispatch, rasterizer, animation
   src/retro_ansi.cpp    ANSI X3.64 terminal state machine (NFO/ANS/CAST)
+  src/retro_dur.cpp     Durdraw .dur parser (gzip + JSON + frames)
+  src/retro_gzip.cpp    Minimal gzip inflate (RFC 1951/1952)
+  src/retro_json.cpp    Minimal JSON DOM parser
   src/retro_font.h      Embedded CP437 8x16 font (from moebius CP437.F16)
   build.bat             Builds retrocore.lib + retro_probe.exe
 retroview/              Total Commander Lister plugin

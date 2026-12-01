@@ -16,8 +16,8 @@
    "use the document default". code is a CP437 glyph index (0..255). */
 struct RetroCell {
     uint8_t code;
-    uint8_t fg;
-    uint8_t bg;
+    uint16_t fg;
+    uint16_t bg;
 };
 
 struct RetroRGB { uint8_t r, g, b; };

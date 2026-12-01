@@ -35,7 +35,8 @@ typedef enum RetroFormat {
     RETRO_FMT_XBIN,       /* eXtended BIN (binary screen snapshot) */
     RETRO_FMT_RIP,        /* RIPscrip vector script */
     RETRO_FMT_CAST,       /* asciicast v2 (NDJSON timeline) */
-    RETRO_FMT_VT          /* VT100 stream, played as animation */
+    RETRO_FMT_VT,         /* VT100 stream, played as animation */
+    RETRO_FMT_DUR         /* Durdraw .dur (gzip JSON frame animation) */
 } RetroFormat;
 
 /* ------------------------------------------------------------------ */

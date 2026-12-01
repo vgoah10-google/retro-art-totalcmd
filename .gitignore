@@ -39,3 +39,8 @@ Thumbs.db
 # Python
 __pycache__/
 *.pyc
+
+# Third-party research references (not shipped)
+/Ascii-Motion/
+/iNFekt-64bit-Portable/
+/durdraw/
