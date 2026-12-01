@@ -206,27 +206,31 @@ static BOOL buildRaster(HWND hwnd, VIEW* v) {
     const uint8_t* px = retro_get_pixels(v->core);
     if (w <= 0 || h <= 0 || !px) return FALSE;
 
-    freeRaster(v);
-
-    HDC screen = GetDC(hwnd);
-    v->memDC = CreateCompatibleDC(screen);
-    BITMAPINFO bi;
-    memset(&bi, 0, sizeof(bi));
-    bi.bmiHeader.biSize        = sizeof(bi.bmiHeader);
-    bi.bmiHeader.biWidth       = w;
-    bi.bmiHeader.biHeight      = -h;      /* top-down */
-    bi.bmiHeader.biPlanes      = 1;
-    bi.bmiHeader.biBitCount    = 32;
-    bi.bmiHeader.biCompression = BI_RGB;
-    v->memBmp = CreateDIBSection(v->memDC, &bi, DIB_RGB_COLORS, &v->bmpBits, NULL, 0);
-    if (!v->memBmp) { ReleaseDC(hwnd, screen); return FALSE; }
-    v->oldBmp = (HBITMAP)SelectObject(v->memDC, v->memBmp);
-    v->bmpW = w;
-    v->bmpH = h;
+    /* Reuse the DIB across frames (only rebuild when the size changes);
+       per-frame CreateDIBSection on a large canvas (e.g. 32 MB) causes
+       allocation churn, stutter and visible flicker. */
+    if (!v->memDC || v->bmpW != w || v->bmpH != h) {
+        freeRaster(v);
+        HDC screen = GetDC(hwnd);
+        v->memDC = CreateCompatibleDC(screen);
+        BITMAPINFO bi;
+        memset(&bi, 0, sizeof(bi));
+        bi.bmiHeader.biSize        = sizeof(bi.bmiHeader);
+        bi.bmiHeader.biWidth       = w;
+        bi.bmiHeader.biHeight      = -h;      /* top-down */
+        bi.bmiHeader.biPlanes      = 1;
+        bi.bmiHeader.biBitCount    = 32;
+        bi.bmiHeader.biCompression = BI_RGB;
+        v->memBmp = CreateDIBSection(v->memDC, &bi, DIB_RGB_COLORS, &v->bmpBits, NULL, 0);
+        if (!v->memBmp) { ReleaseDC(hwnd, screen); return FALSE; }
+        v->oldBmp = (HBITMAP)SelectObject(v->memDC, v->memBmp);
+        v->bmpW = w;
+        v->bmpH = h;
+        ReleaseDC(hwnd, screen);
+    }
 
     /* Copy core BGRA -> DIB BGRA (both are 32bpp BGRA). */
     memcpy(v->bmpBits, px, (size_t)w * h * 4);
-    ReleaseDC(hwnd, screen);
     return TRUE;
 }
 
@@ -630,7 +634,7 @@ static LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPara
             int t = retro_tick(v->core, dt * v->speed);
             if (t) {
                 buildRaster(hwnd, v);
-                InvalidateRect(hwnd, NULL, TRUE);
+                InvalidateRect(hwnd, NULL, FALSE);   /* back buffer covers all; no erase -> no flicker */
             }
             /* 2 = stream finished: stop on the last frame, button back to play. */
             if (t == 2) {
