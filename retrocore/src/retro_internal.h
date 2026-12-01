@@ -31,6 +31,7 @@ struct RetroTerm {
     int bold = 0;
     int wrapCols = 80;           /* terminal width used for autowrap */
     int charset = 0;             /* G0 charset: 0=ASCII, 1=DEC special graphics */
+    std::vector<uint8_t> pending; /* partial ESC/CSI sequence carried across feeds */
 };
 
 /* Format detection result. */

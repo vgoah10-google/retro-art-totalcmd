@@ -168,31 +168,40 @@ int retro_ansi_feed(RetroTerm* t, std::vector<RetroCell>& grid,
                     const uint8_t* data, size_t len) {
     if (!t || !data) return 0;
 
+    /* Carry any partial ESC/CSI sequence from the previous feed across, so a
+       command split at a feed boundary (e.g. ESC[2;24 + H across two ticks of
+       a streamed .vt) is not misparsed as literal text. */
+    std::vector<uint8_t> buf;
+    if (!t->pending.empty()) { buf = std::move(t->pending); }
+    buf.insert(buf.end(), data, data + len);
+    const uint8_t* p = buf.data();
+    size_t n = buf.size();
+
     int hasCR = 0;
-    for (size_t k = 0; k < len; k++) if (data[k] == 0x0D) { hasCR = 1; break; }
+    for (size_t k = 0; k < n; k++) if (p[k] == 0x0D) { hasCR = 1; break; }
 
     size_t i = 0;
-    while (i < len) {
-        uint8_t b = data[i];
+    while (i < n) {
+        uint8_t b = p[i];
 
         /* CSI: ESC [ ... */
-        if (b == 0x1B && i + 1 < len && data[i + 1] == '[') {
+        if (b == 0x1B && i + 1 < n && p[i + 1] == '[') {
             int params[16];
             int np = 0, pv = 0, any = 0;
             size_t j = i + 2;
-            while (j < len && data[j] >= '0' && data[j] <= '9') {
-                pv = pv * 10 + (data[j] - '0'); any = 1; j++;
+            while (j < n && p[j] >= '0' && p[j] <= '9') {
+                pv = pv * 10 + (p[j] - '0'); any = 1; j++;
             }
-            while (j < len && data[j] == ';') {
+            while (j < n && p[j] == ';') {
                 if (np < 16) params[np++] = pv;
                 pv = 0; any = 0; j++;
-                while (j < len && data[j] >= '0' && data[j] <= '9') {
-                    pv = pv * 10 + (data[j] - '0'); any = 1; j++;
+                while (j < n && p[j] >= '0' && p[j] <= '9') {
+                    pv = pv * 10 + (p[j] - '0'); any = 1; j++;
                 }
             }
-            while (j < len && (data[j] == '?' || data[j] == '>' || data[j] == '=')) j++;
-            if (j >= len) break;
-            uint8_t fin = data[j];
+            while (j < n && (p[j] == '?' || p[j] == '>' || p[j] == '=')) j++;
+            if (j >= n) { t->pending.assign(p + i, p + n); break; }
+            uint8_t fin = p[j];
 
 #define TPARAM(k, dflt) ((k) < np ? params[k] : ((k) == np ? (any ? pv : (dflt)) : (dflt)))
 
@@ -239,18 +248,24 @@ int retro_ansi_feed(RetroTerm* t, std::vector<RetroCell>& grid,
 
         /* Charset designators: ESC ( 0 = DEC special graphics, others = ASCII. */
         if (b == 0x1B) {
+            size_t start = i;
             i++;
-            if (i < len) {
-                uint8_t nx = data[i];
+            if (i < n) {
+                uint8_t nx = p[i];
                 if (nx == '(' || nx == ')') {
                     i++;
-                    if (i < len) {
-                        uint8_t cs = data[i];
-                        t->charset = (nx == '(' && cs == '0') ? 1 : 0;
+                    if (i < n) {
+                        t->charset = (p[i] == '0') ? 1 : 0;
+                    } else {
+                        t->pending.assign(p + start, p + n); /* ESC(x at end: carry */
+                        break;
                     }
                 } else {
                     i++; /* unknown ESC seq */
                 }
+            } else {
+                t->pending.assign(p + start, p + n); /* lone ESC at end: carry */
+                break;
             }
             continue;
         }

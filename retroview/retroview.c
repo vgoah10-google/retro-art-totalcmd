@@ -172,6 +172,7 @@ typedef struct {
     /* Toolbar */
     HWND    btnOut, btnReset, btnIn, btnFit;
     HWND    btnStart, btnStop, btnSpeed, seekbar;
+    int     lastSeekPos;
 
     HBRUSH  bgBrush;
 
@@ -536,7 +537,10 @@ static void updateSeek(VIEW* v) {
     if (!v->seekbar) return;
     double p = v->core ? retro_get_percent(v->core) : 0.0;
     if (p < 0) p = 0; if (p > 1) p = 1;
-    SendMessageW(v->seekbar, TBM_SETPOS, TRUE, (LPARAM)(int)(p * 1000));
+    int pos = (int)(p * 1000);
+    if (pos == v->lastSeekPos) return;   /* avoid redrawing the thumb every tick */
+    v->lastSeekPos = pos;
+    SendMessageW(v->seekbar, TBM_SETPOS, TRUE, (LPARAM)pos);
 }
 
 /* ------------------------------------------------------------------ */
@@ -634,7 +638,13 @@ static LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPara
             int t = retro_tick(v->core, dt * v->speed);
             if (t) {
                 buildRaster(hwnd, v);
-                InvalidateRect(hwnd, NULL, FALSE);   /* back buffer covers all; no erase -> no flicker */
+                /* Invalidate only the content area (below the toolbar).
+                   Invalidating the whole client also redraws the toolbar
+                   background every frame, which makes the play button and
+                   the seek bar flicker. */
+                RECT rr; GetClientRect(hwnd, &rr);
+                if (rr.bottom > TOOLBAR_H) rr.top = TOOLBAR_H;
+                InvalidateRect(hwnd, &rr, FALSE);
             }
             /* 2 = stream finished: stop on the last frame, button back to play. */
             if (t == 2) {
