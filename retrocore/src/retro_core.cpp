@@ -555,15 +555,41 @@ static void rasterize(RetroContext* c) {
                 }
             }
             /* glyph */
-            for (int yy = 0; yy < c->fontH; yy++) {
-                uint8_t bits = c->font[yy + cell.code * c->fontH];
-                for (int xx = 0; xx < 8; xx++) {
-                    if (bits & (0x80 >> xx)) {
-                        size_t idx = (size_t)((py + yy) * w + (px + xx)) * 4;
-                        c->pixels[idx + 0] = fgc.b;
-                        c->pixels[idx + 1] = fgc.g;
-                        c->pixels[idx + 2] = fgc.r;
-                        c->pixels[idx + 3] = 255;
+            /* Codepoints >= 0x100 are direct Unicode (DEC scan lines
+               U+23BA-23BD, U+2500 box); 0x00-0xFF index the CP437 font.
+               NOTE: the DEC scan lines (0x23BA-0x23BD) are BELOW 0x2500, so
+               the threshold must be 0x100, not 0x2500, or they fall into the
+               font branch and index far past the 256-entry font (segfault). */
+            if (cell.code >= 0x100) {
+                int y0, y1;
+                switch (cell.code) {
+                    case 0x23BA: y0 = 0; y1 = 3; break;    /* ⎺ top */
+                    case 0x23BB: y0 = 0; y1 = 7; break;    /* ⎻ upper */
+                    case 0x2500: y0 = 7; y1 = 8; break;    /* ─ center */
+                    case 0x23BC: y0 = 8; y1 = 15; break;   /* ⎼ lower */
+                    case 0x23BD: y0 = 12; y1 = 15; break;  /* ⎽ bottom */
+                    default: y0 = 7; y1 = 8; break;
+                }
+                for (int yy = y0; yy <= y1; yy++) {
+                    uint8_t* prow = &c->pixels[(size_t)(py + yy) * w * 4];
+                    for (int xx = 0; xx < c->fontW; xx++) {
+                        size_t idx = (size_t)(px + xx) * 4;
+                        prow[idx + 0] = fgc.b; prow[idx + 1] = fgc.g;
+                        prow[idx + 2] = fgc.r; prow[idx + 3] = 255;
+                    }
+                }
+            } else {
+                /* CP437 glyph from the embedded bitmap font. */
+                for (int yy = 0; yy < c->fontH; yy++) {
+                    uint8_t bits = c->font[yy + cell.code * c->fontH];
+                    for (int xx = 0; xx < 8; xx++) {
+                        if (bits & (0x80 >> xx)) {
+                            size_t idx = (size_t)((py + yy) * w + (px + xx)) * 4;
+                            c->pixels[idx + 0] = fgc.b;
+                            c->pixels[idx + 1] = fgc.g;
+                            c->pixels[idx + 2] = fgc.r;
+                            c->pixels[idx + 3] = 255;
+                        }
                     }
                 }
             }
@@ -1029,8 +1055,24 @@ size_t retro_export_text(const RetroContext* c, char* out, size_t outcap,
 
     for (int r = start; r < end; r++) {
         for (int col = 0; col < c->cols; col++) {
-            const RetroCell& cell = c->grid[(size_t)r * c->cols + col];
-            append_char(buf, unicode[cell.code]);
+            size_t gi = (size_t)r * c->cols + col;
+            if (gi >= c->grid.size()) break;
+            const RetroCell& cell = c->grid[gi];
+            /* Codepoints >= 0x100 are direct Unicode (DEC scan lines
+               U+23BA-23BD are BELOW U+2500, so the threshold is 0x100). */
+            if (cell.code >= 0x100) {
+                /* Unicode box/half-block glyph: emit its UTF-8 encoding so
+                   DEC scan-line heights (the bullet's varying line heights)
+                   survive text export. */
+                char u[4];
+                u[0] = (char)(0xE0 | (cell.code >> 12));
+                u[1] = (char)(0x80 | ((cell.code >> 6) & 0x3F));
+                u[2] = (char)(0x80 | (cell.code & 0x3F));
+                u[3] = '\0';
+                append_char(buf, u);
+            } else {
+                append_char(buf, unicode[cell.code]);
+            }
         }
         if (r + 1 < end) buf += '\n';
     }

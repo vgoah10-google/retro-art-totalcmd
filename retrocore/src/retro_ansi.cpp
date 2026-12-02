@@ -61,8 +61,11 @@ static int grid_grow(std::vector<RetroCell>& grid, int* cols, int* rows,
     return 1;
 }
 
-/* DEC special graphics (VT100 alt charset) -> CP437 glyph. */
-static uint8_t dec_graphics(uint8_t c) {
+/* DEC special graphics (VT100 alt charset) -> glyph. Values >= 0x2500 are
+   Unicode box/half-block characters (rendered directly); the DEC horizontal
+   scan lines (o p q r s) map to the half-block heights U+23BA-23BD so the
+   bullet's varying line heights survive rasterization. */
+static uint32_t dec_graphics(uint8_t c) {
     switch (c) {
         case 0x60: return 0x04; /* diamond */
         case 0x61: return 0xB1; /* checkerboard */
@@ -79,11 +82,11 @@ static uint8_t dec_graphics(uint8_t c) {
         case 0x6C: return 0xDA; /* upper-left */
         case 0x6D: return 0xC0; /* upper-right */
         case 0x6E: return 0xC5; /* cross */
-        case 0x6F: return 0xC4; /* horizontal scan line 1 */
-        case 0x70: return 0xC4; /* horizontal scan line 3 */
-        case 0x71: return 0xC4; /* horizontal line */
-        case 0x72: return 0xC4; /* horizontal scan line 7 */
-        case 0x73: return 0xC4; /* horizontal scan line 9 */
+        case 0x6F: return 0x23BA; /* horizontal scan line 1 -> top half-block */
+        case 0x70: return 0x23BB; /* horizontal scan line 3 -> upper half-block */
+        case 0x71: return 0x2500; /* horizontal line -> center */
+        case 0x72: return 0x23BC; /* horizontal scan line 7 -> lower half-block */
+        case 0x73: return 0x23BD; /* horizontal scan line 9 -> bottom half-block */
         case 0x74: return 0xC3; /* tee down */
         case 0x75: return 0xB4; /* tee up */
         case 0x76: return 0xC1; /* tee right */
@@ -100,7 +103,7 @@ static uint8_t dec_graphics(uint8_t c) {
 }
 
 static void put_cell(RetroTerm* t, std::vector<RetroCell>& grid,
-                     int* cols, int* rows, int x, int y, uint8_t code) {
+                     int* cols, int* rows, int x, int y, uint32_t code) {
     if (t->charset == 1) code = dec_graphics(code);
     if (x < 0 || y < 0) return;
     if (y >= *rows || x >= *cols) {

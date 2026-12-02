@@ -13,9 +13,11 @@
 #include "retro_core.h"
 
 /* One character cell. fg/bg are palette indices (0..15), or -1 to mean
-   "use the document default". code is a CP437 glyph index (0..255). */
+   "use the document default". code is a glyph index: values < 0x2500 are
+   CP437 glyphs (0..255); values >= 0x2500 are Unicode box/half-block
+   characters rendered directly (e.g. U+23BA-23BD for DEC scan lines). */
 struct RetroCell {
-    uint8_t code;
+    uint32_t code;
     uint16_t fg;
     uint16_t bg;
 };
