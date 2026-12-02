@@ -170,15 +170,11 @@ int main(int argc, char** argv) {
             /* Has explicit 0x1A frame separators: seek by frame. */
             retro_seek_frame(ctx, (int)timeSec);
         } else {
-            /* Raw VT stream (no frame markers): seek by fraction of the
-               timeline. We treat --time as seconds and scale to the stream
-               using the ~60 s default duration; use a simple 1/3 offset so
-               the initial view shows drawn content rather than the (often
-               blank) very start or the trailing clear-screen. */
-            double frac = timeSec / 60.0;
-            if (frac < 0) frac = 0;
-            if (frac > 1) frac = 1;
-            retro_seek_percent(ctx, frac);
+            /* Raw VT stream (no frame markers): feed ticks up to timeSec.
+               (Previously scaled by a hard-coded /60 duration, which missed
+               content — e.g. the bullet trail — that appears at a different
+               point in the stream than timeSec/60.) */
+            for (double t = 0; t < timeSec; t += 0.1) retro_tick(ctx, 0.1);
         }
     }
     for (int i = 0; i < advanceTicks; i++) {
