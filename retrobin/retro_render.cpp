@@ -134,6 +134,7 @@ static int write_png(const char* path, const uint8_t* rgba, int w, int h) {
 
 /* ------------------------------------------------------------------ */
 int main(int argc, char** argv) {
+    setbuf(stderr, NULL);
     if (argc < 2) {
         fprintf(stderr, "usage: retro_render <file> [--width N] [--crop-y N] [--crop-h N] [--out f.png] [--mode text] [--skip N --lines M] [--time T] [--probe]\n");
         return 1;
