@@ -1,0 +1,56 @@
+- main [ref=e4]:
+  - generic [ref=e6]:
+    - link "发起新对话" [ref=e7] [cursor=pointer]:
+      - /url: /
+      - generic [ref=e10]: Gemini
+    - text: side_nav_expand
+  - generic [ref=e12]:
+    - region "侧边导航栏" [ref=e13]:
+      - generic [ref=e15]:
+        - generic [ref=e16]:
+          - button "搜索对话内容" [ref=e18] [cursor=pointer]:
+            - img [aria-hidden] [ref=e20]: search
+          - button "关闭边栏" [expanded] [ref=e23] [cursor=pointer]:
+            - img [aria-hidden] [ref=e25]: side_nav
+        - generic [ref=e27]:
+          - generic [ref=e28]:
+            - navigation "主要操作菜单" [ref=e29]:
+              - link "发起新对话" [ref=e31] [cursor=pointer]:
+                - /url: /app
+                - img [aria-hidden] [ref=e34]: gemini_chat
+            - text: search features schedule school
+          - generic [ref=e39]:
+            - text: features schedule school more_horiz
+            - progressbar "正在加载 Gem 和近期对话" [ref=e41]
+          - group [ref=e56]:
+            - generic [ref=e58]:
+              - link "Google 账号" [ref=e59] [cursor=pointer]:
+                - /url: https://accounts.google.com/SignOutOptions?continue=https://gemini.google.com
+              - button "设置" [ref=e65] [cursor=pointer]:
+                - img [aria-hidden] [ref=e67]: settings
+    - generic [ref=e74]:
+      - heading "需要我为你做些什么？" [level=1] [ref=e89]
+      - generic [ref=e92]:
+        - status [ref=e93]
+        - generic:
+          - button [aria-hidden]:
+            - generic:
+              - img [aria-hidden]: arrow_downward
+        - generic [ref=e96]:
+          - button "上传和工具" [ref=e102] [cursor=pointer]:
+            - img [aria-hidden] [ref=e104]: plus
+          - textbox "为 Gemini 输入提示" [active] [ref=e111]:
+            - text: 问问 Gemini
+            - paragraph [ref=e112]
+          - button "语音输入 (^⇧D)" [ref=e119] [cursor=pointer]:
+            - img [aria-hidden] [ref=e121]: mic
+        - paragraph [ref=e125]
+  - generic [ref=e128]:
+    - button "下载应用" [ref=e131]:
+      - generic [ref=e133]:
+        - img [aria-hidden] [ref=e136]: download
+        - generic [ref=e137]: 下载应用
+    - generic [ref=e139]:
+      - generic: play_arrow
+      - button "开启临时对话" [ref=e143] [cursor=pointer]:
+        - img [aria-hidden] [ref=e145]: gemini_chat_temp

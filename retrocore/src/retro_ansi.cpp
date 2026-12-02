@@ -256,6 +256,7 @@ int retro_ansi_feed(RetroTerm* t, std::vector<RetroCell>& grid,
                     i++;
                     if (i < n) {
                         t->charset = (p[i] == '0') ? 1 : 0;
+                        i++;   /* consume the charset byte (B/0/A/...) */
                     } else {
                         t->pending.assign(p + start, p + n); /* ESC(x at end: carry */
                         break;
