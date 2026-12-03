@@ -687,10 +687,14 @@ static void dtb_align(DTB* b) {
    Fit checkbox, Speed input, OK / Cancel. */
 static HGLOBAL buildSettingsTemplate(void) {
     int cap = 2048;
-    HGLOBAL hg = GlobalAlloc(GMEM_MOVEABLE | GMEM_ZEROINIT, (SIZE_T)cap);
+    /* GMEM_FIXED, not GMEM_MOVEABLE: showSettings() casts the returned handle
+       straight to a DLGTEMPLATE* pointer. A movable handle must be locked to
+       be dereferenced (and stays invalid after GlobalUnlock), so casting it
+       would hand the dialog a bogus pointer and CreateDialogIndirectParam
+       would fail silently. With GMEM_FIXED the handle IS a stable address. */
+    HGLOBAL hg = GlobalAlloc(GMEM_FIXED | GMEM_ZEROINIT, (SIZE_T)cap);
     if (!hg) return NULL;
-    DTB b; b.hMem = hg; b.p = (BYTE*)GlobalLock(hg); b.used = 0;
-    if (!b.p) { GlobalFree(hg); return NULL; }
+    DTB b; b.hMem = hg; b.p = (BYTE*)hg; b.used = 0;
 
     DWORD style = WS_POPUP | WS_CAPTION | WS_SYSMENU | DS_MODALFRAME | DS_SETFONT;
     dtb_dword(&b, style);
@@ -735,8 +739,8 @@ static HGLOBAL buildSettingsTemplate(void) {
             BTN, L"Cancel");
     #undef ADDITEM
 
-    GlobalUnlock(hg);
-    (void)cap;
+    /* No GlobalUnlock/GlobalLock pairing: GMEM_FIXED memory is addressable
+       directly via the handle. showSettings() frees it with GlobalFree. */
     return hg;
 }
 
