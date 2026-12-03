@@ -48,6 +48,10 @@ struct RetroTerm {
     uint8_t attr = 0;            /* current RETRO_ATTR_* from SGR */
     int wrapCols = 80;           /* terminal width used for autowrap */
     int charset = 0;             /* G0 charset: 0=ASCII, 1=DEC special graphics */
+    /* True DEC double rendering: when on, the cursor advances 2 cells per
+       character on double-width / double-height rows (so scaled glyphs don't
+       overlap). Mirrors RetroContext::decDouble; propagated on term reset. */
+    int decDouble = 0;
     /* Scroll region (DECSTBM), 0-based inclusive row bounds. Defaults to the
        full screen; set by ESC[r. linefeed/RI scroll only within this band. */
     int scrollTop = 0, scrollBot = 0x7fffffff;

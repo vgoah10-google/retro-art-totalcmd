@@ -138,6 +138,22 @@ size_t retro_export_text(const RetroContext* ctx, char* out, size_t outcap,
 int retro_get_cell(const RetroContext* ctx, int col, int row,
                    uint8_t* code, uint8_t* fg, uint8_t* bg);
 
+/* ------------------------------------------------------------------ */
+/* Rendering options                                                   */
+/* ------------------------------------------------------------------ */
+
+/* Enable true DEC double-width / double-height rendering (default off).
+   When off (0), DEC line attributes (ESC # 3/4/6) are ignored and each
+   character is drawn in a single cell, matching theattyr's vt100 crate.
+   When on (non-zero), characters on double-width lines are drawn 2 cells
+   wide and double-height lines are drawn 2x tall, split across the
+   top/bottom row pair. Call before/after loading; takes effect on next
+   render (tick / seek / rebuild). */
+void retro_set_dec_double(RetroContext* ctx, int enable);
+
+/* Returns non-zero if true DEC double rendering is enabled. */
+int retro_get_dec_double(const RetroContext* ctx);
+
 #ifdef __cplusplus
 }
 #endif
