@@ -13,13 +13,18 @@
 #include "retro_core.h"
 
 /* One character cell. fg/bg are palette indices (0..15), or -1 to mean
-   "use the document default". code is a glyph index: values < 0x2500 are
-   CP437 glyphs (0..255); values >= 0x2500 are Unicode box/half-block
-   characters rendered directly (e.g. U+23BA-23BD for DEC scan lines). */
+   "use the document default". code is a glyph index: values < 0x100 are
+   CP437 glyphs (0..255); values >= 0x100 are Unicode box/half-block
+   characters rendered directly (e.g. U+23BA-23BD for DEC scan lines).
+   attr is a bitmask of RETRO_ATTR_* (reverse video, underline, blink). */
+#define RETRO_ATTR_REVERSE   0x01
+#define RETRO_ATTR_UNDERLINE 0x02
+#define RETRO_ATTR_BLINK     0x04
 struct RetroCell {
     uint32_t code;
     uint16_t fg;
     uint16_t bg;
+    uint8_t attr;
 };
 
 struct RetroRGB { uint8_t r, g, b; };
@@ -31,8 +36,15 @@ struct RetroTerm {
     uint8_t fg = 7, bg = 0;      /* current SGR palette indices */
     uint8_t defFg = 7, defBg = 0;
     int bold = 0;
+    uint8_t attr = 0;            /* current RETRO_ATTR_* from SGR */
     int wrapCols = 80;           /* terminal width used for autowrap */
     int charset = 0;             /* G0 charset: 0=ASCII, 1=DEC special graphics */
+    /* Scroll region (DECSTBM), 0-based inclusive row bounds. Defaults to the
+       full screen; set by ESC[r. linefeed/RI scroll only within this band. */
+    int scrollTop = 0, scrollBot = 0x7fffffff;
+    int originMode = 0;          /* DECOM (?6): CUP coords relative to scrollTop */
+    int fixed = 0;               /* 1 = fixed screen that scrolls (VT animation);
+                                    0 = growable canvas (NFO/ANS static). */
     std::vector<uint8_t> pending; /* partial ESC/CSI sequence carried across feeds */
 };
 

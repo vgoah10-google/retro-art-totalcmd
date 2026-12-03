@@ -41,6 +41,7 @@ struct RetroContext {
     /* Document model */
     int cols = 0, rows = 0;
     int fixedCols = 0, fixedRows = 0;  /* locked canvas size (animations) */
+    bool isFixedScreen = false;        /* VT scroll-region animation (80x24 viewport) */
     int fontW = 8, fontH = 16;
     bool iceColors = false;
     bool ninePixel = false;
@@ -109,6 +110,30 @@ RetroKind retro_sniff(const uint8_t* data, size_t len) {
     if (data[0] == '[' || (len >= 4 && data[0] == ' ' && data[1] == '{'))
         return RetroKind::Cast;
     return RetroKind::Ans; /* ANS / NFO both go through the ANSI state machine */
+}
+
+/* Does this raw byte stream use DECSTBM scroll regions (ESC[...r) or RI
+   reverse-index (ESC M)? Such streams are fixed-size scrolling terminal
+   animations (bambi.vt, xmas.large) even when the file extension is not
+   .vt, so they must play as animations and render on a fixed viewport. */
+static int stream_uses_scrolling(const uint8_t* d, size_t n) {
+    size_t i = 0;
+    while (i + 1 < n) {
+        if (d[i] == 0x1B) {
+            if (d[i + 1] == 'M') return 1;                 /* RI */
+            if (d[i + 1] == '[') {
+                size_t j = i + 2;
+                while (j < n && !(d[j] >= 0x40 && d[j] <= 0x7e)) j++;
+                if (j < n && d[j] == 'r') return 1;        /* DECSTBM */
+                i = (j < n) ? j : n;
+                continue;
+            }
+            i += 2;
+            continue;
+        }
+        i++;
+    }
+    return 0;
 }
 
 /* ------------------------------------------------------------------ */
@@ -491,9 +516,27 @@ static int parse_ans_anim(RetroContext* c, const uint8_t* data, size_t len,
    incrementally (cursor moves + overwrites) and may grow the terminal past the
    initial 25x80; we dry-run the whole stream once to find the final size and
    keep it fixed from then on, and pre-size the grid so feeding never re-grows
-   it (which is what made the canvas change during playback). */
+   it (which is what made the canvas change during playback).
+
+   Streams that use DECSTBM scroll regions / RI are instead a FIXED terminal
+   viewport (default 80x24) that scrolls: the canvas is the screen, not the
+   full extents the cursor ever touched. */
 static void fix_anim_canvas(RetroContext* c) {
     if (c->stream.empty()) return;
+
+    if (stream_uses_scrolling(c->stream.data(), c->stream.size())) {
+        /* Standard VT100 viewport. theattyr renders these at the terminal's
+           real size; 80x24 is the canonical VT art screen and matches the
+           max row/col these files reference. */
+        int fc = 80, fr = 24;
+        c->fixedCols = fc; c->fixedRows = fr;
+        c->cols = fc; c->rows = fr;
+        c->term.fixed = 1;
+        c->isFixedScreen = true;
+        c->grid.assign((size_t)fc * fr, RetroCell{32, 15, 0, 0});
+        return;
+    }
+
     std::vector<RetroCell> g;
     int gc = 0, gr = 0;
     RetroTerm t;
@@ -512,7 +555,7 @@ static void fix_anim_canvas(RetroContext* c) {
     c->rows = fr;
     /* Pre-size the grid so feeding never triggers grid_grow (which would
        change cols/rows and hence the canvas size mid-playback). */
-    c->grid.assign((size_t)fc * fr, RetroCell{32, 15, 0});
+    c->grid.assign((size_t)fc * fr, RetroCell{32, 15, 0, 0});
 }
 
 /* ------------------------------------------------------------------ */
@@ -540,8 +583,12 @@ static void rasterize(RetroContext* c) {
             RetroRGB fgv;
             if (cell.fg >= 256) fgv = c->artFg;          /* NFO art colour */
             else fgv = c->palette[cell.fg & 255];
-            const RetroRGB& fgc = fgv;
-            const RetroRGB& bgc = c->palette[cell.bg & 255];
+            RetroRGB fgc = fgv;
+            RetroRGB bgc = c->palette[cell.bg & 255];
+            /* Reverse video (SGR 7): swap foreground and background. */
+            if (cell.attr & RETRO_ATTR_REVERSE) {
+                RetroRGB tmp = fgc; fgc = bgc; bgc = tmp;
+            }
             int px = cx * c->fontW;
             int py = ry * c->fontH;
 
@@ -591,6 +638,15 @@ static void rasterize(RetroContext* c) {
                             c->pixels[idx + 3] = 255;
                         }
                     }
+                }
+            }
+            /* Underline (SGR 4): draw a line across the bottom of the cell. */
+            if (cell.attr & RETRO_ATTR_UNDERLINE) {
+                uint8_t* prow = &c->pixels[(size_t)(py + c->fontH - 1) * w * 4];
+                for (int xx = 0; xx < c->fontW; xx++) {
+                    size_t idx = (size_t)(px + xx) * 4;
+                    prow[idx + 0] = fgc.b; prow[idx + 1] = fgc.g;
+                    prow[idx + 2] = fgc.r; prow[idx + 3] = 255;
                 }
             }
         }
@@ -671,6 +727,9 @@ int retro_load_memory(RetroContext* c, const uint8_t* data, size_t len,
         if (kind == RetroKind::Nfo) isAnim = false;
         /* VT streams are timeline recordings: always play as animation. */
         if (hint == RETRO_FMT_VT) isAnim = true;
+        /* Scroll-region / RI streams are fixed-screen terminal animations
+           even without a .vt extension (e.g. xmas.large). */
+        if (!isAnim && stream_uses_scrolling(data, dataLen)) isAnim = true;
 
         if (isAnim) { ok = parse_ans_anim(c, data, dataLen, &sauce); if (ok) fix_anim_canvas(c); }
         else ok = parse_ans_static(c, data, dataLen, &sauce, kind == RetroKind::Nfo);
@@ -908,13 +967,14 @@ void retro_seek_percent(RetroContext* c, double percent) {
     c->term = RetroTerm();
     c->term.defFg = 15; c->term.defBg = 0;
     c->term.fg = c->term.defFg; c->term.bg = c->term.defBg;
+    if (c->isFixedScreen) c->term.fixed = 1;
     /* Keep the locked canvas size (from fix_anim_canvas) so the canvas does
        not change during playback; pre-size the grid so feeding is safe. */
     c->grid.clear();
     if (c->fixedCols > 0 && c->fixedRows > 0) {
         c->cols = c->fixedCols;
         c->rows = c->fixedRows;
-        c->grid.assign((size_t)c->cols * c->rows, RetroCell{32, 15, 0});
+        c->grid.assign((size_t)c->cols * c->rows, RetroCell{32, 15, 0, 0});
     }
     int gc = 0, gr = 0;
     retro_ansi_feed(&c->term, c->grid, &gc, &gr,
@@ -998,11 +1058,12 @@ void retro_seek_frame(RetroContext* c, int frame) {
     c->term = RetroTerm();
     c->term.defFg = 15; c->term.defBg = 0;
     c->term.fg = c->term.defFg; c->term.bg = c->term.defBg;
+    if (c->isFixedScreen) c->term.fixed = 1;
     c->grid.clear();
     if (c->fixedCols > 0 && c->fixedRows > 0) {
         c->cols = c->fixedCols;
         c->rows = c->fixedRows;
-        c->grid.assign((size_t)c->cols * c->rows, RetroCell{32, 15, 0});
+        c->grid.assign((size_t)c->cols * c->rows, RetroCell{32, 15, 0, 0});
     }
     int gc = 0, gr = 0;
     retro_ansi_feed(&c->term, c->grid, &gc, &gr,
