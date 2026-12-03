@@ -42,6 +42,9 @@ struct RetroContext {
     int cols = 0, rows = 0;
     int fixedCols = 0, fixedRows = 0;  /* locked canvas size (animations) */
     bool isFixedScreen = false;        /* VT scroll-region animation (80x24 viewport) */
+    /* Per-row DEC line attribute (0=normal, 3=DH top, 4=DH bottom, 6=DW),
+       parallel to grid rows. Set by ESC # 3/4/6 and consumed by rasterize. */
+    std::vector<uint8_t> lineAttr;
     int fontW = 8, fontH = 16;
     bool iceColors = false;
     bool ninePixel = false;
@@ -565,8 +568,9 @@ static void rasterize(RetroContext* c) {
     if (c->cols <= 0 || c->rows <= 0) { c->pixels.clear(); return; }
     if (c->grid.size() < (size_t)c->cols * c->rows)
         c->grid.resize((size_t)c->cols * c->rows, RetroCell{32, 15, 0});
-    int w = c->cols * c->fontW;
-    int h = c->rows * c->fontH;
+    const int fw = c->fontW, fh = c->fontH;
+    int w = c->cols * fw;
+    int h = c->rows * fh;
     c->pixels.assign((size_t)w * h * 4, 0);
 
     for (int y = 0; y < h; y++) {
@@ -577,73 +581,91 @@ static void rasterize(RetroContext* c) {
         }
     }
 
+    /* Per-cell colours with reverse video (SGR 7) applied. */
+    auto cell_colors = [&](const RetroCell& cell, RetroRGB& fgc, RetroRGB& bgc) {
+        fgc = (cell.fg >= 256) ? c->artFg : c->palette[cell.fg & 255];
+        bgc = c->palette[cell.bg & 255];
+        if (cell.attr & RETRO_ATTR_REVERSE) { RetroRGB t = fgc; fgc = bgc; bgc = t; }
+    };
+
+    /* Pass 1: backgrounds. Kept separate from glyphs so a double-width /
+       double-height glyph (which spans into the next column/row) is not
+       erased by a neighbouring cell's background painted afterwards. */
     for (int ry = 0; ry < c->rows; ry++) {
         for (int cx = 0; cx < c->cols; cx++) {
             const RetroCell& cell = c->grid[(size_t)ry * c->cols + cx];
-            RetroRGB fgv;
-            if (cell.fg >= 256) fgv = c->artFg;          /* NFO art colour */
-            else fgv = c->palette[cell.fg & 255];
-            RetroRGB fgc = fgv;
-            RetroRGB bgc = c->palette[cell.bg & 255];
-            /* Reverse video (SGR 7): swap foreground and background. */
-            if (cell.attr & RETRO_ATTR_REVERSE) {
-                RetroRGB tmp = fgc; fgc = bgc; bgc = tmp;
-            }
-            int px = cx * c->fontW;
-            int py = ry * c->fontH;
-
-            /* background */
-            for (int yy = 0; yy < c->fontH; yy++) {
+            RetroRGB fgc, bgc; cell_colors(cell, fgc, bgc);
+            int px = cx * fw, py = ry * fh;
+            for (int yy = 0; yy < fh; yy++) {
                 uint8_t* prow = &c->pixels[(size_t)(py + yy) * w * 4];
-                for (int xx = 0; xx < c->fontW; xx++) {
+                for (int xx = 0; xx < fw; xx++) {
                     size_t idx = (size_t)(px + xx) * 4;
                     prow[idx + 0] = bgc.b; prow[idx + 1] = bgc.g;
                     prow[idx + 2] = bgc.r; prow[idx + 3] = 255;
                 }
             }
-            /* glyph */
+        }
+    }
+
+    /* Pass 2: glyphs. Rendered one character per grid cell, matching theattyr
+       (tui_term draws each cell's char into one buffer cell; the vt100 crate
+       stores DEC double-width/double-height line attributes but neither scales
+       glyphs nor advances the cursor for them, so we do the same). */
+    for (int ry = 0; ry < c->rows; ry++) {
+        for (int cx = 0; cx < c->cols; cx++) {
+            const RetroCell& cell = c->grid[(size_t)ry * c->cols + cx];
+            if (cell.code == ' ' || cell.code == 0) continue;
+            RetroRGB fgc, bgc; cell_colors(cell, fgc, bgc);
+            int px = cx * fw, py = ry * fh;
+
             /* Codepoints >= 0x100 are direct Unicode (DEC scan lines
                U+23BA-23BD, U+2500 box); 0x00-0xFF index the CP437 font.
                NOTE: the DEC scan lines (0x23BA-0x23BD) are BELOW 0x2500, so
                the threshold must be 0x100, not 0x2500, or they fall into the
                font branch and index far past the 256-entry font (segfault). */
             if (cell.code >= 0x100) {
+                /* DEC horizontal scan lines: thin single lines (1/9..9/9 of
+                   the cell height), faithful to a real terminal -- NOT thick
+                   filled bars. */
                 int y0, y1;
                 switch (cell.code) {
-                    case 0x23BA: y0 = 0; y1 = 3; break;    /* ⎺ top */
-                    case 0x23BB: y0 = 0; y1 = 7; break;    /* ⎻ upper */
-                    case 0x2500: y0 = 7; y1 = 8; break;    /* ─ center */
-                    case 0x23BC: y0 = 8; y1 = 15; break;   /* ⎼ lower */
-                    case 0x23BD: y0 = 12; y1 = 15; break;  /* ⎽ bottom */
+                    case 0x23BA: y0 = 1; y1 = 2; break;    /* scan line 1 */
+                    case 0x23BB: y0 = 4; y1 = 5; break;    /* scan line 3 */
+                    case 0x2500: y0 = 7; y1 = 8; break;    /* middle */
+                    case 0x23BC: y0 = 10; y1 = 11; break;  /* scan line 7 */
+                    case 0x23BD: y0 = 13; y1 = 14; break;  /* scan line 9 */
                     default: y0 = 7; y1 = 8; break;
                 }
                 for (int yy = y0; yy <= y1; yy++) {
                     uint8_t* prow = &c->pixels[(size_t)(py + yy) * w * 4];
-                    for (int xx = 0; xx < c->fontW; xx++) {
+                    for (int xx = 0; xx < fw; xx++) {
                         size_t idx = (size_t)(px + xx) * 4;
                         prow[idx + 0] = fgc.b; prow[idx + 1] = fgc.g;
                         prow[idx + 2] = fgc.r; prow[idx + 3] = 255;
                     }
                 }
-            } else {
-                /* CP437 glyph from the embedded bitmap font. */
-                for (int yy = 0; yy < c->fontH; yy++) {
-                    uint8_t bits = c->font[yy + cell.code * c->fontH];
-                    for (int xx = 0; xx < 8; xx++) {
-                        if (bits & (0x80 >> xx)) {
-                            size_t idx = (size_t)((py + yy) * w + (px + xx)) * 4;
-                            c->pixels[idx + 0] = fgc.b;
-                            c->pixels[idx + 1] = fgc.g;
-                            c->pixels[idx + 2] = fgc.r;
-                            c->pixels[idx + 3] = 255;
-                        }
-                    }
+                continue;
+            }
+
+            /* CP437 glyph from the embedded bitmap font, one cell, unscaled. */
+            for (int yy = 0; yy < fh; yy++) {
+                uint8_t bits = c->font[yy + cell.code * fh];
+                if (!bits) continue;
+                uint8_t* prow = &c->pixels[(size_t)(py + yy) * w * 4];
+                for (int xx = 0; xx < 8; xx++) {
+                    if (!(bits & (0x80 >> xx))) continue;
+                    int dx = px + xx;
+                    if (dx < 0 || dx >= w) continue;
+                    size_t idx = (size_t)dx * 4;
+                    prow[idx + 0] = fgc.b; prow[idx + 1] = fgc.g;
+                    prow[idx + 2] = fgc.r; prow[idx + 3] = 255;
                 }
             }
-            /* Underline (SGR 4): draw a line across the bottom of the cell. */
+
+            /* Underline (SGR 4): a line across the bottom of the cell. */
             if (cell.attr & RETRO_ATTR_UNDERLINE) {
-                uint8_t* prow = &c->pixels[(size_t)(py + c->fontH - 1) * w * 4];
-                for (int xx = 0; xx < c->fontW; xx++) {
+                uint8_t* prow = &c->pixels[(size_t)(py + fh - 1) * w * 4];
+                for (int xx = 0; xx < fw; xx++) {
                     size_t idx = (size_t)(px + xx) * 4;
                     prow[idx + 0] = fgc.b; prow[idx + 1] = fgc.g;
                     prow[idx + 2] = fgc.r; prow[idx + 3] = 255;
