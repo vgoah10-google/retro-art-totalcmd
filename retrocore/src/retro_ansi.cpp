@@ -414,9 +414,13 @@ int retro_ansi_feed(RetroTerm* t, std::vector<RetroCell>& grid,
         if (b < 0x20) { i++; continue; }
 
         put_cell(t, grid, gridCols, gridRows, t->cx, t->cy, b);
-        /* Advance by the character's cell width (1 for ASCII/CP437). Note: the
-           vt100 crate advances by Unicode width, NOT by the DEC double-width
-           line attribute, so DECDWL/DECDHL do NOT change cursor advance. */
+        /* Always advance 1 cell, matching theattyr/vt100 (which advances by
+           Unicode width and ignores the DEC double-width line attribute).
+           True DEC double rendering is done entirely at rasterize time, by
+           drawing a double-width/height row's characters spread out 2 cells
+           apart and scaled 2x -- so no cursor advance change is needed here
+           and retroactively-applied line attributes (ESC # written after the
+           text) still render correctly. */
         t->cx++;
         i++;
     }

@@ -144,6 +144,7 @@ int main(int argc, char** argv) {
     double timeSec = -1.0;
     int advanceTicks = 0;
     bool modeText = false, probe = false;
+    int decDouble = 0;
     const char* outPath = NULL;
     for (int i = 2; i < argc; i++) {
         if (!strcmp(argv[i], "--width") && i + 1 < argc) outW = atoi(argv[++i]);
@@ -156,6 +157,7 @@ int main(int argc, char** argv) {
         else if (!strcmp(argv[i], "--time") && i + 1 < argc) timeSec = atof(argv[++i]);
         else if (!strcmp(argv[i], "--advance") && i + 1 < argc) advanceTicks = atoi(argv[++i]);
         else if (!strcmp(argv[i], "--probe")) probe = true;
+        else if (!strcmp(argv[i], "--dec-double")) decDouble = 1;
     }
 
     RetroContext* ctx = retro_create();
@@ -164,6 +166,8 @@ int main(int argc, char** argv) {
         retro_destroy(ctx);
         return 1;
     }
+
+    retro_set_dec_double(ctx, decDouble);
 
     if (timeSec >= 0 && retro_is_animated(ctx)) {
         int frames = retro_get_frame_count(ctx);

@@ -45,6 +45,11 @@ struct RetroContext {
     /* Per-row DEC line attribute (0=normal, 3=DH top, 4=DH bottom, 6=DW),
        parallel to grid rows. Set by ESC # 3/4/6 and consumed by rasterize. */
     std::vector<uint8_t> lineAttr;
+    /* When true, DEC double-width / double-height line attributes are rendered
+       as real scaled glyphs (2x wide, and 2x tall split across the top/bottom
+       row pair). When false (default) they are ignored and each char is drawn
+       in a single cell, matching theattyr's vt100 crate. */
+    bool decDouble = false;
     int fontW = 8, fontH = 16;
     bool iceColors = false;
     bool ninePixel = false;
@@ -402,6 +407,7 @@ static int parse_cast(RetroContext* c, const uint8_t* data, size_t len) {
     c->fontW = 8; c->fontH = 16;
     c->grid.clear();
     c->term = RetroTerm();
+    c->term.decDouble = c->decDouble ? 1 : 0;
     c->animated = true;
     c->streamDur = 0.0;
     c->kind = RetroKind::Cast;
@@ -507,6 +513,7 @@ static int parse_ans_anim(RetroContext* c, const uint8_t* data, size_t len,
     c->stream.assign(data, data + len);
     c->streamPos = 0;
     c->term = RetroTerm();
+    c->term.decDouble = c->decDouble ? 1 : 0;
     c->term.defFg = 15; c->term.defBg = 0;
     c->term.fg = c->term.defFg; c->term.bg = c->term.defBg;
     c->animated = true;
@@ -588,18 +595,33 @@ static void rasterize(RetroContext* c) {
         if (cell.attr & RETRO_ATTR_REVERSE) { RetroRGB t = fgc; fgc = bgc; bgc = t; }
     };
 
+    /* Per-row DEC line attribute, read at render time (not write time) so a
+       retroactively-applied ESC # 3/4/6 (written after the row's text) still
+       takes effect. Only used when true DEC double rendering is enabled.
+       NOTE: the attribute lives on the terminal (c->term.lineAttr), written
+       by the ESC # handler during feed. */
+    auto rowLine = [&](int ry) -> uint8_t {
+        if (!c->decDouble || ry < 0 || ry >= (int)c->term.lineAttr.size()) return RETRO_LINE_NORMAL;
+        return c->term.lineAttr[ry];
+    };
+
     /* Pass 1: backgrounds. Kept separate from glyphs so a double-width /
        double-height glyph (which spans into the next column/row) is not
-       erased by a neighbouring cell's background painted afterwards. */
+       erased by a neighbouring cell's background painted afterwards. On a
+       double-width/height row each cell's background spans 2 columns. */
     for (int ry = 0; ry < c->rows; ry++) {
+        uint8_t rl = rowLine(ry);
+        int rx = (rl == RETRO_LINE_DH_TOP || rl == RETRO_LINE_DH_BOT || rl == RETRO_LINE_DW) ? 2 : 1;
         for (int cx = 0; cx < c->cols; cx++) {
             const RetroCell& cell = c->grid[(size_t)ry * c->cols + cx];
             RetroRGB fgc, bgc; cell_colors(cell, fgc, bgc);
-            int px = cx * fw, py = ry * fh;
+            int px = cx * fw * rx, py = ry * fh;
             for (int yy = 0; yy < fh; yy++) {
                 uint8_t* prow = &c->pixels[(size_t)(py + yy) * w * 4];
-                for (int xx = 0; xx < fw; xx++) {
-                    size_t idx = (size_t)(px + xx) * 4;
+                for (int xx = 0; xx < fw * rx; xx++) {
+                    int dx = px + xx;
+                    if (dx < 0 || dx >= w) continue;
+                    size_t idx = (size_t)dx * 4;
                     prow[idx + 0] = bgc.b; prow[idx + 1] = bgc.g;
                     prow[idx + 2] = bgc.r; prow[idx + 3] = 255;
                 }
@@ -607,16 +629,20 @@ static void rasterize(RetroContext* c) {
         }
     }
 
-    /* Pass 2: glyphs. Rendered one character per grid cell, matching theattyr
-       (tui_term draws each cell's char into one buffer cell; the vt100 crate
-       stores DEC double-width/double-height line attributes but neither scales
-       glyphs nor advances the cursor for them, so we do the same). */
+    /* Pass 2: glyphs. By default rendered one character per grid cell, matching
+       theattyr (tui_term draws each cell's char into one buffer cell). When
+       true DEC double rendering is enabled, a double-width / double-height
+       row's characters are drawn spread 2 cells apart (x = cx*2*fontW) and
+       scaled 2x, so the row occupies twice the width; double-height rows split
+       the glyph across the top/bottom row pair. */
     for (int ry = 0; ry < c->rows; ry++) {
+        uint8_t rl = rowLine(ry);
+        int rx = (rl == RETRO_LINE_DH_TOP || rl == RETRO_LINE_DH_BOT || rl == RETRO_LINE_DW) ? 2 : 1;
         for (int cx = 0; cx < c->cols; cx++) {
             const RetroCell& cell = c->grid[(size_t)ry * c->cols + cx];
             if (cell.code == ' ' || cell.code == 0) continue;
             RetroRGB fgc, bgc; cell_colors(cell, fgc, bgc);
-            int px = cx * fw, py = ry * fh;
+            int px = cx * fw * rx, py = ry * fh;
 
             /* Codepoints >= 0x100 are direct Unicode (DEC scan lines
                U+23BA-23BD, U+2500 box); 0x00-0xFF index the CP437 font.
@@ -638,8 +664,10 @@ static void rasterize(RetroContext* c) {
                 }
                 for (int yy = y0; yy <= y1; yy++) {
                     uint8_t* prow = &c->pixels[(size_t)(py + yy) * w * 4];
-                    for (int xx = 0; xx < fw; xx++) {
-                        size_t idx = (size_t)(px + xx) * 4;
+                    for (int xx = 0; xx < fw * rx; xx++) {
+                        int dx = px + xx;
+                        if (dx < 0 || dx >= w) continue;
+                        size_t idx = (size_t)dx * 4;
                         prow[idx + 0] = fgc.b; prow[idx + 1] = fgc.g;
                         prow[idx + 2] = fgc.r; prow[idx + 3] = 255;
                     }
@@ -647,26 +675,50 @@ static void rasterize(RetroContext* c) {
                 continue;
             }
 
-            /* CP437 glyph from the embedded bitmap font, one cell, unscaled. */
-            for (int yy = 0; yy < fh; yy++) {
+            /* CP437 glyph from the embedded bitmap font. By default one cell,
+               unscaled. When true DEC double rendering is enabled, cells on
+               double-width / double-height rows are scaled: 2x wide, and for
+               double-height the glyph is split across the top/bottom row pair
+               (top half in the DH_TOP cell, bottom half in the DH_BOT cell),
+               each 2x tall. The cursor advanced 2 columns per char, so a wide
+               glyph occupies 2*fontW px and the continuation column (code 0)
+               is skipped below. */
+            /* Horizontal scale = rx (2 on a double-width/height row). Vertical
+               split only for double-height: DH_TOP draws the glyph's top half
+               scaled 2x tall into this row, DH_BOT the bottom half. */
+            int sx = rx, ySrc0 = 0, ySrc1 = fh, yScale = 1;
+            if (rx == 2) {
+                if (rl == RETRO_LINE_DH_TOP) { ySrc0 = 0; ySrc1 = fh / 2; yScale = 2; }
+                else if (rl == RETRO_LINE_DH_BOT) { ySrc0 = fh / 2; ySrc1 = fh; yScale = 2; }
+            }
+            for (int yy = ySrc0; yy < ySrc1; yy++) {
                 uint8_t bits = c->font[yy + cell.code * fh];
                 if (!bits) continue;
-                uint8_t* prow = &c->pixels[(size_t)(py + yy) * w * 4];
-                for (int xx = 0; xx < 8; xx++) {
-                    if (!(bits & (0x80 >> xx))) continue;
-                    int dx = px + xx;
-                    if (dx < 0 || dx >= w) continue;
-                    size_t idx = (size_t)dx * 4;
-                    prow[idx + 0] = fgc.b; prow[idx + 1] = fgc.g;
-                    prow[idx + 2] = fgc.r; prow[idx + 3] = 255;
+                int dy0 = (yy - ySrc0) * yScale;
+                for (int rep = 0; rep < yScale; rep++) {
+                    int dy = py + dy0 + rep;
+                    if (dy < 0 || dy >= h) continue;
+                    uint8_t* prow = &c->pixels[(size_t)dy * w * 4];
+                    for (int xx = 0; xx < 8; xx++) {
+                        if (!(bits & (0x80 >> xx))) continue;
+                        for (int r = 0; r < sx; r++) {
+                            int dx = px + xx * sx + r;
+                            if (dx < 0 || dx >= w) continue;
+                            size_t idx = (size_t)dx * 4;
+                            prow[idx + 0] = fgc.b; prow[idx + 1] = fgc.g;
+                            prow[idx + 2] = fgc.r; prow[idx + 3] = 255;
+                        }
+                    }
                 }
             }
 
             /* Underline (SGR 4): a line across the bottom of the cell. */
             if (cell.attr & RETRO_ATTR_UNDERLINE) {
                 uint8_t* prow = &c->pixels[(size_t)(py + fh - 1) * w * 4];
-                for (int xx = 0; xx < fw; xx++) {
-                    size_t idx = (size_t)(px + xx) * 4;
+                for (int xx = 0; xx < fw * rx; xx++) {
+                    int dx = px + xx;
+                    if (dx < 0 || dx >= w) continue;
+                    size_t idx = (size_t)dx * 4;
                     prow[idx + 0] = fgc.b; prow[idx + 1] = fgc.g;
                     prow[idx + 2] = fgc.r; prow[idx + 3] = 255;
                 }
@@ -987,6 +1039,7 @@ void retro_seek_percent(RetroContext* c, double percent) {
     }
     c->streamPos = 0;
     c->term = RetroTerm();
+    c->term.decDouble = c->decDouble ? 1 : 0;
     c->term.defFg = 15; c->term.defBg = 0;
     c->term.fg = c->term.defFg; c->term.bg = c->term.defBg;
     if (c->isFixedScreen) c->term.fixed = 1;
@@ -1078,6 +1131,7 @@ void retro_seek_frame(RetroContext* c, int frame) {
 
     c->streamPos = 0;
     c->term = RetroTerm();
+    c->term.decDouble = c->decDouble ? 1 : 0;
     c->term.defFg = 15; c->term.defBg = 0;
     c->term.fg = c->term.defFg; c->term.bg = c->term.defBg;
     if (c->isFixedScreen) c->term.fixed = 1;
@@ -1173,4 +1227,17 @@ int retro_get_cell(const RetroContext* c, int col, int row,
     if (fg) *fg = (uint8_t)(cell.fg & 255);
     if (bg) *bg = (uint8_t)(cell.bg & 255);
     return 1;
+}
+
+void retro_set_dec_double(RetroContext* c, int enable) {
+    if (!c) return;
+    bool want = (enable != 0);
+    if (c->decDouble != want) {
+        c->decDouble = want;
+        c->dirty = true;
+    }
+}
+
+int retro_get_dec_double(const RetroContext* c) {
+    return (c && c->decDouble) ? 1 : 0;
 }
