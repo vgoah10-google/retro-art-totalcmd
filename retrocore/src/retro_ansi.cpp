@@ -120,6 +120,8 @@ static void put_cell(RetroTerm* t, std::vector<RetroCell>& grid,
     c->fg = t->fg;
     c->bg = t->bg;
     c->attr = t->attr;
+    /* DEC line attribute for this row (double-width / double-height). */
+    c->line = (y < (int)t->lineAttr.size()) ? t->lineAttr[y] : (uint8_t)RETRO_LINE_NORMAL;
 }
 
 /* ------------------------------------------------------------------ */
@@ -377,6 +379,24 @@ int retro_ansi_feed(RetroTerm* t, std::vector<RetroCell>& grid,
                         /* NEL - next line (CR + LF). */
                         t->cx = 0;
                         term_linefeed(t, grid, *gridCols, *gridRows);
+                    } else if (nx == '#') {
+                        /* DEC line attributes: ESC # <n> (3-byte sequence).
+                           3=top half double-height, 4=bottom half double-height,
+                           5=single-width, 6=double-width. These are a property
+                           of the current ROW; consume the <n> byte so it is not
+                           leaked as literal text. */
+                        if (i + 1 < n) {
+                            uint8_t attr = p[i + 1];
+                            uint8_t mode = RETRO_LINE_NORMAL;
+                            if (attr == '3') mode = RETRO_LINE_DH_TOP;
+                            else if (attr == '4') mode = RETRO_LINE_DH_BOT;
+                            else if (attr == '6') mode = RETRO_LINE_DW;
+                            if ((int)t->lineAttr.size() <= t->cy)
+                                t->lineAttr.resize(t->cy + 1, RETRO_LINE_NORMAL);
+                            if (t->cy >= 0)
+                                t->lineAttr[t->cy] = mode;
+                            i++; /* consume the attribute byte */
+                        }
                     }
                     i++; /* consume the sequence byte */
                 }
@@ -394,6 +414,9 @@ int retro_ansi_feed(RetroTerm* t, std::vector<RetroCell>& grid,
         if (b < 0x20) { i++; continue; }
 
         put_cell(t, grid, gridCols, gridRows, t->cx, t->cy, b);
+        /* Advance by the character's cell width (1 for ASCII/CP437). Note: the
+           vt100 crate advances by Unicode width, NOT by the DEC double-width
+           line attribute, so DECDWL/DECDHL do NOT change cursor advance. */
         t->cx++;
         i++;
     }

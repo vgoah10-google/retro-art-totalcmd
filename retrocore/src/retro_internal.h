@@ -20,11 +20,20 @@
 #define RETRO_ATTR_REVERSE   0x01
 #define RETRO_ATTR_UNDERLINE 0x02
 #define RETRO_ATTR_BLINK     0x04
+/* DEC line attributes (ESC # 3/4/6), stored per-cell from the row's line mode:
+   0=normal, 3=double-height top half, 4=double-height bottom half,
+   6=double-width. theattyr/vt100 render these; xmas.large uses them for its
+   large readable text. */
+#define RETRO_LINE_NORMAL 0
+#define RETRO_LINE_DH_TOP 3
+#define RETRO_LINE_DH_BOT 4
+#define RETRO_LINE_DW     6
 struct RetroCell {
     uint32_t code;
     uint16_t fg;
     uint16_t bg;
     uint8_t attr;
+    uint8_t line;
 };
 
 struct RetroRGB { uint8_t r, g, b; };
@@ -45,6 +54,11 @@ struct RetroTerm {
     int originMode = 0;          /* DECOM (?6): CUP coords relative to scrollTop */
     int fixed = 0;               /* 1 = fixed screen that scrolls (VT animation);
                                     0 = growable canvas (NFO/ANS static). */
+    /* DEC line attributes (ESC # 3/4/6) are a property of the *row*, not the
+       cursor: they persist for the line and are re-read per cell written on
+       it. Indexed by cursor row; entries default to RETRO_LINE_NORMAL.
+       theattyr/vt100 render these; xmas.large uses them for its big text. */
+    std::vector<uint8_t> lineAttr;
     std::vector<uint8_t> pending; /* partial ESC/CSI sequence carried across feeds */
 };
 
