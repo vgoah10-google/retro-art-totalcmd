@@ -52,6 +52,8 @@
 #define IDC_S_CELLW   305
 #define IDC_S_CELLH   306
 #define IDC_S_SCANDASH 307
+#define IDC_S_SCANALIGN 308
+#define IDC_S_SCANJIT  309
 #define IDC_S_OK      IDOK
 #define IDC_S_CANCEL  IDCANCEL
 
@@ -77,6 +79,8 @@ typedef struct {
     BOOL     decDouble;   /* true DEC double-height/width rendering (default off) */
     int      scanLine;    /* DEC scan-line band height px: 1/2/4/8 (default 2) */
     int      scanDash;    /* DEC scan-line dash length % of cell width: 5-100 (default 100=solid; ~45=dashed/Linux) */
+    int      scanAlign;   /* DEC scan-line dash alignment: 0=centred (default), 1=flush-left/Linux */
+    int      scanJitter;  /* DEC scan-line per-char jitter: 0=off (default), 1-100 ragged lengths */
     int      cellWidth;   /* cell width px override: 0=auto(8), else stretch glyphs (default 0) */
     int      cellHeight;  /* cell height px override: 0=auto(16), else stretch glyphs taller (default 0) */
 } CONFIG;
@@ -170,6 +174,15 @@ static CONFIG loadConfig(void) {
        the dashed look a Linux terminal's font gives these chars. */
     c.scanDash = GetPrivateProfileIntA("Settings", "ScanLineDash", 100, g_configIni);
     if (c.scanDash < 5 || c.scanDash > 100) c.scanDash = 100;
+    /* Scan-line dash alignment: 0 = centred (default), 1 = flush-left (Linux
+       terminal look, ragged right edge). Read from [Settings] ScanLineAlign. */
+    c.scanAlign = GetPrivateProfileIntA("Settings", "ScanLineAlign", 0, g_configIni);
+    if (c.scanAlign != 0 && c.scanAlign != 1) c.scanAlign = 0;
+    /* Scan-line per-character jitter: 0 = off (default), 1-100 = ragged dash
+       lengths/offsets mimicking a real terminal font. Read from
+       [Settings] ScanLineJitter. */
+    c.scanJitter = GetPrivateProfileIntA("Settings", "ScanLineJitter", 0, g_configIni);
+    if (c.scanJitter < 0 || c.scanJitter > 100) c.scanJitter = 0;
     /* Character-cell width override in px. 0 = auto (fontW = 8, a 1:2 cell
        aspect matching the DEC VT100's physical ~1:2.08 -- the faithful
        default). A value > 0 (clamped) stretches glyphs + scan-line dashes
@@ -677,6 +690,10 @@ static void saveConfig(HWND hwnd, VIEW* v) {
     WritePrivateProfileStringA("Settings", "ScanLineScale", buf, g_configIni);
     snprintf(buf, sizeof(buf), "%d", v->cfg.scanDash);
     WritePrivateProfileStringA("Settings", "ScanLineDash", buf, g_configIni);
+    snprintf(buf, sizeof(buf), "%d", v->cfg.scanAlign);
+    WritePrivateProfileStringA("Settings", "ScanLineAlign", buf, g_configIni);
+    snprintf(buf, sizeof(buf), "%d", v->cfg.scanJitter);
+    WritePrivateProfileStringA("Settings", "ScanLineJitter", buf, g_configIni);
     snprintf(buf, sizeof(buf), "%d", v->cfg.cellWidth);
     WritePrivateProfileStringA("Settings", "CellWidth", buf, g_configIni);
     snprintf(buf, sizeof(buf), "%d", v->cfg.cellHeight);
@@ -729,7 +746,7 @@ static void dtb_align(DTB* b) {
 /* Build the Settings dialog template: DEC double checkbox, Center checkbox,
    Fit checkbox, Speed input, OK / Cancel. */
 static HGLOBAL buildSettingsTemplate(void) {
-    int cap = 2048;
+    int cap = 4096;
     /* GMEM_FIXED, not GMEM_MOVEABLE: showSettings() casts the returned handle
        straight to a DLGTEMPLATE* pointer. A movable handle must be locked to
        be dereferenced (and stays invalid after GlobalUnlock), so casting it
@@ -742,9 +759,9 @@ static HGLOBAL buildSettingsTemplate(void) {
     DWORD style = WS_POPUP | WS_CAPTION | WS_SYSMENU | DS_MODALFRAME | DS_SETFONT;
     dtb_dword(&b, style);
     dtb_dword(&b, 0);          /* ext style */
-    dtb_word(&b, 15);          /* item count */
+    dtb_word(&b, 17);          /* item count */
     dtb_word(&b, 0); dtb_word(&b, 0);            /* x y */
-    dtb_word(&b, 220); dtb_word(&b, 218);         /* cx cy (dlg units) */
+    dtb_word(&b, 220); dtb_word(&b, 248);         /* cx cy (dlg units) */
     dtb_str(&b, NULL);         /* menu */
     dtb_str(&b, NULL);         /* class */
     dtb_str(&b, L"RetroArtView Settings");
@@ -788,9 +805,15 @@ static HGLOBAL buildSettingsTemplate(void) {
     ADDITEM(WS_CHILDVIS, 12, 168, 90, 12, 0, STC, L"Scan-line dash (% width): [ScanLineDash]");
     ADDITEM(WS_CHILDVIS | WS_TABSTOP | CBS_DROPDOWNLIST, 105, 166, 95, 14, IDC_S_SCANDASH,
             L"ComboBox", L"");
-    ADDITEM(WS_CHILDVIS | WS_TABSTOP | BS_DEFPUSHBUTTON, 60, 190, 50, 16, IDOK,
+    ADDITEM(WS_CHILDVIS, 12, 190, 90, 12, 0, STC, L"Scan-line align: [ScanLineAlign]");
+    ADDITEM(WS_CHILDVIS | WS_TABSTOP | CBS_DROPDOWNLIST, 105, 188, 95, 14, IDC_S_SCANALIGN,
+            L"ComboBox", L"");
+    ADDITEM(WS_CHILDVIS, 12, 212, 90, 12, 0, STC, L"Scan-line jitter: [ScanLineJitter]");
+    ADDITEM(WS_CHILDVIS | WS_TABSTOP | CBS_DROPDOWNLIST, 105, 210, 95, 14, IDC_S_SCANJIT,
+            L"ComboBox", L"");
+    ADDITEM(WS_CHILDVIS | WS_TABSTOP | BS_DEFPUSHBUTTON, 60, 234, 50, 16, IDOK,
             BTN, L"OK");
-    ADDITEM(WS_CHILDVIS | WS_TABSTOP | BS_PUSHBUTTON, 120, 190, 50, 16, IDCANCEL,
+    ADDITEM(WS_CHILDVIS | WS_TABSTOP | BS_PUSHBUTTON, 120, 234, 50, 16, IDCANCEL,
             BTN, L"Cancel");
     #undef ADDITEM
 
@@ -862,6 +885,33 @@ static INT_PTR CALLBACK SettingsDlgProc(HWND dlg, UINT msg, WPARAM wp, LPARAM lp
             }
             SendMessageW(cb, CB_SETCURSEL, sel, 0);
         }
+        /* Populate the scan-line align dropdown (0=centred, 1=flush-left). */
+        {
+            static const int kAlignVal[2] = {0, 1};
+            static const wchar_t* kAlignLbl[2] = {
+                L"Centred (default)", L"Flush-left (Linux)" };
+            HWND cb = GetDlgItem(dlg, IDC_S_SCANALIGN);
+            int sel = 0;   /* default Centred */
+            for (int i = 0; i < 2; i++) {
+                SendMessageW(cb, CB_ADDSTRING, 0, (LPARAM)kAlignLbl[i]);
+                if (kAlignVal[i] == v->cfg.scanAlign) sel = i;
+            }
+            SendMessageW(cb, CB_SETCURSEL, sel, 0);
+        }
+        /* Populate the scan-line jitter dropdown (0=off, else %). */
+        {
+            static const int kJitVal[6] = {0, 15, 30, 50, 75, 100};
+            static const wchar_t* kJitLbl[6] = {
+                L"Off (0%, uniform)", L"Light (15%)", L"Medium (30%)",
+                L"Strong (50%)", L"Heavy (75%)", L"Max (100%)" };
+            HWND cb = GetDlgItem(dlg, IDC_S_SCANJIT);
+            int sel = 0;   /* default Off */
+            for (int i = 0; i < 6; i++) {
+                SendMessageW(cb, CB_ADDSTRING, 0, (LPARAM)kJitLbl[i]);
+                if (kJitVal[i] == v->cfg.scanJitter) sel = i;
+            }
+            SendMessageW(cb, CB_SETCURSEL, sel, 0);
+        }
         return TRUE;
     }
     case WM_COMMAND:
@@ -897,6 +947,18 @@ static INT_PTR CALLBACK SettingsDlgProc(HWND dlg, UINT msg, WPARAM wp, LPARAM lp
                 static const int kDashPct[5] = {100, 70, 45, 30, 20};
                 int sel = (int)SendMessageW(GetDlgItem(dlg, IDC_S_SCANDASH), CB_GETCURSEL, 0, 0);
                 if (sel >= 0 && sel < 5) v->cfg.scanDash = kDashPct[sel];
+            }
+            /* Scan-line align from the dropdown (index -> 0/1). */
+            {
+                static const int kAlignVal[2] = {0, 1};
+                int sel = (int)SendMessageW(GetDlgItem(dlg, IDC_S_SCANALIGN), CB_GETCURSEL, 0, 0);
+                if (sel >= 0 && sel < 2) v->cfg.scanAlign = kAlignVal[sel];
+            }
+            /* Scan-line jitter from the dropdown (index -> percent). */
+            {
+                static const int kJitVal[6] = {0, 15, 30, 50, 75, 100};
+                int sel = (int)SendMessageW(GetDlgItem(dlg, IDC_S_SCANJIT), CB_GETCURSEL, 0, 0);
+                if (sel >= 0 && sel < 6) v->cfg.scanJitter = kJitVal[sel];
             }
             EndDialog(dlg, IDOK);
             return TRUE;
@@ -1232,6 +1294,10 @@ HWND __stdcall ListLoadW(HWND ParentWin, WCHAR* FileToLoad, int ShowFlags) {
     retro_set_scan_line_scale(v->core, v->cfg.scanLine);
     /* Apply the DEC scan-line dash length (default 100% = solid line). */
     retro_set_scan_line_dash(v->core, v->cfg.scanDash);
+    /* Apply the DEC scan-line dash alignment (default 0 = centred). */
+    retro_set_scan_line_align(v->core, v->cfg.scanAlign);
+    /* Apply the DEC scan-line per-character jitter (default 0 = off). */
+    retro_set_scan_line_jitter(v->core, v->cfg.scanJitter);
     /* Apply the character-cell width override (0 = auto, VT100-faithful). */
     retro_set_cell_width(v->core, v->cfg.cellWidth);
     /* Apply the character-cell height override (0 = auto, VT100-faithful). */

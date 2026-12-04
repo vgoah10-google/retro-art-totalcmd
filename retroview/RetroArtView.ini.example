@@ -67,6 +67,23 @@ CellHeight=0
 ; duty cycle). Purely cosmetic; does not affect the grid.
 ScanLineDash=100
 
+; DEC scan-line dash alignment inside its cell. 0 (default) = centred (equal
+; margins left/right). 1 = flush-left -- the dash starts at the cell's left
+; boundary with a ragged right edge, which is how most real terminal fonts
+; (and the Linux reference) render these characters. Purely cosmetic.
+ScanLineAlign=0
+
+; DEC scan-line per-character jitter. 0 (default) = off -- every dash of the
+; same character is identical. A value 1-100 adds a deterministic,
+; position-seeded variation to each dash's length and horizontal offset (up
+; to ~+/-30% of the cell width at 100), mimicking the ragged, uneven dash
+; lengths a real CRT/terminal font shows (the Linux reference measures dashes
+; of many different lengths). The variation is stable across animation frames
+; (no flicker) yet differs char-to-char. Try ~50 combined with
+; ScanLineAlign=1 and ScanLineDash=45 for the closest match to a Linux
+; terminal. Purely cosmetic; does not affect the grid.
+ScanLineJitter=0
+
 ; ------------------------------------------------------------------
 ; Animation playback (only relevant for animated .ans / .cast / .vt files)
 ; ------------------------------------------------------------------
