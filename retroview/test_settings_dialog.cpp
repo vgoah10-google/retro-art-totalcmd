@@ -20,12 +20,6 @@
 #define IDC_S_CENTER  301
 #define IDC_S_FIT     302
 #define IDC_S_SPEED   303
-#define IDC_S_SCAN    304
-#define IDC_S_CELLW   305
-#define IDC_S_CELLH   306
-#define IDC_S_SCANDASH 307
-#define IDC_S_SCANALIGN 308
-#define IDC_S_SCANJIT  309
 
 /* ---- verbatim copy of the plugin's dialog-template builder ------------ */
 typedef struct {
@@ -54,9 +48,9 @@ static HGLOBAL buildSettingsTemplate(void) {
     DWORD style = WS_POPUP | WS_CAPTION | WS_SYSMENU | DS_MODALFRAME | DS_SETFONT;
     dtb_dword(&b, style);
     dtb_dword(&b, 0);
-    dtb_word(&b, 17);
+    dtb_word(&b, 7);
     dtb_word(&b, 0); dtb_word(&b, 0);
-    dtb_word(&b, 220); dtb_word(&b, 248);
+    dtb_word(&b, 220); dtb_word(&b, 140);
     dtb_str(&b, NULL);
     dtb_str(&b, NULL);
     dtb_str(&b, L"RetroArtView Settings");
@@ -86,25 +80,9 @@ static HGLOBAL buildSettingsTemplate(void) {
     ADDITEM(WS_CHILDVIS, 12, 82, 90, 12, 0, STC, L"Animation speed (0.5-4): [Speed]");
     ADDITEM(WS_CHILDVIS | WS_BORDER | WS_TABSTOP | ES_AUTOHSCROLL, 105, 80, 40, 14, IDC_S_SPEED,
             EDT, L"");
-    ADDITEM(WS_CHILDVIS, 12, 102, 90, 12, 0, STC, L"Scan-line thickness: [ScanLineScale]");
-    ADDITEM(WS_CHILDVIS | WS_TABSTOP | CBS_DROPDOWNLIST, 105, 100, 95, 14, IDC_S_SCAN,
-            L"ComboBox", L"");
-    ADDITEM(WS_CHILDVIS, 12, 124, 90, 12, 0, STC, L"Cell width (glyph stretch): [CellWidth]");
-    ADDITEM(WS_CHILDVIS | WS_TABSTOP | CBS_DROPDOWNLIST, 105, 122, 95, 14, IDC_S_CELLW,
-            L"ComboBox", L"");
-    ADDITEM(WS_CHILDVIS, 12, 146, 90, 12, 0, STC, L"Cell height (row spacing): [CellHeight]");
-    ADDITEM(WS_CHILDVIS | WS_TABSTOP | CBS_DROPDOWNLIST, 105, 144, 95, 14, IDC_S_CELLH,
-            L"ComboBox", L"");
-    ADDITEM(WS_CHILDVIS, 12, 168, 90, 12, 0, STC, L"Scan-line dash (% width): [ScanLineDash]");
-    ADDITEM(WS_CHILDVIS | WS_TABSTOP | CBS_DROPDOWNLIST, 105, 166, 95, 14, IDC_S_SCANDASH,
-            L"ComboBox", L"");
-    ADDITEM(WS_CHILDVIS | WS_TABSTOP | CBS_DROPDOWNLIST, 105, 188, 95, 14, IDC_S_SCANALIGN,
-            L"ComboBox", L"");
-    ADDITEM(WS_CHILDVIS | WS_TABSTOP | CBS_DROPDOWNLIST, 105, 210, 95, 14, IDC_S_SCANJIT,
-            L"ComboBox", L"");
-    ADDITEM(WS_CHILDVIS | WS_TABSTOP | BS_DEFPUSHBUTTON, 60, 234, 50, 16, IDOK,
+    ADDITEM(WS_CHILDVIS | WS_TABSTOP | BS_DEFPUSHBUTTON, 60, 108, 50, 16, IDOK,
             BTN, L"OK");
-    ADDITEM(WS_CHILDVIS | WS_TABSTOP | BS_PUSHBUTTON, 120, 234, 50, 16, IDCANCEL,
+    ADDITEM(WS_CHILDVIS | WS_TABSTOP | BS_PUSHBUTTON, 120, 108, 50, 16, IDCANCEL,
             BTN, L"Cancel");
     #undef ADDITEM
 
@@ -125,12 +103,6 @@ static const Expected kExpected[] = {
     { IDC_S_CENTER, L"Center" },
     { IDC_S_FIT,    L"Fit" },
     { IDC_S_SPEED,  NULL },          /* edit control, empty text */
-    { IDC_S_SCAN,   NULL },          /* combobox, empty initial text */
-    { IDC_S_CELLW,  NULL },          /* combobox, empty initial text */
-    { IDC_S_CELLH,  NULL },          /* combobox, empty initial text */
-    { IDC_S_SCANDASH, NULL },        /* combobox, empty initial text */
-    { IDC_S_SCANALIGN, NULL },       /* combobox, empty initial text */
-    { IDC_S_SCANJIT,   NULL },       /* combobox, empty initial text */
     { IDOK,         L"OK" },
     { IDCANCEL,     L"Cancel" },
 };
@@ -203,7 +175,7 @@ int wmain(void) {
     }
 
     DestroyWindow(g_dlg);
-    if (failures == 0) { wprintf(L"VERDICT: PASS (template parses, 9 controls OK)\n"); return 0; }
+    if (failures == 0) { wprintf(L"VERDICT: PASS (template parses, 5 controls OK)\n"); return 0; }
     wprintf(L"VERDICT: FAIL (%d problem(s))\n", failures);
     return 1;
 }

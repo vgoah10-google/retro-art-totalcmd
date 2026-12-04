@@ -33,56 +33,33 @@ FitToWindow=0
 ; default because many VT captures use these escapes decoratively.
 DecDouble=0
 
-; DEC horizontal scan-line band thickness in pixels. The VT100 scan-line box
-; characters (U+23BA-U+23BD / U+2500) are drawn as horizontal bands at their
-; precise ninth positions of the character cell (1/9 .. 9/9). This controls
-; only the band height, not the position: 1 = hairline, 2 = normal / faithful
-; (one VT100 scan row is fontH/9 ~ 1.78px), 4 = thick, 8 = very thick. Default
-; 2, which matches a real terminal's scan-line look. Purely cosmetic.
-ScanLineScale=2
-
-; Character-cell width override in pixels. 0 = auto (8px for the default 8x16
-; font), which gives a 1:2 cell aspect matching the DEC VT100's physical cell
-; (~1:2.08) -- the faithful default. A value > 0 (e.g. 10 or 12) stretches each
-; glyph and the DEC scan-line dashes horizontally to fill the wider cell, so
-; the scan-line box-drawing segments connect more and look smoother (closer to
-; a wider terminal font). Purely cosmetic; does not affect the art grid.
-CellWidth=0
-
-; Character-cell height override in pixels. 0 = auto (16px for the default 8x16
-; font). A value > 0 does NOT stretch the glyph -- the glyph keeps its natural
-; fontH height and is vertically centred in the taller cell, so the extra height
-; becomes blank LEADING above and below it, i.e. real terminal LINE SPACING.
-; This draws rows apart (e.g. the DEC bullet-head's two trail lines) exactly like
-; a terminal's taller line pitch. 16 = faithful VT100 default; ~24 matches a
-; Linux terminal's taller line pitch. Purely cosmetic; does not affect the grid.
-CellHeight=0
-
-; DEC scan-line dash length as a percent of the cell width, centred. The VT100
-; scan-line box characters are drawn as horizontal dashes; this controls how
-; much of the cell width each dash spans. 100 (default) = full cell width, so
-; horizontally-adjacent scan-line chars connect into a SOLID line. A smaller
-; value (~45) draws a shorter centred dash leaving gaps between neighbours --
-; the DASHED look a Linux terminal's font gives these characters (measured ~44%
-; duty cycle). Purely cosmetic; does not affect the grid.
-ScanLineDash=100
-
-; DEC scan-line dash alignment inside its cell. 0 (default) = centred (equal
-; margins left/right). 1 = flush-left -- the dash starts at the cell's left
-; boundary with a ragged right edge, which is how most real terminal fonts
-; (and the Linux reference) render these characters. Purely cosmetic.
-ScanLineAlign=0
-
-; DEC scan-line per-character jitter. 0 (default) = off -- every dash of the
-; same character is identical. A value 1-100 adds a deterministic,
-; position-seeded variation to each dash's length and horizontal offset (up
-; to ~+/-30% of the cell width at 100), mimicking the ragged, uneven dash
-; lengths a real CRT/terminal font shows (the Linux reference measures dashes
-; of many different lengths). The variation is stable across animation frames
-; (no flicker) yet differs char-to-char. Try ~50 combined with
-; ScanLineAlign=1 and ScanLineDash=45 for the closest match to a Linux
-; terminal. Purely cosmetic; does not affect the grid.
-ScanLineJitter=0
+; ------------------------------------------------------------------
+; RENDERING LOOK -- fixed "golden" defaults (NOT user-configurable)
+; ------------------------------------------------------------------
+; The DEC scan-line / cell-geometry knobs are intentionally NOT exposed as ini
+; keys. They are hardcoded in the core (retro_core.cpp) so the VT100 scan-line
+; bullet trail renders smoothly with zero user setup. The curated values are:
+;
+;   CellWidth       = 11     wider-than-font cell ~ a Linux terminal font cell
+;   CellHeight      = 24     tall cell -> real line spacing + room for the 9
+;                            scan-line heights to be clearly separated
+;   ScanLineScale   = 2      normal scan-line band thickness (faithful)
+;   ScanLineDash    = 45     short dash (~44% duty cycle) = Linux dashed look
+;   ScanLineAlign   = 1      flush-left dash (ragged right edge), like real fonts
+;   ScanLineJitter  = 50     per-char ragged dash length/offset (CRT texture)
+;
+; These apply ONLY inside a "staircase run" -- >= 3 consecutive scan-line chars
+; spanning >= 2 distinct heights (i.e. the bullet-head / curve shape). Isolated
+; scan-line chars, flat single-height trail segments ("-----"), and ORDINARY
+; horizontal rules (--- / === / the U+2500 connector) are always drawn SOLID,
+; centred and un-jittered, so straight lines stay crisp.
+;
+; Rationale: these knobs interact (dash x align x jitter x cell size all shape
+; the trail), so exposing them separately invited mismatched combinations that
+; looked worse than any single default. Curating one tested set and gating the
+; effects to true staircases gives the best result with no configuration. The
+; retro_render CLI still accepts --cell-width/--cell-height/--scan-scale/
+; --scan-dash/--scan-align/--scan-jitter for development experimentation.
 
 ; ------------------------------------------------------------------
 ; Animation playback (only relevant for animated .ans / .cast / .vt files)
