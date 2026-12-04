@@ -994,7 +994,14 @@ void retro_set_cell_width(RetroContext* c, int w) {
     if (w < 0) w = 0;
     if (w > 64) w = 64;
     c->cellWidth = w;
-    c->dirty = true;
+    /* Unlike scanLineThickness (which only changes the band height inside a
+       fixed-size buffer), cellWidth changes the framebuffer WIDTH (cols*cw).
+       Re-rasterize immediately so c->pixels always matches the width that
+       retro_get_width() reports. Otherwise a caller that sets the width after
+       load and then reads pixels (static-image path, which never re-ticks)
+       would read a cols*newwidth buffer through a cols*oldwidth stride and run
+       off the end. */
+    rasterize(c);
 }
 
 int retro_get_cell_width(const RetroContext* c) {
