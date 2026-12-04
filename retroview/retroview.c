@@ -48,10 +48,6 @@
 #define IDC_S_CENTER  301
 #define IDC_S_FIT     302
 #define IDC_S_SPEED   303
-#define IDC_S_SCAN    304
-#define IDC_S_CELLW   305
-#define IDC_S_CELLH   306
-#define IDC_S_SCANDASH 307
 #define IDC_S_OK      IDOK
 #define IDC_S_CANCEL  IDCANCEL
 
@@ -75,10 +71,6 @@ typedef struct {
     BOOL     fitDefault;
     double   speed;
     BOOL     decDouble;   /* true DEC double-height/width rendering (default off) */
-    int      scanLine;    /* DEC scan-line band height px: 1/2/4/8 (default 2) */
-    int      scanDash;    /* DEC scan-line dash length % of cell width: 5-100 (default 100=solid; ~45=dashed/Linux) */
-    int      cellWidth;   /* cell width px override: 0=auto(8), else stretch glyphs (default 0) */
-    int      cellHeight;  /* cell height px override: 0=auto(16), else stretch glyphs taller (default 0) */
 } CONFIG;
 
 static unsigned parseHex(const char* s) {
@@ -160,29 +152,11 @@ static CONFIG loadConfig(void) {
        cell). When on, double-width/double-height rows are rendered with real
        scaled 2x glyphs. Read from [Settings] DecDouble=0/1. */
     c.decDouble = (GetPrivateProfileIntA("Settings", "DecDouble", 0, g_configIni) != 0);
-    /* DEC scan-line band thickness in px: 1=hairline, 2=normal (default),
-       4=thick, 8=very thick. Clamp to a supported value. Read from
-       [Settings] ScanLineScale. */
-    c.scanLine = GetPrivateProfileIntA("Settings", "ScanLineScale", 2, g_configIni);
-    if (c.scanLine != 1 && c.scanLine != 2 && c.scanLine != 4 && c.scanLine != 8)
-        c.scanLine = 2;
-    /* Scan-line dash length (% of cell width): 100 = solid (default), ~45 =
-       the dashed look a Linux terminal's font gives these chars. */
-    c.scanDash = GetPrivateProfileIntA("Settings", "ScanLineDash", 100, g_configIni);
-    if (c.scanDash < 5 || c.scanDash > 100) c.scanDash = 100;
-    /* Character-cell width override in px. 0 = auto (fontW = 8, a 1:2 cell
-       aspect matching the DEC VT100's physical ~1:2.08 -- the faithful
-       default). A value > 0 (clamped) stretches glyphs + scan-line dashes
-       horizontally to fill the wider cell, so they connect more (closer to a
-       wider terminal font). Read from [Settings] CellWidth. */
-    c.cellWidth = GetPrivateProfileIntA("Settings", "CellWidth", 0, g_configIni);
-    if (c.cellWidth < 0 || c.cellWidth > 32) c.cellWidth = 0;
-    /* Cell height override: 0 = auto (fontH 16, the 1:2 VT100 cell aspect). A
-       larger value resamples glyphs vertically to fill a taller cell, spreading
-       rows apart (e.g. to match a Linux terminal's taller line pitch). Read
-       from [Settings] CellHeight. */
-    c.cellHeight = GetPrivateProfileIntA("Settings", "CellHeight", 0, g_configIni);
-    if (c.cellHeight < 0 || c.cellHeight > 64) c.cellHeight = 0;
+    /* NOTE: The rendering knobs (scan-line thickness/dash/align/jitter, cell
+       width/height) are intentionally NOT read from the ini. They are FIXED to
+       curated "golden" defaults in the core (retro_core.cpp) so the DEC
+       scan-line bullet trail always renders smoothly with no user setup. See
+       docs/VT100 扫描线平滑原理（pv 子弹轨迹）.md for the rationale and values. */
     /* Background / foreground: from the plugin ini only. If unset, the
        canvas outside the art is the default white window background (and the
        text default is black), so no Lister colour is read. */
@@ -673,14 +647,7 @@ static void saveConfig(HWND hwnd, VIEW* v) {
     resolveConfigIni();
     char buf[32];
     WritePrivateProfileStringA("Settings", "DecDouble", v->cfg.decDouble ? "1" : "0", g_configIni);
-    snprintf(buf, sizeof(buf), "%d", v->cfg.scanLine);
-    WritePrivateProfileStringA("Settings", "ScanLineScale", buf, g_configIni);
-    snprintf(buf, sizeof(buf), "%d", v->cfg.scanDash);
-    WritePrivateProfileStringA("Settings", "ScanLineDash", buf, g_configIni);
-    snprintf(buf, sizeof(buf), "%d", v->cfg.cellWidth);
-    WritePrivateProfileStringA("Settings", "CellWidth", buf, g_configIni);
-    snprintf(buf, sizeof(buf), "%d", v->cfg.cellHeight);
-    WritePrivateProfileStringA("Settings", "CellHeight", buf, g_configIni);
+    /* Rendering knobs are fixed golden defaults in the core -- nothing to save. */
     WritePrivateProfileStringA("Settings", "Center", v->cfg.center ? "1" : "0", g_configIni);
     snprintf(buf, sizeof(buf), "%.4g", v->cfg.speed);
     WritePrivateProfileStringA("Settings", "Speed", buf, g_configIni);
@@ -693,10 +660,8 @@ static void saveConfig(HWND hwnd, VIEW* v) {
 static void applyConfig(HWND hwnd, VIEW* v) {
     if (!v) return;
     if (v->core) retro_set_dec_double(v->core, v->cfg.decDouble ? 1 : 0);
-    if (v->core) retro_set_scan_line_scale(v->core, v->cfg.scanLine);
-    if (v->core) retro_set_scan_line_dash(v->core, v->cfg.scanDash);
-    if (v->core) retro_set_cell_width(v->core, v->cfg.cellWidth);
-    if (v->core) retro_set_cell_height(v->core, v->cfg.cellHeight);
+    /* Rendering knobs stay at their fixed golden defaults (set once when the
+       core is created); nothing per-config to re-apply here. */
     v->speed = (v->cfg.speed > 0) ? v->cfg.speed : 1.0;
     /* Recreate the background brush, releasing the old one. */
     if (v->bgBrush) DeleteObject(v->bgBrush);
@@ -729,7 +694,7 @@ static void dtb_align(DTB* b) {
 /* Build the Settings dialog template: DEC double checkbox, Center checkbox,
    Fit checkbox, Speed input, OK / Cancel. */
 static HGLOBAL buildSettingsTemplate(void) {
-    int cap = 2048;
+    int cap = 4096;
     /* GMEM_FIXED, not GMEM_MOVEABLE: showSettings() casts the returned handle
        straight to a DLGTEMPLATE* pointer. A movable handle must be locked to
        be dereferenced (and stays invalid after GlobalUnlock), so casting it
@@ -742,9 +707,9 @@ static HGLOBAL buildSettingsTemplate(void) {
     DWORD style = WS_POPUP | WS_CAPTION | WS_SYSMENU | DS_MODALFRAME | DS_SETFONT;
     dtb_dword(&b, style);
     dtb_dword(&b, 0);          /* ext style */
-    dtb_word(&b, 15);          /* item count */
+    dtb_word(&b, 7);           /* item count */
     dtb_word(&b, 0); dtb_word(&b, 0);            /* x y */
-    dtb_word(&b, 220); dtb_word(&b, 218);         /* cx cy (dlg units) */
+    dtb_word(&b, 220); dtb_word(&b, 140);         /* cx cy (dlg units) */
     dtb_str(&b, NULL);         /* menu */
     dtb_str(&b, NULL);         /* class */
     dtb_str(&b, L"RetroArtView Settings");
@@ -776,21 +741,12 @@ static HGLOBAL buildSettingsTemplate(void) {
     ADDITEM(WS_CHILDVIS, 12, 82, 90, 12, 0, STC, L"Animation speed (0.5-4): [Speed]");
     ADDITEM(WS_CHILDVIS | WS_BORDER | WS_TABSTOP | ES_AUTOHSCROLL, 105, 80, 40, 14, IDC_S_SPEED,
             EDT, L"");
-    ADDITEM(WS_CHILDVIS, 12, 102, 90, 12, 0, STC, L"Scan-line thickness: [ScanLineScale]");
-    ADDITEM(WS_CHILDVIS | WS_TABSTOP | CBS_DROPDOWNLIST, 105, 100, 95, 14, IDC_S_SCAN,
-            L"ComboBox", L"");
-    ADDITEM(WS_CHILDVIS, 12, 124, 90, 12, 0, STC, L"Cell width (glyph stretch): [CellWidth]");
-    ADDITEM(WS_CHILDVIS | WS_TABSTOP | CBS_DROPDOWNLIST, 105, 122, 95, 14, IDC_S_CELLW,
-            L"ComboBox", L"");
-    ADDITEM(WS_CHILDVIS, 12, 146, 90, 12, 0, STC, L"Cell height (row spacing): [CellHeight]");
-    ADDITEM(WS_CHILDVIS | WS_TABSTOP | CBS_DROPDOWNLIST, 105, 144, 95, 14, IDC_S_CELLH,
-            L"ComboBox", L"");
-    ADDITEM(WS_CHILDVIS, 12, 168, 90, 12, 0, STC, L"Scan-line dash (% width): [ScanLineDash]");
-    ADDITEM(WS_CHILDVIS | WS_TABSTOP | CBS_DROPDOWNLIST, 105, 166, 95, 14, IDC_S_SCANDASH,
-            L"ComboBox", L"");
-    ADDITEM(WS_CHILDVIS | WS_TABSTOP | BS_DEFPUSHBUTTON, 60, 190, 50, 16, IDOK,
+    /* Rendering knobs (scan-line thickness/dash/align/jitter, cell width/height)
+       are FIXED to curated "golden" defaults in the core and are intentionally
+       NOT exposed here -- see docs/VT100 扫描线平滑原理 for the rationale. */
+    ADDITEM(WS_CHILDVIS | WS_TABSTOP | BS_DEFPUSHBUTTON, 60, 108, 50, 16, IDOK,
             BTN, L"OK");
-    ADDITEM(WS_CHILDVIS | WS_TABSTOP | BS_PUSHBUTTON, 120, 190, 50, 16, IDCANCEL,
+    ADDITEM(WS_CHILDVIS | WS_TABSTOP | BS_PUSHBUTTON, 120, 108, 50, 16, IDCANCEL,
             BTN, L"Cancel");
     #undef ADDITEM
 
@@ -810,58 +766,9 @@ static INT_PTR CALLBACK SettingsDlgProc(HWND dlg, UINT msg, WPARAM wp, LPARAM lp
         CheckDlgButton(dlg, IDC_S_FIT,    v->cfg.fitDefault ? BST_CHECKED : BST_UNCHECKED);
         wchar_t sb[16]; swprintf(sb, 16, L"%.4g", v->cfg.speed);
         SetDlgItemTextW(dlg, IDC_S_SPEED, sb);
-        /* Populate the scan-line thickness dropdown (index <-> px). */
-        {
-            static const int kScanPx[4] = {1, 2, 4, 8};
-            static const wchar_t* kScanLbl[4] = {
-                L"Thin (1px)", L"Normal (2px)", L"Thick (4px)", L"Very thick (8px)" };
-            HWND cb = GetDlgItem(dlg, IDC_S_SCAN);
-            int sel = 1;   /* default Normal (2px) */
-            for (int i = 0; i < 4; i++) {
-                SendMessageW(cb, CB_ADDSTRING, 0, (LPARAM)kScanLbl[i]);
-                if (kScanPx[i] == v->cfg.scanLine) sel = i;
-            }
-            SendMessageW(cb, CB_SETCURSEL, sel, 0);
-        }
-        /* Populate the cell-width dropdown (index <-> px; 0 = auto). */
-        {
-            static const int kCellPx[5] = {0, 8, 10, 12, 16};
-            static const wchar_t* kCellLbl[5] = {
-                L"Auto (8px, VT100)", L"8px", L"10px", L"12px", L"16px" };
-            HWND cb = GetDlgItem(dlg, IDC_S_CELLW);
-            int sel = 0;   /* default Auto */
-            for (int i = 0; i < 5; i++) {
-                SendMessageW(cb, CB_ADDSTRING, 0, (LPARAM)kCellLbl[i]);
-                if (kCellPx[i] == v->cfg.cellWidth) sel = i;
-            }
-            SendMessageW(cb, CB_SETCURSEL, sel, 0);
-        }
-        /* Populate the cell-height dropdown (index <-> px; 0 = auto). */
-        {
-            static const int kCellHPx[5] = {0, 16, 18, 20, 24};
-            static const wchar_t* kCellHLbl[5] = {
-                L"Auto (16px, VT100)", L"16px", L"18px", L"20px", L"24px" };
-            HWND cb = GetDlgItem(dlg, IDC_S_CELLH);
-            int sel = 0;   /* default Auto */
-            for (int i = 0; i < 5; i++) {
-                SendMessageW(cb, CB_ADDSTRING, 0, (LPARAM)kCellHLbl[i]);
-                if (kCellHPx[i] == v->cfg.cellHeight) sel = i;
-            }
-            SendMessageW(cb, CB_SETCURSEL, sel, 0);
-        }
-        /* Populate the scan-line dash dropdown (index <-> percent; 100 = solid). */
-        {
-            static const int kDashPct[5] = {100, 70, 45, 30, 20};
-            static const wchar_t* kDashLbl[5] = {
-                L"Solid (100%)", L"70%", L"Dashed (45%, Linux)", L"30%", L"20%" };
-            HWND cb = GetDlgItem(dlg, IDC_S_SCANDASH);
-            int sel = 0;   /* default Solid (100%) */
-            for (int i = 0; i < 5; i++) {
-                SendMessageW(cb, CB_ADDSTRING, 0, (LPARAM)kDashLbl[i]);
-                if (kDashPct[i] == v->cfg.scanDash) sel = i;
-            }
-            SendMessageW(cb, CB_SETCURSEL, sel, 0);
-        }
+        /* Rendering knobs (scan-line thickness/dash/align/jitter, cell
+           width/height) are fixed golden defaults in the core and are
+           intentionally NOT shown as controls -- see the template comment. */
         return TRUE;
     }
     case WM_COMMAND:
@@ -874,30 +781,8 @@ static INT_PTR CALLBACK SettingsDlgProc(HWND dlg, UINT msg, WPARAM wp, LPARAM lp
             GetDlgItemTextW(dlg, IDC_S_SPEED, sb, 16);
             double s = wcstod(sb, NULL);
             if (s >= 0.5 && s <= 4.0) v->cfg.speed = s;
-            /* Scan-line thickness from the dropdown (index -> px). */
-            {
-                static const int kScanPx[4] = {1, 2, 4, 8};
-                int sel = (int)SendMessageW(GetDlgItem(dlg, IDC_S_SCAN), CB_GETCURSEL, 0, 0);
-                if (sel >= 0 && sel < 4) v->cfg.scanLine = kScanPx[sel];
-            }
-            /* Cell width from the dropdown (index -> px; 0 = auto). */
-            {
-                static const int kCellPx[5] = {0, 8, 10, 12, 16};
-                int sel = (int)SendMessageW(GetDlgItem(dlg, IDC_S_CELLW), CB_GETCURSEL, 0, 0);
-                if (sel >= 0 && sel < 5) v->cfg.cellWidth = kCellPx[sel];
-            }
-            /* Cell height from the dropdown (index -> px; 0 = auto). */
-            {
-                static const int kCellHPx[5] = {0, 16, 18, 20, 24};
-                int sel = (int)SendMessageW(GetDlgItem(dlg, IDC_S_CELLH), CB_GETCURSEL, 0, 0);
-                if (sel >= 0 && sel < 5) v->cfg.cellHeight = kCellHPx[sel];
-            }
-            /* Scan-line dash length from the dropdown (index -> percent). */
-            {
-                static const int kDashPct[5] = {100, 70, 45, 30, 20};
-                int sel = (int)SendMessageW(GetDlgItem(dlg, IDC_S_SCANDASH), CB_GETCURSEL, 0, 0);
-                if (sel >= 0 && sel < 5) v->cfg.scanDash = kDashPct[sel];
-            }
+            /* Rendering knobs are fixed golden defaults in the core; only
+               speed + the checkboxes are user-configurable. */
             EndDialog(dlg, IDOK);
             return TRUE;
         } else if (LOWORD(wp) == IDCANCEL) {
@@ -1228,14 +1113,19 @@ HWND __stdcall ListLoadW(HWND ParentWin, WCHAR* FileToLoad, int ShowFlags) {
     }
     /* Apply the true DEC double rendering option (default off). */
     retro_set_dec_double(v->core, v->cfg.decDouble ? 1 : 0);
-    /* Apply the DEC scan-line thickness (default 2px = faithful). */
-    retro_set_scan_line_scale(v->core, v->cfg.scanLine);
-    /* Apply the DEC scan-line dash length (default 100% = solid line). */
-    retro_set_scan_line_dash(v->core, v->cfg.scanDash);
-    /* Apply the character-cell width override (0 = auto, VT100-faithful). */
-    retro_set_cell_width(v->core, v->cfg.cellWidth);
-    /* Apply the character-cell height override (0 = auto, VT100-faithful). */
-    retro_set_cell_height(v->core, v->cfg.cellHeight);
+    /* Rendering knobs are FIXED to curated "golden" defaults (hardcoded in the
+       core). We still set them explicitly here so the plugin's rendering is
+       self-documenting and independent of the core's own defaults:
+         cell 11x24, scan-line thickness 2px, dash 45%, flush-left, jitter 50.
+       Jitter/dash/flush-left only take effect inside a multi-height staircase
+       run (the DEC bullet-head / curve); ordinary horizontal rules and flat
+       trail segments stay solid. See docs/VT100 扫描线平滑原理 for rationale. */
+    retro_set_cell_width(v->core, 11);
+    retro_set_cell_height(v->core, 24);
+    retro_set_scan_line_scale(v->core, 2);
+    retro_set_scan_line_dash(v->core, 45);
+    retro_set_scan_line_align(v->core, 1);
+    retro_set_scan_line_jitter(v->core, 50);
 
     registerClass();
     HWND hwnd = CreateWindowExW(0, g_className, L"RetroArtView",

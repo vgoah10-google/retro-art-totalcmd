@@ -188,6 +188,17 @@ int retro_get_scan_line_scale(const RetroContext* ctx);
 void retro_set_scan_line_dash(RetroContext* ctx, int pct);
 int retro_get_scan_line_dash(const RetroContext* ctx);
 
+/* Horizontal alignment of the DEC scan-line dash inside its cell.
+   0 = centred (default), 1 = flush-left (Linux-terminal look). Cosmetic. */
+void retro_set_scan_line_align(RetroContext* ctx, int mode);
+int retro_get_scan_line_align(const RetroContext* ctx);
+
+/* Per-character jitter of the DEC scan-line dash length/offset (0=off,
+   1-100). Deterministic per grid position (stable across frames), mimics
+   the ragged uneven dash lengths of a real terminal font. Cosmetic. */
+void retro_set_scan_line_jitter(RetroContext* ctx, int pct);
+int retro_get_scan_line_jitter(const RetroContext* ctx);
+
 #ifdef __cplusplus
 }
 #endif
