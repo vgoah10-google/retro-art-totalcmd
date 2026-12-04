@@ -57,34 +57,35 @@ struct RetroContext {
        Purely a rendering/aesthetics knob -- it does not affect the grid. */
     int scanLineThickness = 2;
     /* DEC horizontal scan-line dash length as a percentage of the cell width.
-       Each scan-line char draws a horizontal dash centred in its cell. 100
-       (default) = the dash spans the FULL cell width, so horizontally-adjacent
-       scan-line chars connect into a solid line. A smaller value (e.g. 45)
-       draws a shorter centred dash, leaving gaps between neighbours -- the
-       DASHED look a Linux terminal's font gives these chars (measured ~44%
-       duty cycle: ~5px dash / ~6px gap per ~11px cell). Purely cosmetic; does
-       not affect the grid. */
-    int scanLineDash = 100;
-    /* Effective character-cell width in pixels (override). 0 = auto, using
-       fontW (8 for the default 8x16 font, i.e. a 1:2 cell aspect). Setting a
-       value > 0 stretches each glyph horizontally (nearest-neighbour from the
-       8-dot-wide source font) to fill the wider cell, which also lengthens the
-       DEC scan-line box-drawing dashes so they connect more (closer to how a
-       real terminal / wider font renders them). The default 8 matches the DEC
-       VT100's physical cell aspect (10 square dots stretched ~2.08x vertically
-       = ~1:2.08; our 8x16 is 1:2.0), so it stays the faithful default. */
-    int cellWidth = 0;
-    /* Effective character-cell height in pixels (override). 0 = auto, using
-       fontH (16 for the default 8x16 font, i.e. a 1:2 cell aspect). Setting a
-       larger value (e.g. 18) stretches each glyph vertically (nearest-neighbour
-       from the 16-row source font) to fill the taller cell, which increases the
-       inter-row spacing -- e.g. to match a Linux terminal's taller line pitch
-       (visible as a bigger gap between the DEC bullet-head's top/bottom lines).
-       Shrinking below fontH compresses. The glyph bitmap is resampled to fill
-       cellHeight rows (nearest-neighbour); cellHeight=fontH (default) reproduces
-       the 8x16 VT100 cell pixel-for-pixel identically. cellWidth + cellHeight
-       together set the exact cell aspect: 8x16 = VT100, ~8x18 = Linux terminal. */
-    int cellHeight = 0;
+       GOLDEN DEFAULT 45: draws a short flush dash leaving gaps between
+       neighbours -- the DASHED look a Linux terminal's font gives these chars
+       (measured ~44% duty cycle: ~5px dash / ~6px gap per ~11px cell).
+       HARDCODED: the plugin always renders with this value. */
+    int scanLineDash = 45;
+    /* Horizontal alignment of the drawn scan-line dash inside its cell.
+       GOLDEN DEFAULT 1 = flush-left (the dash starts at the cell's left
+       boundary, ragged right edge), which is how real terminal fonts (and the
+       Linux reference) render these characters. HARDCODED. */
+    int scanLineAlign = 1;
+    /* Per-character jitter of the scan-line dash. GOLDEN DEFAULT 50: adds a
+       deterministic, position-seeded variation to each dash's length and
+       horizontal offset, mimicking the ragged uneven dash lengths a real
+       CRT/terminal font shows (the Linux reference measures dashes of many
+       different lengths). STABLE across animation frames (no flicker).
+       RESTRICTED: jitter is applied ONLY inside a "staircase" run (see
+       sl_staircase_run below) -- never on an isolated scan-line char and never
+       on ordinary horizontal rules. HARDCODED. */
+    int scanLineJitter = 50;
+    /* Effective character-cell width in pixels. GOLDEN DEFAULT 11: slightly
+       wider than the 8px font, matching the ~11px cell a Linux terminal font
+       uses, so the DEC scan-line dashes have room for the dashed/ragged
+       texture. HARDCODED. */
+    int cellWidth = 11;
+    /* Effective character-cell height in pixels. GOLDEN DEFAULT 24 (taller
+       than the 16px font) increases inter-row spacing and gives the 9 scan-line
+       heights enough vertical room to be clearly separated, matching a Linux
+       terminal's taller line pitch (~11x24 cell). HARDCODED. */
+    int cellHeight = 24;
     int fontW = 8, fontH = 16;
     bool iceColors = false;
     bool ninePixel = false;
@@ -734,21 +735,100 @@ static void rasterize(RetroContext* c) {
      with its neighbours, so it is always drawn FULL cell width. This is the
      "2-3x longer" bar the user sees among the shorter scan-line dashes.
    * U+23BA-23BD (scan lines 1/3/7/9) are graphics texture chars: scanLineDash
-     percent of the cell width, centred. ~45 gives the dashed look a Linux
-     terminal font gives them (measured ~44% duty cycle). Combining the
-     full-width middle with shorter scan-line dashes at 9 different heights is
-     what makes the VT100 diagonal/curve staircases look smooth. */
+     percent of the cell width. ~45 gives the dashed look a Linux terminal
+     font gives them (measured ~44% duty cycle). Combining the full-width
+     middle with shorter scan-line dashes at 9 different heights is what makes
+     the VT100 diagonal/curve staircases look smooth.
+
+   All three cosmetic effects below (dashed + flush-left + jitter) are
+   GATED on the cell being part of a "staircase run": >= SL_STAIR_MIN
+   consecutive scan-line chars in the same row spanning >= 2 distinct
+   heights. This is exactly the bullet-head / curve shape. An ISOLATED scan-line
+   char, a FLAT single-height run (the straight trail segments "-----"), or an
+   ORDINARY horizontal rule never qualifies, so it is drawn SOLID, centred and
+   un-jittered -- ordinary lines stay clean, only true staircases get the
+   ragged CRT texture. */
                 int cellW = cw * rx;
+                /* Is this cell inside a multi-height staircase run? */
+                bool staircase = false;
+                {
+                    int runc = 1;
+                    for (int cc = cx - 1; cc >= 0; --cc) {
+                        unsigned k = (unsigned)ry * c->cols + cc;
+                        if (c->grid[k].code >= 0x23BA && c->grid[k].code <= 0x23BD) runc++;
+                        else break;
+                    }
+                    for (int cc = cx + 1; cc < c->cols; ++cc) {
+                        unsigned k = (unsigned)ry * c->cols + cc;
+                        if (c->grid[k].code >= 0x23BA && c->grid[k].code <= 0x23BD) runc++;
+                        else break;
+                    }
+                    if (runc >= 3) {
+                        /* count distinct heights among the SL chars in the run */
+                        int mask = 0;
+                        for (int cc = cx; cc < c->cols; ++cc) {
+                            unsigned k = (unsigned)ry * c->cols + cc;
+                            if (c->grid[k].code < 0x23BA || c->grid[k].code > 0x23BD) break;
+                            switch (c->grid[k].code) {
+                                case 0x23BA: mask |= 1; break;
+                                case 0x23BB: mask |= 2; break;
+                                case 0x23BC: mask |= 4; break;
+                                case 0x23BD: mask |= 8; break;
+                            }
+                        }
+                        for (int cc = cx - 1; cc >= 0; --cc) {
+                            unsigned k = (unsigned)ry * c->cols + cc;
+                            if (c->grid[k].code < 0x23BA || c->grid[k].code > 0x23BD) break;
+                            switch (c->grid[k].code) {
+                                case 0x23BA: mask |= 1; break;
+                                case 0x23BB: mask |= 2; break;
+                                case 0x23BC: mask |= 4; break;
+                                case 0x23BD: mask |= 8; break;
+                            }
+                        }
+                        int distinct = (mask & 1 ? 1 : 0) + (mask & 2 ? 1 : 0)
+                                     + (mask & 4 ? 1 : 0) + (mask & 8 ? 1 : 0);
+                        staircase = (distinct >= 2);
+                    }
+                }
                 int dashPct;
                 if (cell.code == 0x2500) {
                     dashPct = 100;            /* box-drawing middle: connect */
                 } else {
-                    dashPct = c->scanLineDash;
+                    dashPct = staircase ? c->scanLineDash : 100;  /* solid unless staircase */
                 }
                 if (dashPct < 5) dashPct = 5;
                 if (dashPct > 100) dashPct = 100;
                 int dashW = (cellW * dashPct) / 100;
-                int x0 = px + (cellW - dashW) / 2;
+                /* Horizontal alignment: flush-left only for staircase dashes
+                   (ragged right edge, Linux look); everything else centred. */
+                int x0;
+                if (staircase && c->scanLineAlign == 1)
+                    x0 = px;                      /* flush-left in the cell */
+                else
+                    x0 = px + (cellW - dashW) / 2;  /* centred */
+                /* Per-character jitter, ONLY inside a staircase run and NEVER on
+                   the connecting U+2500 bar. Varies this dash's length and
+                   horizontal offset deterministically from its grid position
+                   (stable across frames, differs char-to-char) for the ragged
+                   uneven-dash CRT texture. */
+                if (staircase && cell.code != 0x2500 && c->scanLineJitter > 0 && cellW > 2) {
+                    int j = c->scanLineJitter;
+                    if (j < 1) j = 1;
+                    if (j > 100) j = 100;
+                    /* cheap deterministic hash of (row, col) */
+                    unsigned h = (unsigned)(py * 73856093) ^ (unsigned)(px * 19349663);
+                    h ^= h >> 13; h *= 0x5bd1e995u; h ^= h >> 15;
+                    int range = (cellW * 30 * j) / 100 / 100;  /* max px deviation */
+                    if (range < 1) range = 1;
+                    int off = (int)(h % (unsigned)(2 * range + 1)) - range;  /* -range..+range */
+                    int dwj = (int)(((h >> 8) % (unsigned)(2 * range + 1)) - range); /* len var */
+                    x0 += off;
+                    dashW += dwj;
+                    if (dashW < 1) dashW = 1;
+                    if (dashW > cellW) dashW = cellW;
+                    if (x0 < px - range) x0 = px - range;   /* keep roughly in cell */
+                }
                 for (int yy = y0; yy <= y1; yy++) {
                     uint8_t* prow = &c->pixels[(size_t)(py + yy) * w * 4];
                     for (int xx = 0; xx < dashW; xx++) {
@@ -1429,4 +1509,31 @@ void retro_set_scan_line_dash(RetroContext* c, int pct) {
 
 int retro_get_scan_line_dash(const RetroContext* c) {
     return c ? c->scanLineDash : 100;
+}
+
+void retro_set_scan_line_align(RetroContext* c, int mode) {
+    /* 0 = centred dash (default), 1 = flush-left (Linux terminal look).
+       Purely cosmetic: only moves the dash inside its cell, no resize. */
+    if (mode != 0) mode = 1;
+    if (!c || c->scanLineAlign == mode) return;
+    c->scanLineAlign = mode;
+    c->dirty = true;
+}
+
+int retro_get_scan_line_align(const RetroContext* c) {
+    return c ? c->scanLineAlign : 0;
+}
+
+void retro_set_scan_line_jitter(RetroContext* ctx, int pct) {
+    /* pct = per-character scan-line dash jitter (0=off, 1-100). Purely
+       cosmetic: only varies each dash's length/offset, no buffer resize. */
+    if (pct < 0) pct = 0;
+    if (pct > 100) pct = 100;
+    if (!ctx || ctx->scanLineJitter == pct) return;
+    ctx->scanLineJitter = pct;
+    ctx->dirty = true;
+}
+
+int retro_get_scan_line_jitter(const RetroContext* c) {
+    return c ? c->scanLineJitter : 0;
 }
