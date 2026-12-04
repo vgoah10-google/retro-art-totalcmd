@@ -56,6 +56,15 @@ struct RetroContext {
        (default, faithful to a real terminal font), 4 = thick, 8 = very thick.
        Purely a rendering/aesthetics knob -- it does not affect the grid. */
     int scanLineThickness = 2;
+    /* Effective character-cell width in pixels (override). 0 = auto, using
+       fontW (8 for the default 8x16 font, i.e. a 1:2 cell aspect). Setting a
+       value > 0 stretches each glyph horizontally (nearest-neighbour from the
+       8-dot-wide source font) to fill the wider cell, which also lengthens the
+       DEC scan-line box-drawing dashes so they connect more (closer to how a
+       real terminal / wider font renders them). The default 8 matches the DEC
+       VT100's physical cell aspect (10 square dots stretched ~2.08x vertically
+       = ~1:2.08; our 8x16 is 1:2.0), so it stays the faithful default. */
+    int cellWidth = 0;
     int fontW = 8, fontH = 16;
     bool iceColors = false;
     bool ninePixel = false;
@@ -581,8 +590,14 @@ static void rasterize(RetroContext* c) {
     if (c->cols <= 0 || c->rows <= 0) { c->pixels.clear(); return; }
     if (c->grid.size() < (size_t)c->cols * c->rows)
         c->grid.resize((size_t)c->cols * c->rows, RetroCell{32, 15, 0});
-    const int fw = c->fontW, fh = c->fontH;
-    int w = c->cols * fw;
+    /* Effective cell width: cellWidth override (>0) or fontW (8). The glyph
+       (always 8 source dots wide) is stretched nearest-neighbour to fill this
+       width, so widening the cell lengthens the drawn glyphs and the DEC
+       scan-line dashes. cw=8 (default) reproduces the 8x16 1:2 VT100 cell
+       exactly, pixel-for-pixel identical to the previous behaviour. */
+    const int cw = (c->cellWidth > 0) ? c->cellWidth : c->fontW;
+    const int fh = c->fontH;
+    int w = c->cols * cw;
     int h = c->rows * fh;
     c->pixels.assign((size_t)w * h * 4, 0);
 
@@ -621,10 +636,10 @@ static void rasterize(RetroContext* c) {
         for (int cx = 0; cx < c->cols; cx++) {
             const RetroCell& cell = c->grid[(size_t)ry * c->cols + cx];
             RetroRGB fgc, bgc; cell_colors(cell, fgc, bgc);
-            int px = cx * fw * rx, py = ry * fh;
+            int px = cx * cw * rx, py = ry * fh;
             for (int yy = 0; yy < fh; yy++) {
                 uint8_t* prow = &c->pixels[(size_t)(py + yy) * w * 4];
-                for (int xx = 0; xx < fw * rx; xx++) {
+                for (int xx = 0; xx < cw * rx; xx++) {
                     int dx = px + xx;
                     if (dx < 0 || dx >= w) continue;
                     size_t idx = (size_t)dx * 4;
@@ -648,7 +663,7 @@ static void rasterize(RetroContext* c) {
             const RetroCell& cell = c->grid[(size_t)ry * c->cols + cx];
             if (cell.code == ' ' || cell.code == 0) continue;
             RetroRGB fgc, bgc; cell_colors(cell, fgc, bgc);
-            int px = cx * fw * rx, py = ry * fh;
+            int px = cx * cw * rx, py = ry * fh;
 
             /* Codepoints >= 0x100 are direct Unicode (DEC scan lines
                U+23BA-23BD, U+2500 box); 0x00-0xFF index the CP437 font.
@@ -688,7 +703,7 @@ static void rasterize(RetroContext* c) {
                 if (y1 > fh - 1) { y1 = fh - 1; y0 = y1 - T + 1; if (y0 < 0) y0 = 0; }
                 for (int yy = y0; yy <= y1; yy++) {
                     uint8_t* prow = &c->pixels[(size_t)(py + yy) * w * 4];
-                    for (int xx = 0; xx < fw * rx; xx++) {
+                    for (int xx = 0; xx < cw * rx; xx++) {
                         int dx = px + xx;
                         if (dx < 0 || dx >= w) continue;
                         size_t idx = (size_t)dx * 4;
@@ -710,7 +725,15 @@ static void rasterize(RetroContext* c) {
             /* Horizontal scale = rx (2 on a double-width/height row). Vertical
                split only for double-height: DH_TOP draws the glyph's top half
                scaled 2x tall into this row, DH_BOT the bottom half. */
-            int sx = rx, ySrc0 = 0, ySrc1 = fh, yScale = 1;
+            /* Horizontal scale: stretch the 8 source dots to fill the cell
+               width (cw * rx px). Nearest-neighbour: dest pixel dx samples
+               source dot dx*8/destW. For cw=8, rx=1 destW=8 so srcx=dx
+               (identical to the old unscaled path); rx=2 destW=16 gives
+               srcx=dx/2 (each dot doubled), matching the old sx=2 path. For
+               a widened cell (cellWidth>8) the glyph is genuinely stretched
+               wider. */
+            int ySrc0 = 0, ySrc1 = fh, yScale = 1;
+            int destW = cw * rx;
             if (rx == 2) {
                 if (rl == RETRO_LINE_DH_TOP) { ySrc0 = 0; ySrc1 = fh / 2; yScale = 2; }
                 else if (rl == RETRO_LINE_DH_BOT) { ySrc0 = fh / 2; ySrc1 = fh; yScale = 2; }
@@ -723,15 +746,14 @@ static void rasterize(RetroContext* c) {
                     int dy = py + dy0 + rep;
                     if (dy < 0 || dy >= h) continue;
                     uint8_t* prow = &c->pixels[(size_t)dy * w * 4];
-                    for (int xx = 0; xx < 8; xx++) {
-                        if (!(bits & (0x80 >> xx))) continue;
-                        for (int r = 0; r < sx; r++) {
-                            int dx = px + xx * sx + r;
-                            if (dx < 0 || dx >= w) continue;
-                            size_t idx = (size_t)dx * 4;
-                            prow[idx + 0] = fgc.b; prow[idx + 1] = fgc.g;
-                            prow[idx + 2] = fgc.r; prow[idx + 3] = 255;
-                        }
+                    for (int dx = 0; dx < destW; dx++) {
+                        int srcx = dx * 8 / destW;   /* 0..7 nearest source dot */
+                        if (!(bits & (0x80 >> srcx))) continue;
+                        int gx = px + dx;
+                        if (gx < 0 || gx >= w) continue;
+                        size_t idx = (size_t)gx * 4;
+                        prow[idx + 0] = fgc.b; prow[idx + 1] = fgc.g;
+                        prow[idx + 2] = fgc.r; prow[idx + 3] = 255;
                     }
                 }
             }
@@ -739,7 +761,7 @@ static void rasterize(RetroContext* c) {
             /* Underline (SGR 4): a line across the bottom of the cell. */
             if (cell.attr & RETRO_ATTR_UNDERLINE) {
                 uint8_t* prow = &c->pixels[(size_t)(py + fh - 1) * w * 4];
-                for (int xx = 0; xx < fw * rx; xx++) {
+                for (int xx = 0; xx < cw * rx; xx++) {
                     int dx = px + xx;
                     if (dx < 0 || dx >= w) continue;
                     size_t idx = (size_t)dx * 4;
@@ -964,9 +986,26 @@ int retro_get_rows(const RetroContext* c) { return c ? c->rows : 0; }
 int retro_is_animated(const RetroContext* c) { return c && c->animated; }
 int retro_is_ice_colors(const RetroContext* c) { return c && c->iceColors; }
 int retro_get_font_width(const RetroContext* c) { return c ? c->fontW : 8; }
+
+void retro_set_cell_width(RetroContext* c, int w) {
+    if (!c) return;
+    /* 0 = auto (use fontW); otherwise clamp to a sane cell width in px.
+       Widening stretches glyphs + scan-line dashes to fill the cell. */
+    if (w < 0) w = 0;
+    if (w > 64) w = 64;
+    c->cellWidth = w;
+    c->dirty = true;
+}
+
+int retro_get_cell_width(const RetroContext* c) {
+    if (!c) return 8;
+    return (c->cellWidth > 0) ? c->cellWidth : c->fontW;
+}
 int retro_get_font_height(const RetroContext* c) { return c ? c->fontH : 16; }
 int retro_get_width(const RetroContext* c) {
-    return c ? c->cols * c->fontW : 0;
+    if (!c) return 0;
+    int cw = (c->cellWidth > 0) ? c->cellWidth : c->fontW;
+    return c->cols * cw;
 }
 int retro_get_height(const RetroContext* c) {
     return c ? c->rows * c->fontH : 0;
