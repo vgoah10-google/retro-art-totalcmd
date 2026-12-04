@@ -49,6 +49,24 @@ ScanLineScale=2
 ; a wider terminal font). Purely cosmetic; does not affect the art grid.
 CellWidth=0
 
+; Character-cell height override in pixels. 0 = auto (16px for the default 8x16
+; font). A value > 0 does NOT stretch the glyph -- the glyph keeps its natural
+; fontH height and is vertically centred in the taller cell, so the extra height
+; becomes blank LEADING above and below it, i.e. real terminal LINE SPACING.
+; This draws rows apart (e.g. the DEC bullet-head's two trail lines) exactly like
+; a terminal's taller line pitch. 16 = faithful VT100 default; ~24 matches a
+; Linux terminal's taller line pitch. Purely cosmetic; does not affect the grid.
+CellHeight=0
+
+; DEC scan-line dash length as a percent of the cell width, centred. The VT100
+; scan-line box characters are drawn as horizontal dashes; this controls how
+; much of the cell width each dash spans. 100 (default) = full cell width, so
+; horizontally-adjacent scan-line chars connect into a SOLID line. A smaller
+; value (~45) draws a shorter centred dash leaving gaps between neighbours --
+; the DASHED look a Linux terminal's font gives these characters (measured ~44%
+; duty cycle). Purely cosmetic; does not affect the grid.
+ScanLineDash=100
+
 ; ------------------------------------------------------------------
 ; Animation playback (only relevant for animated .ans / .cast / .vt files)
 ; ------------------------------------------------------------------
