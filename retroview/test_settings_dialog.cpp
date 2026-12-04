@@ -24,6 +24,8 @@
 #define IDC_S_CELLW   305
 #define IDC_S_CELLH   306
 #define IDC_S_SCANDASH 307
+#define IDC_S_SCANALIGN 308
+#define IDC_S_SCANJIT  309
 
 /* ---- verbatim copy of the plugin's dialog-template builder ------------ */
 typedef struct {
@@ -44,7 +46,7 @@ static void dtb_align(DTB* b) {
 }
 
 static HGLOBAL buildSettingsTemplate(void) {
-    int cap = 2048;
+    int cap = 4096;
     HGLOBAL hg = GlobalAlloc(GMEM_FIXED | GMEM_ZEROINIT, (SIZE_T)cap);
     if (!hg) return NULL;
     DTB b; b.hMem = hg; b.p = (BYTE*)hg; b.used = 0;
@@ -52,9 +54,9 @@ static HGLOBAL buildSettingsTemplate(void) {
     DWORD style = WS_POPUP | WS_CAPTION | WS_SYSMENU | DS_MODALFRAME | DS_SETFONT;
     dtb_dword(&b, style);
     dtb_dword(&b, 0);
-    dtb_word(&b, 15);
+    dtb_word(&b, 17);
     dtb_word(&b, 0); dtb_word(&b, 0);
-    dtb_word(&b, 220); dtb_word(&b, 218);
+    dtb_word(&b, 220); dtb_word(&b, 248);
     dtb_str(&b, NULL);
     dtb_str(&b, NULL);
     dtb_str(&b, L"RetroArtView Settings");
@@ -96,9 +98,13 @@ static HGLOBAL buildSettingsTemplate(void) {
     ADDITEM(WS_CHILDVIS, 12, 168, 90, 12, 0, STC, L"Scan-line dash (% width): [ScanLineDash]");
     ADDITEM(WS_CHILDVIS | WS_TABSTOP | CBS_DROPDOWNLIST, 105, 166, 95, 14, IDC_S_SCANDASH,
             L"ComboBox", L"");
-    ADDITEM(WS_CHILDVIS | WS_TABSTOP | BS_DEFPUSHBUTTON, 60, 190, 50, 16, IDOK,
+    ADDITEM(WS_CHILDVIS | WS_TABSTOP | CBS_DROPDOWNLIST, 105, 188, 95, 14, IDC_S_SCANALIGN,
+            L"ComboBox", L"");
+    ADDITEM(WS_CHILDVIS | WS_TABSTOP | CBS_DROPDOWNLIST, 105, 210, 95, 14, IDC_S_SCANJIT,
+            L"ComboBox", L"");
+    ADDITEM(WS_CHILDVIS | WS_TABSTOP | BS_DEFPUSHBUTTON, 60, 234, 50, 16, IDOK,
             BTN, L"OK");
-    ADDITEM(WS_CHILDVIS | WS_TABSTOP | BS_PUSHBUTTON, 120, 190, 50, 16, IDCANCEL,
+    ADDITEM(WS_CHILDVIS | WS_TABSTOP | BS_PUSHBUTTON, 120, 234, 50, 16, IDCANCEL,
             BTN, L"Cancel");
     #undef ADDITEM
 
@@ -123,6 +129,8 @@ static const Expected kExpected[] = {
     { IDC_S_CELLW,  NULL },          /* combobox, empty initial text */
     { IDC_S_CELLH,  NULL },          /* combobox, empty initial text */
     { IDC_S_SCANDASH, NULL },        /* combobox, empty initial text */
+    { IDC_S_SCANALIGN, NULL },       /* combobox, empty initial text */
+    { IDC_S_SCANJIT,   NULL },       /* combobox, empty initial text */
     { IDOK,         L"OK" },
     { IDCANCEL,     L"Cancel" },
 };
@@ -195,7 +203,7 @@ int wmain(void) {
     }
 
     DestroyWindow(g_dlg);
-    if (failures == 0) { wprintf(L"VERDICT: PASS (template parses, 7 controls OK)\n"); return 0; }
+    if (failures == 0) { wprintf(L"VERDICT: PASS (template parses, 9 controls OK)\n"); return 0; }
     wprintf(L"VERDICT: FAIL (%d problem(s))\n", failures);
     return 1;
 }
