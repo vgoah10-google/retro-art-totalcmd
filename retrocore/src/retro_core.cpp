@@ -65,6 +65,22 @@ struct RetroContext {
        duty cycle: ~5px dash / ~6px gap per ~11px cell). Purely cosmetic; does
        not affect the grid. */
     int scanLineDash = 100;
+    /* Horizontal alignment of the drawn scan-line dash inside its cell.
+       0 (default) = centred (equal margins left/right). 1 = flush-left (the
+       dash starts at the cell's left boundary, ragged right edge) which is
+       how most real terminal fonts (and the Linux reference) render these
+       characters. Purely cosmetic. */
+    int scanLineAlign = 0;
+    /* Per-character jitter of the scan-line dash: 0 (default) = off (every
+       dash of the same char is identical). 1-100 adds a deterministic,
+       position-seeded variation to each dash's length and horizontal offset
+       (up to ~+/-30% of the cell width at 100), mimicking the ragged,
+       uneven dash lengths a real CRT/terminal font shows (the Linux
+       reference measures dashes of many different lengths: 1,2,3,4,5,9,11,
+       16,22 px). The variation is hashed from the cell's row/column so it is
+       STABLE across animation frames (no flicker) yet varies char-to-char.
+       Purely cosmetic; does not affect the grid. */
+    int scanLineJitter = 0;
     /* Effective character-cell width in pixels (override). 0 = auto, using
        fontW (8 for the default 8x16 font, i.e. a 1:2 cell aspect). Setting a
        value > 0 stretches each glyph horizontally (nearest-neighbour from the
@@ -748,7 +764,37 @@ static void rasterize(RetroContext* c) {
                 if (dashPct < 5) dashPct = 5;
                 if (dashPct > 100) dashPct = 100;
                 int dashW = (cellW * dashPct) / 100;
-                int x0 = px + (cellW - dashW) / 2;
+                /* Horizontal alignment: centred (default) or flush-left (Linux
+                   terminal look, ragged right edge). */
+                int x0;
+                if (c->scanLineAlign == 1)
+                    x0 = px;                      /* flush-left in the cell */
+                else
+                    x0 = px + (cellW - dashW) / 2;  /* centred (default) */
+                /* Optional per-character jitter: vary this dash's length and
+                   horizontal offset deterministically from its grid position,
+                   so it's stable across frames but differs char-to-char. At
+                   jitter=100 the offset/length vary by up to ~+/-30% of the
+                   cell width, giving the ragged uneven-dash texture a real
+                   CRT font shows. Applied only to the short scan-line dashes
+                   (not the connecting U+2500 bar). */
+                if (c->scanLineJitter > 0 && cell.code != 0x2500 && cellW > 2) {
+                    int j = c->scanLineJitter;
+                    if (j < 1) j = 1;
+                    if (j > 100) j = 100;
+                    /* cheap deterministic hash of (row, col) */
+                    unsigned h = (unsigned)(py * 73856093) ^ (unsigned)(px * 19349663);
+                    h ^= h >> 13; h *= 0x5bd1e995u; h ^= h >> 15;
+                    int range = (cellW * 30 * j) / 100 / 100;  /* max px deviation */
+                    if (range < 1) range = 1;
+                    int off = (int)(h % (unsigned)(2 * range + 1)) - range;  /* -range..+range */
+                    int dwj = (int)(((h >> 8) % (unsigned)(2 * range + 1)) - range); /* len var */
+                    x0 += off;
+                    dashW += dwj;
+                    if (dashW < 1) dashW = 1;
+                    if (dashW > cellW) dashW = cellW;
+                    if (x0 < px - range) x0 = px - range;   /* keep roughly in cell */
+                }
                 for (int yy = y0; yy <= y1; yy++) {
                     uint8_t* prow = &c->pixels[(size_t)(py + yy) * w * 4];
                     for (int xx = 0; xx < dashW; xx++) {
@@ -1429,4 +1475,31 @@ void retro_set_scan_line_dash(RetroContext* c, int pct) {
 
 int retro_get_scan_line_dash(const RetroContext* c) {
     return c ? c->scanLineDash : 100;
+}
+
+void retro_set_scan_line_align(RetroContext* c, int mode) {
+    /* 0 = centred dash (default), 1 = flush-left (Linux terminal look).
+       Purely cosmetic: only moves the dash inside its cell, no resize. */
+    if (mode != 0) mode = 1;
+    if (!c || c->scanLineAlign == mode) return;
+    c->scanLineAlign = mode;
+    c->dirty = true;
+}
+
+int retro_get_scan_line_align(const RetroContext* c) {
+    return c ? c->scanLineAlign : 0;
+}
+
+void retro_set_scan_line_jitter(RetroContext* ctx, int pct) {
+    /* pct = per-character scan-line dash jitter (0=off, 1-100). Purely
+       cosmetic: only varies each dash's length/offset, no buffer resize. */
+    if (pct < 0) pct = 0;
+    if (pct > 100) pct = 100;
+    if (!ctx || ctx->scanLineJitter == pct) return;
+    ctx->scanLineJitter = pct;
+    ctx->dirty = true;
+}
+
+int retro_get_scan_line_jitter(const RetroContext* c) {
+    return c ? c->scanLineJitter : 0;
 }
