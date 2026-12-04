@@ -180,6 +180,14 @@ int retro_get_dec_double(const RetroContext* ctx);
 void retro_set_scan_line_scale(RetroContext* ctx, int scale);
 int retro_get_scan_line_scale(const RetroContext* ctx);
 
+/* DEC scan-line dash length as a percent of the cell width, centred. 100
+   (default) = full cell width, so horizontally-adjacent scan-line chars connect
+   into a solid line. A smaller value (e.g. 45) draws a shorter centred dash,
+   leaving gaps between neighbours -- the DASHED look a Linux terminal's font
+   gives these characters (measured ~44% duty cycle). Purely cosmetic. */
+void retro_set_scan_line_dash(RetroContext* ctx, int pct);
+int retro_get_scan_line_dash(const RetroContext* ctx);
+
 #ifdef __cplusplus
 }
 #endif

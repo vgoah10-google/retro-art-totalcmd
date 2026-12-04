@@ -56,6 +56,15 @@ struct RetroContext {
        (default, faithful to a real terminal font), 4 = thick, 8 = very thick.
        Purely a rendering/aesthetics knob -- it does not affect the grid. */
     int scanLineThickness = 2;
+    /* DEC horizontal scan-line dash length as a percentage of the cell width.
+       Each scan-line char draws a horizontal dash centred in its cell. 100
+       (default) = the dash spans the FULL cell width, so horizontally-adjacent
+       scan-line chars connect into a solid line. A smaller value (e.g. 45)
+       draws a shorter centred dash, leaving gaps between neighbours -- the
+       DASHED look a Linux terminal's font gives these chars (measured ~44%
+       duty cycle: ~5px dash / ~6px gap per ~11px cell). Purely cosmetic; does
+       not affect the grid. */
+    int scanLineDash = 100;
     /* Effective character-cell width in pixels (override). 0 = auto, using
        fontW (8 for the default 8x16 font, i.e. a 1:2 cell aspect). Setting a
        value > 0 stretches each glyph horizontally (nearest-neighbour from the
@@ -719,10 +728,22 @@ static void rasterize(RetroContext* c) {
                 if (y0 < 0) y0 = 0;
                 int y1 = y0 + T - 1;
                 if (y1 > ch - 1) { y1 = ch - 1; y0 = y1 - T + 1; if (y0 < 0) y0 = 0; }
+                /* Horizontal dash length: scanLineDash percent of the cell
+                   width, centred. 100 = full cell width (adjacent chars connect
+                   into a solid line); ~45 = short centred dash with gaps, the
+                   dashed look a Linux terminal font gives these chars. The
+                   neighbour cell draws its own centred dash, so the inter-char
+                   gap = cellWidth - dashWidth. */
+                int cellW = cw * rx;
+                int dashPct = c->scanLineDash;
+                if (dashPct < 5) dashPct = 5;
+                if (dashPct > 100) dashPct = 100;
+                int dashW = (cellW * dashPct) / 100;
+                int x0 = px + (cellW - dashW) / 2;
                 for (int yy = y0; yy <= y1; yy++) {
                     uint8_t* prow = &c->pixels[(size_t)(py + yy) * w * 4];
-                    for (int xx = 0; xx < cw * rx; xx++) {
-                        int dx = px + xx;
+                    for (int xx = 0; xx < dashW; xx++) {
+                        int dx = x0 + xx;
                         if (dx < 0 || dx >= w) continue;
                         size_t idx = (size_t)dx * 4;
                         prow[idx + 0] = fgc.b; prow[idx + 1] = fgc.g;
@@ -1381,4 +1402,22 @@ void retro_set_scan_line_scale(RetroContext* c, int scale) {
 
 int retro_get_scan_line_scale(const RetroContext* c) {
     return c ? c->scanLineThickness : 2;
+}
+
+void retro_set_scan_line_dash(RetroContext* c, int pct) {
+    if (!c) return;
+    /* pct = scan-line dash length as a percent of the cell width, centred.
+       100 = full width (solid line, default); ~45 = dashed (Linux-terminal
+       look). Purely cosmetic: only changes the drawn dash width, not the grid,
+       so mark dirty (no buffer resize). */
+    if (pct < 5) pct = 5;
+    if (pct > 100) pct = 100;
+    if (c->scanLineDash != pct) {
+        c->scanLineDash = pct;
+        c->dirty = true;
+    }
+}
+
+int retro_get_scan_line_dash(const RetroContext* c) {
+    return c ? c->scanLineDash : 100;
 }
