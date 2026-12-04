@@ -145,6 +145,7 @@ int main(int argc, char** argv) {
     int advanceTicks = 0;
     bool modeText = false, probe = false;
     int decDouble = 0;
+    int scanScale = 2;   /* DEC scan-line thickness px (1=thin 2=normal 4=thick 8=xthick) */
     const char* outPath = NULL;
     for (int i = 2; i < argc; i++) {
         if (!strcmp(argv[i], "--width") && i + 1 < argc) outW = atoi(argv[++i]);
@@ -158,6 +159,7 @@ int main(int argc, char** argv) {
         else if (!strcmp(argv[i], "--advance") && i + 1 < argc) advanceTicks = atoi(argv[++i]);
         else if (!strcmp(argv[i], "--probe")) probe = true;
         else if (!strcmp(argv[i], "--dec-double")) decDouble = 1;
+        else if (!strcmp(argv[i], "--scan-scale") && i + 1 < argc) scanScale = atoi(argv[++i]);
     }
 
     RetroContext* ctx = retro_create();
@@ -168,6 +170,7 @@ int main(int argc, char** argv) {
     }
 
     retro_set_dec_double(ctx, decDouble);
+    retro_set_scan_line_scale(ctx, scanScale);
 
     if (timeSec >= 0 && retro_is_animated(ctx)) {
         int frames = retro_get_frame_count(ctx);

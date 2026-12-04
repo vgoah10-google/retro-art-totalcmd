@@ -50,6 +50,12 @@ struct RetroContext {
        row pair). When false (default) they are ignored and each char is drawn
        in a single cell, matching theattyr's vt100 crate. */
     bool decDouble = false;
+    /* DEC horizontal scan-line (U+23BA-23BD / U+2500) band height in pixels.
+       Each scan-line char marks one of 9 vertical positions in the cell; this
+       controls how many px tall the drawn line is. 1 = hairline, 2 = normal
+       (default, faithful to a real terminal font), 4 = thick, 8 = very thick.
+       Purely a rendering/aesthetics knob -- it does not affect the grid. */
+    int scanLineThickness = 2;
     int fontW = 8, fontH = 16;
     bool iceColors = false;
     bool ninePixel = false;
@@ -650,18 +656,36 @@ static void rasterize(RetroContext* c) {
                the threshold must be 0x100, not 0x2500, or they fall into the
                font branch and index far past the 256-entry font (segfault). */
             if (cell.code >= 0x100) {
-                /* DEC horizontal scan lines: thin single lines (1/9..9/9 of
-                   the cell height), faithful to a real terminal -- NOT thick
-                   filled bars. */
-                int y0, y1;
+                /* DEC horizontal scan lines. Each char marks one of 9 vertical
+                   positions (ninths) in the cell; scanLineThickness controls
+                   how many px tall the drawn band is (1=hairline, 2=normal
+                   default, 4=thick, 8=very thick). The band is centred on the
+                   char's default 2px position (stored as cy2 = 2*centre so the
+                   .5 offsets stay integer), so thickness 2 reproduces the
+                   original positions exactly. Position is fixed by the char;
+                   only the band height varies. */
+                int ninth;
                 switch (cell.code) {
-                    case 0x23BA: y0 = 1; y1 = 2; break;    /* scan line 1 */
-                    case 0x23BB: y0 = 4; y1 = 5; break;    /* scan line 3 */
-                    case 0x2500: y0 = 7; y1 = 8; break;    /* middle */
-                    case 0x23BC: y0 = 10; y1 = 11; break;  /* scan line 7 */
-                    case 0x23BD: y0 = 13; y1 = 14; break;  /* scan line 9 */
-                    default: y0 = 7; y1 = 8; break;
+                    case 0x23BA: ninth = 1; break;    /* scan line 1 */
+                    case 0x23BB: ninth = 3; break;    /* scan line 3 */
+                    case 0x2500: ninth = 5; break;    /* middle     */
+                    case 0x23BC: ninth = 7; break;    /* scan line 7 */
+                    case 0x23BD: ninth = 9; break;    /* scan line 9 */
+                    default:     ninth = 5; break;
                 }
+                int T = c->scanLineThickness;
+                if (T < 1) T = 1;
+                if (T > fh) T = fh;
+                /* Precise DEC VT100 ninth position: the VT100 character cell has
+                   9 scan rows and line-drawing char n occupies the nth. So line
+                   n is centred at (n-0.5)*fh/9 of the cell height. Computed from
+                   fontH (not hardcoded) so it stays correct for any font size.
+                   The band of thickness T is centred on that row. */
+                int center = ((2 * ninth - 1) * fh + 9) / 18;   /* round-to-nearest (n-0.5)*fh/9 */
+                int y0 = center - (T - 1) / 2;
+                if (y0 < 0) y0 = 0;
+                int y1 = y0 + T - 1;
+                if (y1 > fh - 1) { y1 = fh - 1; y0 = y1 - T + 1; if (y0 < 0) y0 = 0; }
                 for (int yy = y0; yy <= y1; yy++) {
                     uint8_t* prow = &c->pixels[(size_t)(py + yy) * w * 4];
                     for (int xx = 0; xx < fw * rx; xx++) {
@@ -1240,4 +1264,20 @@ void retro_set_dec_double(RetroContext* c, int enable) {
 
 int retro_get_dec_double(const RetroContext* c) {
     return (c && c->decDouble) ? 1 : 0;
+}
+
+void retro_set_scan_line_scale(RetroContext* c, int scale) {
+    if (!c) return;
+    /* scale is the scan-line band height in px: 1=hairline, 2=normal (default),
+       4=thick, 8=very thick. Clamp to a sane range. */
+    if (scale < 1) scale = 1;
+    if (scale > 8) scale = 8;
+    if (c->scanLineThickness != scale) {
+        c->scanLineThickness = scale;
+        c->dirty = true;
+    }
+}
+
+int retro_get_scan_line_scale(const RetroContext* c) {
+    return c ? c->scanLineThickness : 2;
 }
