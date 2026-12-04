@@ -91,6 +91,16 @@ int retro_get_font_height(const RetroContext* ctx);
 void retro_set_cell_width(RetroContext* ctx, int w);
 int  retro_get_cell_width(const RetroContext* ctx);
 
+/* Character-cell height override (pixels). 0 = auto (fontH, default 16 for the
+   8x16 font, a 1:2 cell aspect). A value > 0 resamples each glyph vertically
+   (nearest-neighbour from the 16-row source font) to fill the taller cell,
+   spreading rows apart -- e.g. to match a Linux terminal's taller line pitch
+   (the gap between a DEC bullet-head's top/bottom lines). The raster size
+   (retro_get_height) follows this height. Use with cell_width to set the exact
+   cell aspect: 8x16 = DEC VT100, ~8x18 = Linux terminal. */
+void retro_set_cell_height(RetroContext* ctx, int h);
+int  retro_get_cell_height(const RetroContext* ctx);
+
 /* ------------------------------------------------------------------ */
 /* Unified pixel framebuffer (32-bit BGRA, top-down rows)              */
 /* ------------------------------------------------------------------ */
@@ -169,6 +179,14 @@ int retro_get_dec_double(const RetroContext* ctx);
    Purely visual -- does not change the grid. Values are clamped to 1..8. */
 void retro_set_scan_line_scale(RetroContext* ctx, int scale);
 int retro_get_scan_line_scale(const RetroContext* ctx);
+
+/* DEC scan-line dash length as a percent of the cell width, centred. 100
+   (default) = full cell width, so horizontally-adjacent scan-line chars connect
+   into a solid line. A smaller value (e.g. 45) draws a shorter centred dash,
+   leaving gaps between neighbours -- the DASHED look a Linux terminal's font
+   gives these characters (measured ~44% duty cycle). Purely cosmetic. */
+void retro_set_scan_line_dash(RetroContext* ctx, int pct);
+int retro_get_scan_line_dash(const RetroContext* ctx);
 
 #ifdef __cplusplus
 }
