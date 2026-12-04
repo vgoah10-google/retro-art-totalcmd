@@ -48,6 +48,7 @@
 #define IDC_S_CENTER  301
 #define IDC_S_FIT     302
 #define IDC_S_SPEED   303
+#define IDC_S_SCAN    304
 #define IDC_S_OK      IDOK
 #define IDC_S_CANCEL  IDCANCEL
 
@@ -71,6 +72,7 @@ typedef struct {
     BOOL     fitDefault;
     double   speed;
     BOOL     decDouble;   /* true DEC double-height/width rendering (default off) */
+    int      scanLine;    /* DEC scan-line band height px: 1/2/4/8 (default 2) */
 } CONFIG;
 
 static unsigned parseHex(const char* s) {
@@ -152,6 +154,12 @@ static CONFIG loadConfig(void) {
        cell). When on, double-width/double-height rows are rendered with real
        scaled 2x glyphs. Read from [Settings] DecDouble=0/1. */
     c.decDouble = (GetPrivateProfileIntA("Settings", "DecDouble", 0, g_configIni) != 0);
+    /* DEC scan-line band thickness in px: 1=hairline, 2=normal (default),
+       4=thick, 8=very thick. Clamp to a supported value. Read from
+       [Settings] ScanLineScale. */
+    c.scanLine = GetPrivateProfileIntA("Settings", "ScanLineScale", 2, g_configIni);
+    if (c.scanLine != 1 && c.scanLine != 2 && c.scanLine != 4 && c.scanLine != 8)
+        c.scanLine = 2;
     /* Background / foreground: from the plugin ini only. If unset, the
        canvas outside the art is the default white window background (and the
        text default is black), so no Lister colour is read. */
@@ -642,6 +650,8 @@ static void saveConfig(HWND hwnd, VIEW* v) {
     resolveConfigIni();
     char buf[32];
     WritePrivateProfileStringA("Settings", "DecDouble", v->cfg.decDouble ? "1" : "0", g_configIni);
+    snprintf(buf, sizeof(buf), "%d", v->cfg.scanLine);
+    WritePrivateProfileStringA("Settings", "ScanLineScale", buf, g_configIni);
     WritePrivateProfileStringA("Settings", "Center", v->cfg.center ? "1" : "0", g_configIni);
     snprintf(buf, sizeof(buf), "%.4g", v->cfg.speed);
     WritePrivateProfileStringA("Settings", "Speed", buf, g_configIni);
@@ -654,6 +664,7 @@ static void saveConfig(HWND hwnd, VIEW* v) {
 static void applyConfig(HWND hwnd, VIEW* v) {
     if (!v) return;
     if (v->core) retro_set_dec_double(v->core, v->cfg.decDouble ? 1 : 0);
+    if (v->core) retro_set_scan_line_scale(v->core, v->cfg.scanLine);
     v->speed = (v->cfg.speed > 0) ? v->cfg.speed : 1.0;
     /* Recreate the background brush, releasing the old one. */
     if (v->bgBrush) DeleteObject(v->bgBrush);
@@ -699,9 +710,9 @@ static HGLOBAL buildSettingsTemplate(void) {
     DWORD style = WS_POPUP | WS_CAPTION | WS_SYSMENU | DS_MODALFRAME | DS_SETFONT;
     dtb_dword(&b, style);
     dtb_dword(&b, 0);          /* ext style */
-    dtb_word(&b, 7);           /* item count */
+    dtb_word(&b, 9);           /* item count */
     dtb_word(&b, 0); dtb_word(&b, 0);            /* x y */
-    dtb_word(&b, 220); dtb_word(&b, 130);         /* cx cy (dlg units) */
+    dtb_word(&b, 220); dtb_word(&b, 152);         /* cx cy (dlg units) */
     dtb_str(&b, NULL);         /* menu */
     dtb_str(&b, NULL);         /* class */
     dtb_str(&b, L"RetroArtView Settings");
@@ -733,9 +744,12 @@ static HGLOBAL buildSettingsTemplate(void) {
     ADDITEM(WS_CHILDVIS, 12, 82, 90, 12, 0, STC, L"Animation speed (0.5-4): [Speed]");
     ADDITEM(WS_CHILDVIS | WS_BORDER | WS_TABSTOP | ES_AUTOHSCROLL, 105, 80, 40, 14, IDC_S_SPEED,
             EDT, L"");
-    ADDITEM(WS_CHILDVIS | WS_TABSTOP | BS_DEFPUSHBUTTON, 60, 106, 50, 16, IDOK,
+    ADDITEM(WS_CHILDVIS, 12, 102, 90, 12, 0, STC, L"Scan-line thickness: [ScanLineScale]");
+    ADDITEM(WS_CHILDVIS | WS_TABSTOP | CBS_DROPDOWNLIST, 105, 100, 95, 14, IDC_S_SCAN,
+            L"ComboBox", L"");
+    ADDITEM(WS_CHILDVIS | WS_TABSTOP | BS_DEFPUSHBUTTON, 60, 124, 50, 16, IDOK,
             BTN, L"OK");
-    ADDITEM(WS_CHILDVIS | WS_TABSTOP | BS_PUSHBUTTON, 120, 106, 50, 16, IDCANCEL,
+    ADDITEM(WS_CHILDVIS | WS_TABSTOP | BS_PUSHBUTTON, 120, 124, 50, 16, IDCANCEL,
             BTN, L"Cancel");
     #undef ADDITEM
 
@@ -755,6 +769,19 @@ static INT_PTR CALLBACK SettingsDlgProc(HWND dlg, UINT msg, WPARAM wp, LPARAM lp
         CheckDlgButton(dlg, IDC_S_FIT,    v->cfg.fitDefault ? BST_CHECKED : BST_UNCHECKED);
         wchar_t sb[16]; swprintf(sb, 16, L"%.4g", v->cfg.speed);
         SetDlgItemTextW(dlg, IDC_S_SPEED, sb);
+        /* Populate the scan-line thickness dropdown (index <-> px). */
+        {
+            static const int kScanPx[4] = {1, 2, 4, 8};
+            static const wchar_t* kScanLbl[4] = {
+                L"Thin (1px)", L"Normal (2px)", L"Thick (4px)", L"Very thick (8px)" };
+            HWND cb = GetDlgItem(dlg, IDC_S_SCAN);
+            int sel = 1;   /* default Normal (2px) */
+            for (int i = 0; i < 4; i++) {
+                SendMessageW(cb, CB_ADDSTRING, 0, (LPARAM)kScanLbl[i]);
+                if (kScanPx[i] == v->cfg.scanLine) sel = i;
+            }
+            SendMessageW(cb, CB_SETCURSEL, sel, 0);
+        }
         return TRUE;
     }
     case WM_COMMAND:
@@ -767,6 +794,12 @@ static INT_PTR CALLBACK SettingsDlgProc(HWND dlg, UINT msg, WPARAM wp, LPARAM lp
             GetDlgItemTextW(dlg, IDC_S_SPEED, sb, 16);
             double s = wcstod(sb, NULL);
             if (s >= 0.5 && s <= 4.0) v->cfg.speed = s;
+            /* Scan-line thickness from the dropdown (index -> px). */
+            {
+                static const int kScanPx[4] = {1, 2, 4, 8};
+                int sel = (int)SendMessageW(GetDlgItem(dlg, IDC_S_SCAN), CB_GETCURSEL, 0, 0);
+                if (sel >= 0 && sel < 4) v->cfg.scanLine = kScanPx[sel];
+            }
             EndDialog(dlg, IDOK);
             return TRUE;
         } else if (LOWORD(wp) == IDCANCEL) {
@@ -1097,6 +1130,8 @@ HWND __stdcall ListLoadW(HWND ParentWin, WCHAR* FileToLoad, int ShowFlags) {
     }
     /* Apply the true DEC double rendering option (default off). */
     retro_set_dec_double(v->core, v->cfg.decDouble ? 1 : 0);
+    /* Apply the DEC scan-line thickness (default 2px = faithful). */
+    retro_set_scan_line_scale(v->core, v->cfg.scanLine);
 
     registerClass();
     HWND hwnd = CreateWindowExW(0, g_className, L"RetroArtView",

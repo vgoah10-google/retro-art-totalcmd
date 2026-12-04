@@ -20,6 +20,7 @@
 #define IDC_S_CENTER  301
 #define IDC_S_FIT     302
 #define IDC_S_SPEED   303
+#define IDC_S_SCAN    304
 
 /* ---- verbatim copy of the plugin's dialog-template builder ------------ */
 typedef struct {
@@ -48,9 +49,9 @@ static HGLOBAL buildSettingsTemplate(void) {
     DWORD style = WS_POPUP | WS_CAPTION | WS_SYSMENU | DS_MODALFRAME | DS_SETFONT;
     dtb_dword(&b, style);
     dtb_dword(&b, 0);
-    dtb_word(&b, 7);
+    dtb_word(&b, 9);
     dtb_word(&b, 0); dtb_word(&b, 0);
-    dtb_word(&b, 220); dtb_word(&b, 130);
+    dtb_word(&b, 220); dtb_word(&b, 152);
     dtb_str(&b, NULL);
     dtb_str(&b, NULL);
     dtb_str(&b, L"RetroArtView Settings");
@@ -80,9 +81,12 @@ static HGLOBAL buildSettingsTemplate(void) {
     ADDITEM(WS_CHILDVIS, 12, 82, 90, 12, 0, STC, L"Animation speed (0.5-4): [Speed]");
     ADDITEM(WS_CHILDVIS | WS_BORDER | WS_TABSTOP | ES_AUTOHSCROLL, 105, 80, 40, 14, IDC_S_SPEED,
             EDT, L"");
-    ADDITEM(WS_CHILDVIS | WS_TABSTOP | BS_DEFPUSHBUTTON, 60, 106, 50, 16, IDOK,
+    ADDITEM(WS_CHILDVIS, 12, 102, 90, 12, 0, STC, L"Scan-line thickness: [ScanLineScale]");
+    ADDITEM(WS_CHILDVIS | WS_TABSTOP | CBS_DROPDOWNLIST, 105, 100, 95, 14, IDC_S_SCAN,
+            L"ComboBox", L"");
+    ADDITEM(WS_CHILDVIS | WS_TABSTOP | BS_DEFPUSHBUTTON, 60, 124, 50, 16, IDOK,
             BTN, L"OK");
-    ADDITEM(WS_CHILDVIS | WS_TABSTOP | BS_PUSHBUTTON, 120, 106, 50, 16, IDCANCEL,
+    ADDITEM(WS_CHILDVIS | WS_TABSTOP | BS_PUSHBUTTON, 120, 124, 50, 16, IDCANCEL,
             BTN, L"Cancel");
     #undef ADDITEM
 
@@ -103,6 +107,7 @@ static const Expected kExpected[] = {
     { IDC_S_CENTER, L"Center" },
     { IDC_S_FIT,    L"Fit" },
     { IDC_S_SPEED,  NULL },          /* edit control, empty text */
+    { IDC_S_SCAN,   NULL },          /* combobox, empty initial text */
     { IDOK,         L"OK" },
     { IDCANCEL,     L"Cancel" },
 };
