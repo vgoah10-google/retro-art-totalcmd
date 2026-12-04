@@ -728,14 +728,23 @@ static void rasterize(RetroContext* c) {
                 if (y0 < 0) y0 = 0;
                 int y1 = y0 + T - 1;
                 if (y1 > ch - 1) { y1 = ch - 1; y0 = y1 - T + 1; if (y0 < 0) y0 = 0; }
-                /* Horizontal dash length: scanLineDash percent of the cell
-                   width, centred. 100 = full cell width (adjacent chars connect
-                   into a solid line); ~45 = short centred dash with gaps, the
-                   dashed look a Linux terminal font gives these chars. The
-                   neighbour cell draws its own centred dash, so the inter-char
-                   gap = cellWidth - dashWidth. */
+                /* Horizontal dash length. Two character classes, matching how a real
+   terminal font renders them:
+   * U+2500 (box-drawing light horizontal, the middle) is designed to CONNECT
+     with its neighbours, so it is always drawn FULL cell width. This is the
+     "2-3x longer" bar the user sees among the shorter scan-line dashes.
+   * U+23BA-23BD (scan lines 1/3/7/9) are graphics texture chars: scanLineDash
+     percent of the cell width, centred. ~45 gives the dashed look a Linux
+     terminal font gives them (measured ~44% duty cycle). Combining the
+     full-width middle with shorter scan-line dashes at 9 different heights is
+     what makes the VT100 diagonal/curve staircases look smooth. */
                 int cellW = cw * rx;
-                int dashPct = c->scanLineDash;
+                int dashPct;
+                if (cell.code == 0x2500) {
+                    dashPct = 100;            /* box-drawing middle: connect */
+                } else {
+                    dashPct = c->scanLineDash;
+                }
                 if (dashPct < 5) dashPct = 5;
                 if (dashPct > 100) dashPct = 100;
                 int dashW = (cellW * dashPct) / 100;
