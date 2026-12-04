@@ -752,25 +752,36 @@ static void rasterize(RetroContext* c) {
                wider. */
             int ySrc0 = 0, ySrc1 = glyphH;
             int destW = cw * rx;
+            bool isDH = false;
             if (rx == 2) {
-                if (rl == RETRO_LINE_DH_TOP) { ySrc0 = 0; ySrc1 = glyphH / 2; }
-                else if (rl == RETRO_LINE_DH_BOT) { ySrc0 = glyphH / 2; ySrc1 = glyphH; }
+                if (rl == RETRO_LINE_DH_TOP) { ySrc0 = 0; ySrc1 = glyphH / 2; isDH = true; }
+                else if (rl == RETRO_LINE_DH_BOT) { ySrc0 = glyphH / 2; ySrc1 = glyphH; isDH = true; }
             }
-            /* Vertical resample: stretch the glyph's source rows [ySrc0,ySrc1)
-               to fill the cell's ch dest rows, nearest-neighbour. Dest row dy
-               samples source row ySrc0 + dy*srcRows/ch. For ch=glyphH and a
-               normal cell (srcRows=glyphH) srcy=dy -> identical to the old
-               unscaled path. For DH (srcRows=glyphH/2) each source row maps to
-               2 dest rows (srcy=dy/2), matching the old yScale=2. For a taller
-               cell (cellHeight>fontH) the glyph is genuinely stretched taller,
-               spreading rows apart. */
+            /* Vertical placement -- two models, chosen per row kind:
+               * Double-height (DH) rows: the glyph's half is STRETCHED to fill
+                 the whole cell (destH = ch), the DEC double-height effect.
+               * Normal / double-width rows: the glyph renders at its NATURAL
+                 fontH height (destH = glyphH), vertically CENTRED in the
+                 cellHeight-tall cell. Any extra height becomes blank LEADING
+                 above and below the glyph (vOff), i.e. real line spacing --
+                 exactly how a terminal's taller line pitch separates rows
+                 (e.g. drawing the bullet-head's two trail lines apart) without
+                 distorting the glyphs. This is the fix for the old behaviour,
+                 which STRETCHED the glyph to fill the taller cell so increasing
+                 cellHeight just scaled everything uniformly and the inter-row
+                 gap never changed. With cellHeight=fontH (default) vOff=0 and
+                 destH=glyphH -> pixel-for-pixel identical to the old path.
+               Dest row dy samples source row ySrc0 + dy*srcRows/destH,
+               nearest-neighbour. */
             int srcRows = ySrc1 - ySrc0;
-            for (int dy = 0; dy < ch; dy++) {
-                int srcy = ySrc0 + (dy * srcRows) / ch;
+            int destH = isDH ? ch : glyphH;
+            int vOff = isDH ? 0 : (ch - glyphH) / 2;
+            for (int dy = 0; dy < destH; dy++) {
+                int srcy = ySrc0 + (dy * srcRows) / destH;
                 if (srcy >= ySrc1) srcy = ySrc1 - 1;
                 uint8_t bits = c->font[srcy + cell.code * glyphH];
                 if (!bits) continue;
-                int y = py + dy;
+                int y = py + vOff + dy;
                 if (y < 0 || y >= h) continue;
                 uint8_t* prow = &c->pixels[(size_t)y * w * 4];
                 for (int dx = 0; dx < destW; dx++) {
