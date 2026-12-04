@@ -154,6 +154,13 @@ void retro_set_dec_double(RetroContext* ctx, int enable);
 /* Returns non-zero if true DEC double rendering is enabled. */
 int retro_get_dec_double(const RetroContext* ctx);
 
+/* DEC horizontal scan-line thickness (aesthetics knob, default 2px). Controls
+   how many pixels tall the U+23BA-23BD / U+2500 bands are drawn. 1 = hairline,
+   2 = normal (faithful to a real terminal font), 4 = thick, 8 = very thick.
+   Purely visual -- does not change the grid. Values are clamped to 1..8. */
+void retro_set_scan_line_scale(RetroContext* ctx, int scale);
+int retro_get_scan_line_scale(const RetroContext* ctx);
+
 #ifdef __cplusplus
 }
 #endif
