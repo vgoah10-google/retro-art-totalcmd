@@ -91,6 +91,16 @@ int retro_get_font_height(const RetroContext* ctx);
 void retro_set_cell_width(RetroContext* ctx, int w);
 int  retro_get_cell_width(const RetroContext* ctx);
 
+/* Character-cell height override (pixels). 0 = auto (fontH, default 16 for the
+   8x16 font, a 1:2 cell aspect). A value > 0 resamples each glyph vertically
+   (nearest-neighbour from the 16-row source font) to fill the taller cell,
+   spreading rows apart -- e.g. to match a Linux terminal's taller line pitch
+   (the gap between a DEC bullet-head's top/bottom lines). The raster size
+   (retro_get_height) follows this height. Use with cell_width to set the exact
+   cell aspect: 8x16 = DEC VT100, ~8x18 = Linux terminal. */
+void retro_set_cell_height(RetroContext* ctx, int h);
+int  retro_get_cell_height(const RetroContext* ctx);
+
 /* ------------------------------------------------------------------ */
 /* Unified pixel framebuffer (32-bit BGRA, top-down rows)              */
 /* ------------------------------------------------------------------ */
