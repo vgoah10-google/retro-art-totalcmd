@@ -25,6 +25,22 @@ Text=
 ; Start in fit-to-window mode. 0 = natural 100% size (default).
 FitToWindow=0
 
+; True DEC double-height / double-width rendering. By default the DEC line
+; attributes (ESC # 3 double-height-top, ESC # 4 double-height-bottom, ESC # 6
+; double-width) are stored but glyphs are drawn one-per-cell, matching the
+; theattyr / vt100 behaviour. Set 1 to render real scaled 2x glyphs instead
+; (a double-height glyph is split across its top/bottom row pair). Off by
+; default because many VT captures use these escapes decoratively.
+DecDouble=0
+
+; DEC horizontal scan-line band thickness in pixels. The VT100 scan-line box
+; characters (U+23BA-U+23BD / U+2500) are drawn as horizontal bands at their
+; precise ninth positions of the character cell (1/9 .. 9/9). This controls
+; only the band height, not the position: 1 = hairline, 2 = normal / faithful
+; (one VT100 scan row is fontH/9 ~ 1.78px), 4 = thick, 8 = very thick. Default
+; 2, which matches a real terminal's scan-line look. Purely cosmetic.
+ScanLineScale=2
+
 ; ------------------------------------------------------------------
 ; Animation playback (only relevant for animated .ans / .cast / .vt files)
 ; ------------------------------------------------------------------

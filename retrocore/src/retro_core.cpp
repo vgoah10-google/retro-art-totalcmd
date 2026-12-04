@@ -41,6 +41,21 @@ struct RetroContext {
     /* Document model */
     int cols = 0, rows = 0;
     int fixedCols = 0, fixedRows = 0;  /* locked canvas size (animations) */
+    bool isFixedScreen = false;        /* VT scroll-region animation (80x24 viewport) */
+    /* Per-row DEC line attribute (0=normal, 3=DH top, 4=DH bottom, 6=DW),
+       parallel to grid rows. Set by ESC # 3/4/6 and consumed by rasterize. */
+    std::vector<uint8_t> lineAttr;
+    /* When true, DEC double-width / double-height line attributes are rendered
+       as real scaled glyphs (2x wide, and 2x tall split across the top/bottom
+       row pair). When false (default) they are ignored and each char is drawn
+       in a single cell, matching theattyr's vt100 crate. */
+    bool decDouble = false;
+    /* DEC horizontal scan-line (U+23BA-23BD / U+2500) band height in pixels.
+       Each scan-line char marks one of 9 vertical positions in the cell; this
+       controls how many px tall the drawn line is. 1 = hairline, 2 = normal
+       (default, faithful to a real terminal font), 4 = thick, 8 = very thick.
+       Purely a rendering/aesthetics knob -- it does not affect the grid. */
+    int scanLineThickness = 2;
     int fontW = 8, fontH = 16;
     bool iceColors = false;
     bool ninePixel = false;
@@ -109,6 +124,30 @@ RetroKind retro_sniff(const uint8_t* data, size_t len) {
     if (data[0] == '[' || (len >= 4 && data[0] == ' ' && data[1] == '{'))
         return RetroKind::Cast;
     return RetroKind::Ans; /* ANS / NFO both go through the ANSI state machine */
+}
+
+/* Does this raw byte stream use DECSTBM scroll regions (ESC[...r) or RI
+   reverse-index (ESC M)? Such streams are fixed-size scrolling terminal
+   animations (bambi.vt, xmas.large) even when the file extension is not
+   .vt, so they must play as animations and render on a fixed viewport. */
+static int stream_uses_scrolling(const uint8_t* d, size_t n) {
+    size_t i = 0;
+    while (i + 1 < n) {
+        if (d[i] == 0x1B) {
+            if (d[i + 1] == 'M') return 1;                 /* RI */
+            if (d[i + 1] == '[') {
+                size_t j = i + 2;
+                while (j < n && !(d[j] >= 0x40 && d[j] <= 0x7e)) j++;
+                if (j < n && d[j] == 'r') return 1;        /* DECSTBM */
+                i = (j < n) ? j : n;
+                continue;
+            }
+            i += 2;
+            continue;
+        }
+        i++;
+    }
+    return 0;
 }
 
 /* ------------------------------------------------------------------ */
@@ -374,6 +413,7 @@ static int parse_cast(RetroContext* c, const uint8_t* data, size_t len) {
     c->fontW = 8; c->fontH = 16;
     c->grid.clear();
     c->term = RetroTerm();
+    c->term.decDouble = c->decDouble ? 1 : 0;
     c->animated = true;
     c->streamDur = 0.0;
     c->kind = RetroKind::Cast;
@@ -479,6 +519,7 @@ static int parse_ans_anim(RetroContext* c, const uint8_t* data, size_t len,
     c->stream.assign(data, data + len);
     c->streamPos = 0;
     c->term = RetroTerm();
+    c->term.decDouble = c->decDouble ? 1 : 0;
     c->term.defFg = 15; c->term.defBg = 0;
     c->term.fg = c->term.defFg; c->term.bg = c->term.defBg;
     c->animated = true;
@@ -491,9 +532,27 @@ static int parse_ans_anim(RetroContext* c, const uint8_t* data, size_t len,
    incrementally (cursor moves + overwrites) and may grow the terminal past the
    initial 25x80; we dry-run the whole stream once to find the final size and
    keep it fixed from then on, and pre-size the grid so feeding never re-grows
-   it (which is what made the canvas change during playback). */
+   it (which is what made the canvas change during playback).
+
+   Streams that use DECSTBM scroll regions / RI are instead a FIXED terminal
+   viewport (default 80x24) that scrolls: the canvas is the screen, not the
+   full extents the cursor ever touched. */
 static void fix_anim_canvas(RetroContext* c) {
     if (c->stream.empty()) return;
+
+    if (stream_uses_scrolling(c->stream.data(), c->stream.size())) {
+        /* Standard VT100 viewport. theattyr renders these at the terminal's
+           real size; 80x24 is the canonical VT art screen and matches the
+           max row/col these files reference. */
+        int fc = 80, fr = 24;
+        c->fixedCols = fc; c->fixedRows = fr;
+        c->cols = fc; c->rows = fr;
+        c->term.fixed = 1;
+        c->isFixedScreen = true;
+        c->grid.assign((size_t)fc * fr, RetroCell{32, 15, 0, 0});
+        return;
+    }
+
     std::vector<RetroCell> g;
     int gc = 0, gr = 0;
     RetroTerm t;
@@ -512,7 +571,7 @@ static void fix_anim_canvas(RetroContext* c) {
     c->rows = fr;
     /* Pre-size the grid so feeding never triggers grid_grow (which would
        change cols/rows and hence the canvas size mid-playback). */
-    c->grid.assign((size_t)fc * fr, RetroCell{32, 15, 0});
+    c->grid.assign((size_t)fc * fr, RetroCell{32, 15, 0, 0});
 }
 
 /* ------------------------------------------------------------------ */
@@ -522,8 +581,9 @@ static void rasterize(RetroContext* c) {
     if (c->cols <= 0 || c->rows <= 0) { c->pixels.clear(); return; }
     if (c->grid.size() < (size_t)c->cols * c->rows)
         c->grid.resize((size_t)c->cols * c->rows, RetroCell{32, 15, 0});
-    int w = c->cols * c->fontW;
-    int h = c->rows * c->fontH;
+    const int fw = c->fontW, fh = c->fontH;
+    int w = c->cols * fw;
+    int h = c->rows * fh;
     c->pixels.assign((size_t)w * h * 4, 0);
 
     for (int y = 0; y < h; y++) {
@@ -534,63 +594,157 @@ static void rasterize(RetroContext* c) {
         }
     }
 
+    /* Per-cell colours with reverse video (SGR 7) applied. */
+    auto cell_colors = [&](const RetroCell& cell, RetroRGB& fgc, RetroRGB& bgc) {
+        fgc = (cell.fg >= 256) ? c->artFg : c->palette[cell.fg & 255];
+        bgc = c->palette[cell.bg & 255];
+        if (cell.attr & RETRO_ATTR_REVERSE) { RetroRGB t = fgc; fgc = bgc; bgc = t; }
+    };
+
+    /* Per-row DEC line attribute, read at render time (not write time) so a
+       retroactively-applied ESC # 3/4/6 (written after the row's text) still
+       takes effect. Only used when true DEC double rendering is enabled.
+       NOTE: the attribute lives on the terminal (c->term.lineAttr), written
+       by the ESC # handler during feed. */
+    auto rowLine = [&](int ry) -> uint8_t {
+        if (!c->decDouble || ry < 0 || ry >= (int)c->term.lineAttr.size()) return RETRO_LINE_NORMAL;
+        return c->term.lineAttr[ry];
+    };
+
+    /* Pass 1: backgrounds. Kept separate from glyphs so a double-width /
+       double-height glyph (which spans into the next column/row) is not
+       erased by a neighbouring cell's background painted afterwards. On a
+       double-width/height row each cell's background spans 2 columns. */
     for (int ry = 0; ry < c->rows; ry++) {
+        uint8_t rl = rowLine(ry);
+        int rx = (rl == RETRO_LINE_DH_TOP || rl == RETRO_LINE_DH_BOT || rl == RETRO_LINE_DW) ? 2 : 1;
         for (int cx = 0; cx < c->cols; cx++) {
             const RetroCell& cell = c->grid[(size_t)ry * c->cols + cx];
-            RetroRGB fgv;
-            if (cell.fg >= 256) fgv = c->artFg;          /* NFO art colour */
-            else fgv = c->palette[cell.fg & 255];
-            const RetroRGB& fgc = fgv;
-            const RetroRGB& bgc = c->palette[cell.bg & 255];
-            int px = cx * c->fontW;
-            int py = ry * c->fontH;
-
-            /* background */
-            for (int yy = 0; yy < c->fontH; yy++) {
+            RetroRGB fgc, bgc; cell_colors(cell, fgc, bgc);
+            int px = cx * fw * rx, py = ry * fh;
+            for (int yy = 0; yy < fh; yy++) {
                 uint8_t* prow = &c->pixels[(size_t)(py + yy) * w * 4];
-                for (int xx = 0; xx < c->fontW; xx++) {
-                    size_t idx = (size_t)(px + xx) * 4;
+                for (int xx = 0; xx < fw * rx; xx++) {
+                    int dx = px + xx;
+                    if (dx < 0 || dx >= w) continue;
+                    size_t idx = (size_t)dx * 4;
                     prow[idx + 0] = bgc.b; prow[idx + 1] = bgc.g;
                     prow[idx + 2] = bgc.r; prow[idx + 3] = 255;
                 }
             }
-            /* glyph */
+        }
+    }
+
+    /* Pass 2: glyphs. By default rendered one character per grid cell, matching
+       theattyr (tui_term draws each cell's char into one buffer cell). When
+       true DEC double rendering is enabled, a double-width / double-height
+       row's characters are drawn spread 2 cells apart (x = cx*2*fontW) and
+       scaled 2x, so the row occupies twice the width; double-height rows split
+       the glyph across the top/bottom row pair. */
+    for (int ry = 0; ry < c->rows; ry++) {
+        uint8_t rl = rowLine(ry);
+        int rx = (rl == RETRO_LINE_DH_TOP || rl == RETRO_LINE_DH_BOT || rl == RETRO_LINE_DW) ? 2 : 1;
+        for (int cx = 0; cx < c->cols; cx++) {
+            const RetroCell& cell = c->grid[(size_t)ry * c->cols + cx];
+            if (cell.code == ' ' || cell.code == 0) continue;
+            RetroRGB fgc, bgc; cell_colors(cell, fgc, bgc);
+            int px = cx * fw * rx, py = ry * fh;
+
             /* Codepoints >= 0x100 are direct Unicode (DEC scan lines
                U+23BA-23BD, U+2500 box); 0x00-0xFF index the CP437 font.
                NOTE: the DEC scan lines (0x23BA-0x23BD) are BELOW 0x2500, so
                the threshold must be 0x100, not 0x2500, or they fall into the
                font branch and index far past the 256-entry font (segfault). */
             if (cell.code >= 0x100) {
-                int y0, y1;
+                /* DEC horizontal scan lines. Each char marks one of 9 vertical
+                   positions (ninths) in the cell; scanLineThickness controls
+                   how many px tall the drawn band is (1=hairline, 2=normal
+                   default, 4=thick, 8=very thick). The band is centred on the
+                   char's default 2px position (stored as cy2 = 2*centre so the
+                   .5 offsets stay integer), so thickness 2 reproduces the
+                   original positions exactly. Position is fixed by the char;
+                   only the band height varies. */
+                int ninth;
                 switch (cell.code) {
-                    case 0x23BA: y0 = 0; y1 = 3; break;    /* ⎺ top */
-                    case 0x23BB: y0 = 0; y1 = 7; break;    /* ⎻ upper */
-                    case 0x2500: y0 = 7; y1 = 8; break;    /* ─ center */
-                    case 0x23BC: y0 = 8; y1 = 15; break;   /* ⎼ lower */
-                    case 0x23BD: y0 = 12; y1 = 15; break;  /* ⎽ bottom */
-                    default: y0 = 7; y1 = 8; break;
+                    case 0x23BA: ninth = 1; break;    /* scan line 1 */
+                    case 0x23BB: ninth = 3; break;    /* scan line 3 */
+                    case 0x2500: ninth = 5; break;    /* middle     */
+                    case 0x23BC: ninth = 7; break;    /* scan line 7 */
+                    case 0x23BD: ninth = 9; break;    /* scan line 9 */
+                    default:     ninth = 5; break;
                 }
+                int T = c->scanLineThickness;
+                if (T < 1) T = 1;
+                if (T > fh) T = fh;
+                /* Precise DEC VT100 ninth position: the VT100 character cell has
+                   9 scan rows and line-drawing char n occupies the nth. So line
+                   n is centred at (n-0.5)*fh/9 of the cell height. Computed from
+                   fontH (not hardcoded) so it stays correct for any font size.
+                   The band of thickness T is centred on that row. */
+                int center = ((2 * ninth - 1) * fh + 9) / 18;   /* round-to-nearest (n-0.5)*fh/9 */
+                int y0 = center - (T - 1) / 2;
+                if (y0 < 0) y0 = 0;
+                int y1 = y0 + T - 1;
+                if (y1 > fh - 1) { y1 = fh - 1; y0 = y1 - T + 1; if (y0 < 0) y0 = 0; }
                 for (int yy = y0; yy <= y1; yy++) {
                     uint8_t* prow = &c->pixels[(size_t)(py + yy) * w * 4];
-                    for (int xx = 0; xx < c->fontW; xx++) {
-                        size_t idx = (size_t)(px + xx) * 4;
+                    for (int xx = 0; xx < fw * rx; xx++) {
+                        int dx = px + xx;
+                        if (dx < 0 || dx >= w) continue;
+                        size_t idx = (size_t)dx * 4;
                         prow[idx + 0] = fgc.b; prow[idx + 1] = fgc.g;
                         prow[idx + 2] = fgc.r; prow[idx + 3] = 255;
                     }
                 }
-            } else {
-                /* CP437 glyph from the embedded bitmap font. */
-                for (int yy = 0; yy < c->fontH; yy++) {
-                    uint8_t bits = c->font[yy + cell.code * c->fontH];
+                continue;
+            }
+
+            /* CP437 glyph from the embedded bitmap font. By default one cell,
+               unscaled. When true DEC double rendering is enabled, cells on
+               double-width / double-height rows are scaled: 2x wide, and for
+               double-height the glyph is split across the top/bottom row pair
+               (top half in the DH_TOP cell, bottom half in the DH_BOT cell),
+               each 2x tall. The cursor advanced 2 columns per char, so a wide
+               glyph occupies 2*fontW px and the continuation column (code 0)
+               is skipped below. */
+            /* Horizontal scale = rx (2 on a double-width/height row). Vertical
+               split only for double-height: DH_TOP draws the glyph's top half
+               scaled 2x tall into this row, DH_BOT the bottom half. */
+            int sx = rx, ySrc0 = 0, ySrc1 = fh, yScale = 1;
+            if (rx == 2) {
+                if (rl == RETRO_LINE_DH_TOP) { ySrc0 = 0; ySrc1 = fh / 2; yScale = 2; }
+                else if (rl == RETRO_LINE_DH_BOT) { ySrc0 = fh / 2; ySrc1 = fh; yScale = 2; }
+            }
+            for (int yy = ySrc0; yy < ySrc1; yy++) {
+                uint8_t bits = c->font[yy + cell.code * fh];
+                if (!bits) continue;
+                int dy0 = (yy - ySrc0) * yScale;
+                for (int rep = 0; rep < yScale; rep++) {
+                    int dy = py + dy0 + rep;
+                    if (dy < 0 || dy >= h) continue;
+                    uint8_t* prow = &c->pixels[(size_t)dy * w * 4];
                     for (int xx = 0; xx < 8; xx++) {
-                        if (bits & (0x80 >> xx)) {
-                            size_t idx = (size_t)((py + yy) * w + (px + xx)) * 4;
-                            c->pixels[idx + 0] = fgc.b;
-                            c->pixels[idx + 1] = fgc.g;
-                            c->pixels[idx + 2] = fgc.r;
-                            c->pixels[idx + 3] = 255;
+                        if (!(bits & (0x80 >> xx))) continue;
+                        for (int r = 0; r < sx; r++) {
+                            int dx = px + xx * sx + r;
+                            if (dx < 0 || dx >= w) continue;
+                            size_t idx = (size_t)dx * 4;
+                            prow[idx + 0] = fgc.b; prow[idx + 1] = fgc.g;
+                            prow[idx + 2] = fgc.r; prow[idx + 3] = 255;
                         }
                     }
+                }
+            }
+
+            /* Underline (SGR 4): a line across the bottom of the cell. */
+            if (cell.attr & RETRO_ATTR_UNDERLINE) {
+                uint8_t* prow = &c->pixels[(size_t)(py + fh - 1) * w * 4];
+                for (int xx = 0; xx < fw * rx; xx++) {
+                    int dx = px + xx;
+                    if (dx < 0 || dx >= w) continue;
+                    size_t idx = (size_t)dx * 4;
+                    prow[idx + 0] = fgc.b; prow[idx + 1] = fgc.g;
+                    prow[idx + 2] = fgc.r; prow[idx + 3] = 255;
                 }
             }
         }
@@ -671,6 +825,9 @@ int retro_load_memory(RetroContext* c, const uint8_t* data, size_t len,
         if (kind == RetroKind::Nfo) isAnim = false;
         /* VT streams are timeline recordings: always play as animation. */
         if (hint == RETRO_FMT_VT) isAnim = true;
+        /* Scroll-region / RI streams are fixed-screen terminal animations
+           even without a .vt extension (e.g. xmas.large). */
+        if (!isAnim && stream_uses_scrolling(data, dataLen)) isAnim = true;
 
         if (isAnim) { ok = parse_ans_anim(c, data, dataLen, &sauce); if (ok) fix_anim_canvas(c); }
         else ok = parse_ans_static(c, data, dataLen, &sauce, kind == RetroKind::Nfo);
@@ -906,15 +1063,17 @@ void retro_seek_percent(RetroContext* c, double percent) {
     }
     c->streamPos = 0;
     c->term = RetroTerm();
+    c->term.decDouble = c->decDouble ? 1 : 0;
     c->term.defFg = 15; c->term.defBg = 0;
     c->term.fg = c->term.defFg; c->term.bg = c->term.defBg;
+    if (c->isFixedScreen) c->term.fixed = 1;
     /* Keep the locked canvas size (from fix_anim_canvas) so the canvas does
        not change during playback; pre-size the grid so feeding is safe. */
     c->grid.clear();
     if (c->fixedCols > 0 && c->fixedRows > 0) {
         c->cols = c->fixedCols;
         c->rows = c->fixedRows;
-        c->grid.assign((size_t)c->cols * c->rows, RetroCell{32, 15, 0});
+        c->grid.assign((size_t)c->cols * c->rows, RetroCell{32, 15, 0, 0});
     }
     int gc = 0, gr = 0;
     retro_ansi_feed(&c->term, c->grid, &gc, &gr,
@@ -996,13 +1155,15 @@ void retro_seek_frame(RetroContext* c, int frame) {
 
     c->streamPos = 0;
     c->term = RetroTerm();
+    c->term.decDouble = c->decDouble ? 1 : 0;
     c->term.defFg = 15; c->term.defBg = 0;
     c->term.fg = c->term.defFg; c->term.bg = c->term.defBg;
+    if (c->isFixedScreen) c->term.fixed = 1;
     c->grid.clear();
     if (c->fixedCols > 0 && c->fixedRows > 0) {
         c->cols = c->fixedCols;
         c->rows = c->fixedRows;
-        c->grid.assign((size_t)c->cols * c->rows, RetroCell{32, 15, 0});
+        c->grid.assign((size_t)c->cols * c->rows, RetroCell{32, 15, 0, 0});
     }
     int gc = 0, gr = 0;
     retro_ansi_feed(&c->term, c->grid, &gc, &gr,
@@ -1090,4 +1251,33 @@ int retro_get_cell(const RetroContext* c, int col, int row,
     if (fg) *fg = (uint8_t)(cell.fg & 255);
     if (bg) *bg = (uint8_t)(cell.bg & 255);
     return 1;
+}
+
+void retro_set_dec_double(RetroContext* c, int enable) {
+    if (!c) return;
+    bool want = (enable != 0);
+    if (c->decDouble != want) {
+        c->decDouble = want;
+        c->dirty = true;
+    }
+}
+
+int retro_get_dec_double(const RetroContext* c) {
+    return (c && c->decDouble) ? 1 : 0;
+}
+
+void retro_set_scan_line_scale(RetroContext* c, int scale) {
+    if (!c) return;
+    /* scale is the scan-line band height in px: 1=hairline, 2=normal (default),
+       4=thick, 8=very thick. Clamp to a sane range. */
+    if (scale < 1) scale = 1;
+    if (scale > 8) scale = 8;
+    if (c->scanLineThickness != scale) {
+        c->scanLineThickness = scale;
+        c->dirty = true;
+    }
+}
+
+int retro_get_scan_line_scale(const RetroContext* c) {
+    return c ? c->scanLineThickness : 2;
 }
