@@ -82,6 +82,15 @@ int retro_is_ice_colors(const RetroContext* ctx);
 int retro_get_font_width(const RetroContext* ctx);
 int retro_get_font_height(const RetroContext* ctx);
 
+/* Character-cell width override (pixels). 0 = auto (fontW, default 8 for the
+   8x16 font, a 1:2 cell aspect matching the DEC VT100's physical ~1:2.08).
+   A value > 0 stretches each glyph horizontally (nearest-neighbour from the
+   8-dot source font) and lengthens the DEC scan-line dashes to fill the wider
+   cell, so they connect more -- closer to how a wider terminal font renders
+   them. The raster size (retro_get_width) follows this width. */
+void retro_set_cell_width(RetroContext* ctx, int w);
+int  retro_get_cell_width(const RetroContext* ctx);
+
 /* ------------------------------------------------------------------ */
 /* Unified pixel framebuffer (32-bit BGRA, top-down rows)              */
 /* ------------------------------------------------------------------ */

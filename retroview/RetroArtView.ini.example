@@ -41,6 +41,14 @@ DecDouble=0
 ; 2, which matches a real terminal's scan-line look. Purely cosmetic.
 ScanLineScale=2
 
+; Character-cell width override in pixels. 0 = auto (8px for the default 8x16
+; font), which gives a 1:2 cell aspect matching the DEC VT100's physical cell
+; (~1:2.08) -- the faithful default. A value > 0 (e.g. 10 or 12) stretches each
+; glyph and the DEC scan-line dashes horizontally to fill the wider cell, so
+; the scan-line box-drawing segments connect more and look smoother (closer to
+; a wider terminal font). Purely cosmetic; does not affect the art grid.
+CellWidth=0
+
 ; ------------------------------------------------------------------
 ; Animation playback (only relevant for animated .ans / .cast / .vt files)
 ; ------------------------------------------------------------------

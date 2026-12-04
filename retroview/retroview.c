@@ -49,6 +49,7 @@
 #define IDC_S_FIT     302
 #define IDC_S_SPEED   303
 #define IDC_S_SCAN    304
+#define IDC_S_CELLW   305
 #define IDC_S_OK      IDOK
 #define IDC_S_CANCEL  IDCANCEL
 
@@ -73,6 +74,7 @@ typedef struct {
     double   speed;
     BOOL     decDouble;   /* true DEC double-height/width rendering (default off) */
     int      scanLine;    /* DEC scan-line band height px: 1/2/4/8 (default 2) */
+    int      cellWidth;   /* cell width px override: 0=auto(8), else stretch glyphs (default 0) */
 } CONFIG;
 
 static unsigned parseHex(const char* s) {
@@ -160,6 +162,13 @@ static CONFIG loadConfig(void) {
     c.scanLine = GetPrivateProfileIntA("Settings", "ScanLineScale", 2, g_configIni);
     if (c.scanLine != 1 && c.scanLine != 2 && c.scanLine != 4 && c.scanLine != 8)
         c.scanLine = 2;
+    /* Character-cell width override in px. 0 = auto (fontW = 8, a 1:2 cell
+       aspect matching the DEC VT100's physical ~1:2.08 -- the faithful
+       default). A value > 0 (clamped) stretches glyphs + scan-line dashes
+       horizontally to fill the wider cell, so they connect more (closer to a
+       wider terminal font). Read from [Settings] CellWidth. */
+    c.cellWidth = GetPrivateProfileIntA("Settings", "CellWidth", 0, g_configIni);
+    if (c.cellWidth < 0 || c.cellWidth > 32) c.cellWidth = 0;
     /* Background / foreground: from the plugin ini only. If unset, the
        canvas outside the art is the default white window background (and the
        text default is black), so no Lister colour is read. */
@@ -652,6 +661,8 @@ static void saveConfig(HWND hwnd, VIEW* v) {
     WritePrivateProfileStringA("Settings", "DecDouble", v->cfg.decDouble ? "1" : "0", g_configIni);
     snprintf(buf, sizeof(buf), "%d", v->cfg.scanLine);
     WritePrivateProfileStringA("Settings", "ScanLineScale", buf, g_configIni);
+    snprintf(buf, sizeof(buf), "%d", v->cfg.cellWidth);
+    WritePrivateProfileStringA("Settings", "CellWidth", buf, g_configIni);
     WritePrivateProfileStringA("Settings", "Center", v->cfg.center ? "1" : "0", g_configIni);
     snprintf(buf, sizeof(buf), "%.4g", v->cfg.speed);
     WritePrivateProfileStringA("Settings", "Speed", buf, g_configIni);
@@ -665,6 +676,7 @@ static void applyConfig(HWND hwnd, VIEW* v) {
     if (!v) return;
     if (v->core) retro_set_dec_double(v->core, v->cfg.decDouble ? 1 : 0);
     if (v->core) retro_set_scan_line_scale(v->core, v->cfg.scanLine);
+    if (v->core) retro_set_cell_width(v->core, v->cfg.cellWidth);
     v->speed = (v->cfg.speed > 0) ? v->cfg.speed : 1.0;
     /* Recreate the background brush, releasing the old one. */
     if (v->bgBrush) DeleteObject(v->bgBrush);
@@ -710,9 +722,9 @@ static HGLOBAL buildSettingsTemplate(void) {
     DWORD style = WS_POPUP | WS_CAPTION | WS_SYSMENU | DS_MODALFRAME | DS_SETFONT;
     dtb_dword(&b, style);
     dtb_dword(&b, 0);          /* ext style */
-    dtb_word(&b, 9);           /* item count */
+    dtb_word(&b, 11);          /* item count */
     dtb_word(&b, 0); dtb_word(&b, 0);            /* x y */
-    dtb_word(&b, 220); dtb_word(&b, 152);         /* cx cy (dlg units) */
+    dtb_word(&b, 220); dtb_word(&b, 174);         /* cx cy (dlg units) */
     dtb_str(&b, NULL);         /* menu */
     dtb_str(&b, NULL);         /* class */
     dtb_str(&b, L"RetroArtView Settings");
@@ -747,9 +759,12 @@ static HGLOBAL buildSettingsTemplate(void) {
     ADDITEM(WS_CHILDVIS, 12, 102, 90, 12, 0, STC, L"Scan-line thickness: [ScanLineScale]");
     ADDITEM(WS_CHILDVIS | WS_TABSTOP | CBS_DROPDOWNLIST, 105, 100, 95, 14, IDC_S_SCAN,
             L"ComboBox", L"");
-    ADDITEM(WS_CHILDVIS | WS_TABSTOP | BS_DEFPUSHBUTTON, 60, 124, 50, 16, IDOK,
+    ADDITEM(WS_CHILDVIS, 12, 124, 90, 12, 0, STC, L"Cell width (glyph stretch): [CellWidth]");
+    ADDITEM(WS_CHILDVIS | WS_TABSTOP | CBS_DROPDOWNLIST, 105, 122, 95, 14, IDC_S_CELLW,
+            L"ComboBox", L"");
+    ADDITEM(WS_CHILDVIS | WS_TABSTOP | BS_DEFPUSHBUTTON, 60, 146, 50, 16, IDOK,
             BTN, L"OK");
-    ADDITEM(WS_CHILDVIS | WS_TABSTOP | BS_PUSHBUTTON, 120, 124, 50, 16, IDCANCEL,
+    ADDITEM(WS_CHILDVIS | WS_TABSTOP | BS_PUSHBUTTON, 120, 146, 50, 16, IDCANCEL,
             BTN, L"Cancel");
     #undef ADDITEM
 
@@ -782,6 +797,19 @@ static INT_PTR CALLBACK SettingsDlgProc(HWND dlg, UINT msg, WPARAM wp, LPARAM lp
             }
             SendMessageW(cb, CB_SETCURSEL, sel, 0);
         }
+        /* Populate the cell-width dropdown (index <-> px; 0 = auto). */
+        {
+            static const int kCellPx[5] = {0, 8, 10, 12, 16};
+            static const wchar_t* kCellLbl[5] = {
+                L"Auto (8px, VT100)", L"8px", L"10px", L"12px", L"16px" };
+            HWND cb = GetDlgItem(dlg, IDC_S_CELLW);
+            int sel = 0;   /* default Auto */
+            for (int i = 0; i < 5; i++) {
+                SendMessageW(cb, CB_ADDSTRING, 0, (LPARAM)kCellLbl[i]);
+                if (kCellPx[i] == v->cfg.cellWidth) sel = i;
+            }
+            SendMessageW(cb, CB_SETCURSEL, sel, 0);
+        }
         return TRUE;
     }
     case WM_COMMAND:
@@ -799,6 +827,12 @@ static INT_PTR CALLBACK SettingsDlgProc(HWND dlg, UINT msg, WPARAM wp, LPARAM lp
                 static const int kScanPx[4] = {1, 2, 4, 8};
                 int sel = (int)SendMessageW(GetDlgItem(dlg, IDC_S_SCAN), CB_GETCURSEL, 0, 0);
                 if (sel >= 0 && sel < 4) v->cfg.scanLine = kScanPx[sel];
+            }
+            /* Cell width from the dropdown (index -> px; 0 = auto). */
+            {
+                static const int kCellPx[5] = {0, 8, 10, 12, 16};
+                int sel = (int)SendMessageW(GetDlgItem(dlg, IDC_S_CELLW), CB_GETCURSEL, 0, 0);
+                if (sel >= 0 && sel < 5) v->cfg.cellWidth = kCellPx[sel];
             }
             EndDialog(dlg, IDOK);
             return TRUE;
@@ -1132,6 +1166,8 @@ HWND __stdcall ListLoadW(HWND ParentWin, WCHAR* FileToLoad, int ShowFlags) {
     retro_set_dec_double(v->core, v->cfg.decDouble ? 1 : 0);
     /* Apply the DEC scan-line thickness (default 2px = faithful). */
     retro_set_scan_line_scale(v->core, v->cfg.scanLine);
+    /* Apply the character-cell width override (0 = auto, VT100-faithful). */
+    retro_set_cell_width(v->core, v->cfg.cellWidth);
 
     registerClass();
     HWND hwnd = CreateWindowExW(0, g_className, L"RetroArtView",
