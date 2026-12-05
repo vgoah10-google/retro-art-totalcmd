@@ -207,6 +207,22 @@ size_t retro_export_text(const RetroContext*, char* out, size_t cap,
 `retrobin\build\retro_render <file> --probe` (Linux) dumps metadata and can
 render to PPM/PNG for inspection. Example outputs in `examples/`.
 
+### Rendering regression standard (golden master)
+
+`python retrocore/test/regr_render.py` renders every `examples/` file with the
+golden defaults and compares each output byte-for-byte against a committed
+baseline in `retrocore/test/golden_renders/`. **Any refactor that changes a
+render fails the test** — features cannot be silently lost.
+
+- `PASS` = all formats byte-identical to baseline.
+- A failure means output changed. **Do not re-base just to go green**; first
+  prove the change is an intended feature update.
+- For an intentional visual change: `python retrocore/test/regr_render.py
+  --rebase`, then commit the refreshed baselines and describe *what* changed
+  and *why* in the commit message.
+
+Run it after any change to `retrocore/` (the rendering path).
+
 ## Reference implementations studied
 
 - `nfohex-tc` (github.com/vgoah10-google/nfohex-tc) — WLX Lister plugin,
