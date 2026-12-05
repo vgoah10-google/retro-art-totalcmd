@@ -101,24 +101,46 @@ s r q p o p q r r    ← 就是这几个普通 ASCII 字母！
 很容易调出"比任何单一默认都差"的组合。所以我们**策划一组实测过的黄金参数写死**，
 并把效果**门控到真阶梯**，零配置就得到最佳观感：
 
-| 参数 | 黄金值 | 为什么 |
+| 参数 | 黄金值 | 含义与选择原因 |
 |------|-------|--------|
-| `CellWidth` | **11** | 略宽于 8px 字体，≈ Linux 终端字体格宽，给虚线/参差纹理留空间 |
-| `CellHeight` | **24** | 高格 → 真行距 + 让 9 级扫描线高度分得开（Linux 行距 ~11x24） |
-| `ScanLineScale` | **2** | 正常扫描线厚度（忠实） |
-| `ScanLineDash` | **45** | 短虚线（~44% 占空比）= Linux 虚线观感 |
-| `ScanLineAlign` | **1** | 左对齐（右边参差），像真实终端字体 |
-| `ScanLineJitter` | **50** | 逐字符参差长度/偏移（CRT 纹理），确定性、逐帧稳定 |
+| `CellWidth` | **8** | 原生 8px 宽 CP437 字体格 → 忠实 VT100 8×16 单元（1:2 纵横比）。不拉宽，保留字符原貌 |
+| `CellHeight` | **16** | 原生 16px 高字体格 → 忠实 VT100 8×16 单元。九分位落位 `center=(2n-1)*16/18` 自动适配 |
+| `ScanLineScale` | **2** | 正常扫描线厚度（忠实真终端字体；1=发丝 4=粗 8=特粗） |
+| `ScanLineDash` | **45** | 短虚线（~44% 占空比 ≈ 5px 杠 / 6px 隙）= Linux 终端字体的虚线观感 |
+| `ScanLineAlign` | **1** | 左对齐（虚线从格左边界起、右边参差），像真实终端字体；0=居中 |
+| `ScanLineJitter` | **50** | 逐字符参差长度/偏移（CRT 纹理），确定性哈希、逐帧稳定不闪；仅阶梯内生效 |
+| `DecDouble` | **false** | DEC 双宽/双高仅存储不缩放，匹配 theattyr/vt100 crate |
+
+**这些值怎么传进去（编译选项）**：黄金默认值不是散落在代码里的魔数，而是集中在
+`retrocore/golden_defaults.bat`，由构建脚本转成 `/D` 预处理宏、再由 `retro_core.cpp`
+顶部的 `#ifndef RETRO_GOLDEN_*` 守卫消费。默认编译即得上表；要试别的值，设环境变量后重编即可：
+
+```bat
+set RETRO_CELL_WIDTH=11
+set RETRO_CELL_HEIGHT=24
+retrocore\build.bat & retrobin\build.bat   REM 重编 core + CLI（插件重开即生效）
+```
+
+| 环境变量 | 宏 | 默认 | 对应运行时旋钮 |
+|---------|-----|------|--------------|
+| `RETRO_CELL_WIDTH` | `RETRO_GOLDEN_CELL_WIDTH` | 8 | `cellWidth` |
+| `RETRO_CELL_HEIGHT` | `RETRO_GOLDEN_CELL_HEIGHT` | 16 | `cellHeight` |
+| `RETRO_SCAN_THICKNESS` | `RETRO_GOLDEN_SCAN_THICKNESS` | 2 | `scanLineThickness` |
+| `RETRO_SCAN_DASH` | `RETRO_GOLDEN_SCAN_DASH` | 45 | `scanLineDash` |
+| `RETRO_SCAN_ALIGN` | `RETRO_GOLDEN_SCAN_ALIGN` | 1 | `scanLineAlign` |
+| `RETRO_SCAN_JITTER` | `RETRO_GOLDEN_SCAN_JITTER` | 50 | `scanLineJitter` |
+| `RETRO_DEC_DOUBLE` | `RETRO_GOLDEN_DEC_DOUBLE` | 0 | `decDouble` |
 
 **为什么严格限制抖动范围**：抖动是为了让弹头**弧线**有真实 CRT 的毛边感。若不限制，
 会误伤：① 普通横线（分隔线、表格线）；② 弹头的**直轨**段（`-----`，本该是干净直线）。
 于是用"≥3 连续 SL 且跨 ≥2 高度"的阶梯判据把抖动/虚线/左对齐**只作用在真曲线上**，
 直线和装饰线保持实心锐利。
 
-**为什么不暴露成设置项**：目标是"开箱即用贴合 Linux 观感"，用户不应需要理解 6 个
-耦合旋钮。`retro_render` CLI 仍保留 `--cell-width/--cell-height/--scan-scale/
---scan-dash/--scan-align/--scan-jitter` 供**开发实验**用（本参数表的依据即由此测得），
-但插件渲染一律按上表写死。
+**为什么不暴露成设置项**：目标是"开箱即用"，用户不应需要理解 6 个耦合旋钮。改动
+黄金默认值走**编译选项**（上表环境变量）而非运行时 INI——参数是策划决策而非用户偏好，
+编译期锁定既防止误调又能按需重编。`retro_render` CLI 另保留 `--cell-width/--cell-height/
+--scan-scale/--scan-dash/--scan-align/--scan-jitter` 供**开发实验**用（本参数表的依据
+即由此测得），但插件渲染一律按编译进 core 的黄金值。
 
 ## 一句话
 
