@@ -105,13 +105,16 @@ struct RetroContext {
        rasterize) -- never on an isolated scan-line char and never on ordinary
        horizontal rules. */
     int scanLineJitter = RETRO_GOLDEN_SCAN_JITTER;
-    /* Effective character-cell width in pixels. GOLDEN DEFAULT 8 = the native
-       8px-wide CP437 font cell, i.e. the faithful VT100 8x16 cell. */
-    int cellWidth = RETRO_GOLDEN_CELL_WIDTH;
-    /* Effective character-cell height in pixels. GOLDEN DEFAULT 16 = the
-       native 16px-tall font cell, the faithful VT100 8x16 1:2 cell aspect. */
-    int cellHeight = RETRO_GOLDEN_CELL_HEIGHT;
-    int fontW = 8, fontH = 16;
+    /* Effective character-cell width/height OVERRIDES. 0 = auto: the cell
+       follows the format's native fontW/fontH (set by each loader). The GOLDEN
+       DEFAULT (8x16) lives in fontW/fontH below, so formats that don't set an
+       explicit height (NFO/ANS/XB) inherit the faithful VT100 8x16 cell, while
+       formats with their own native height (RIP = fontH 14) are respected.
+       These fields are for explicit user overrides only -- initialising them
+       to the golden value would clobber per-format heights (RIP regression). */
+    int cellWidth = 0;
+    int cellHeight = 0;
+    int fontW = RETRO_GOLDEN_CELL_WIDTH, fontH = RETRO_GOLDEN_CELL_HEIGHT;
     bool iceColors = false;
     bool ninePixel = false;
     bool animated = false;
