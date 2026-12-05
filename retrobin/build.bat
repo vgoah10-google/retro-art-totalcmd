@@ -13,7 +13,8 @@ if not exist ..\retrocore\build\retrocore.lib (
     echo [ERROR] Build retrocore first: run retrocore\build.bat
     exit /b 1
 )
-cl /nologo /O2 /W3 /EHsc /std:c++17 /DUNICODE /D_UNICODE /D_CRT_SECURE_NO_WARNINGS ^
+call "..\retrocore\golden_defaults.bat"
+cl /nologo /O2 /W3 /EHsc /std:c++17 /DUNICODE /D_UNICODE /D_CRT_SECURE_NO_WARNINGS %GOLDEN_DEFINES% ^
    retro_render.cpp ^
    /Fe:build\retro_render.exe /Fo:build\^
    /I..\retrocore\include ^

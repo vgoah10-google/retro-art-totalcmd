@@ -1113,19 +1113,14 @@ HWND __stdcall ListLoadW(HWND ParentWin, WCHAR* FileToLoad, int ShowFlags) {
     }
     /* Apply the true DEC double rendering option (default off). */
     retro_set_dec_double(v->core, v->cfg.decDouble ? 1 : 0);
-    /* Rendering knobs are FIXED to curated "golden" defaults (hardcoded in the
-       core). We still set them explicitly here so the plugin's rendering is
-       self-documenting and independent of the core's own defaults:
-         cell 11x24, scan-line thickness 2px, dash 45%, flush-left, jitter 50.
-       Jitter/dash/flush-left only take effect inside a multi-height staircase
-       run (the DEC bullet-head / curve); ordinary horizontal rules and flat
-       trail segments stay solid. See docs/VT100 扫描线平滑原理 for rationale. */
-    retro_set_cell_width(v->core, 11);
-    retro_set_cell_height(v->core, 24);
-    retro_set_scan_line_scale(v->core, 2);
-    retro_set_scan_line_dash(v->core, 45);
-    retro_set_scan_line_align(v->core, 1);
-    retro_set_scan_line_jitter(v->core, 50);
+    /* Rendering look (cell size, scan-line thickness/dash/align/jitter) is
+       FIXED to the curated "golden" defaults compiled into retrocore.lib via
+       retrocore\golden_defaults.bat (cell 8x16, thickness 2, dash 45%,
+       flush-left, jitter 50) -- the core already applies them at context
+       creation, so we don't override them here. Jitter/dash/flush-left only
+       take effect inside a multi-height staircase run (the DEC bullet-head /
+       curve); ordinary horizontal rules and flat trail segments stay solid.
+       See docs/VT100 扫描线平滑原理 for rationale. */
 
     registerClass();
     HWND hwnd = CreateWindowExW(0, g_className, L"RetroArtView",
