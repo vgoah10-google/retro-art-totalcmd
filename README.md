@@ -128,9 +128,18 @@ By default the area around the art is the **default white window background**
 (no Lister colour is read). Set `Background=RRGGBB` (or `BgColor=`) in the
 plugin ini to override. Colour values may be decimal 0..16777215 or hex RRGGBB.
 
-The plugin reads its settings from the TC default ini (wincmd.ini) or, if
-present, a `RetroArtView.ini` placed next to the plugin (see
+The plugin reads and writes its settings from a `RetroArtView.ini` located
+**beside the plugin DLL** (in the plugin's own directory). This file is
+auto-created with defaults the first time the plugin loads, so you can find
+and edit it next to `RetroArtView.wlx64` (see
 `retroview/RetroArtView.ini.example`).
+
+Only the viewer/UI options above are configurable. The **DEC rendering look**
+(character-cell size, scan-line thickness/dash/alignment/jitter, DEC
+double-width) is fixed to curated compile-time golden defaults and is
+intentionally not exposed as ini keys — see
+`docs/VT100 扫描线平滑原理（pv 子弹轨迹）.md` for the rationale and how to
+override them at build time.
 
 **Animation controls** (only shown for animated `.ans`/`.cast`/`.vt` files, on
 the toolbar):
