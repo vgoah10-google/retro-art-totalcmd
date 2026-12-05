@@ -63,6 +63,16 @@ static char   g_pluginIni[MAX_PATH] = {0};    /* plugin dir \ RetroArtView.ini *
 static char   g_configIni[MAX_PATH] = {0};    /* the one we actually use */
 static BOOL   g_configResolved = FALSE;
 static BOOL   g_classRegistered = FALSE;
+static HMODULE g_hModule = NULL;              /* this DLL's module handle */
+
+/* Capture this DLL's module handle so we can resolve the plugin's OWN
+   directory. GetModuleFileNameW(NULL, ...) returns the HOST process (TC's
+   totalcmd.exe) path, not the plugin's -- using it put the ini in TC's dir. */
+BOOL APIENTRY DllMain(HMODULE hModule, DWORD reason, LPVOID lpReserved) {
+    (void)lpReserved;
+    if (reason == DLL_PROCESS_ATTACH) g_hModule = hModule;
+    return TRUE;
+}
 
 typedef struct {
     BOOL     center;
@@ -105,17 +115,26 @@ static COLORREF parseColor(const char* s, COLORREF def) {
 /* Read a colour from the TC wincmd.ini [Lister] section. TC itself uses
    BackColor / TextColor, but some configs / older builds use BgColor / FgColor
    (or the plugin's own [Settings] keys). We accept both spellings. */
-/* Resolve which ini file to read. Per the TC plugin guide, settings live in
-   the "default ini name" (wincmd.ini). A plugin-local RetroArtView.ini next
-   to the DLL takes precedence when present. */
+/* Resolve the config ini. Settings live in a plugin-local RetroArtView.ini
+   beside the DLL (the plugin's own directory). If it does not exist yet we
+   create it with the default [Settings] block so the file is always present
+   and editable next to the plugin. This takes precedence over TC's
+   wincmd.ini, which we no longer use for this plugin's settings. */
 static void resolveConfigIni(void) {
     if (g_configResolved) return;
     g_configResolved = TRUE;
-    const char* use = g_iniName;
-    if (g_pluginIni[0]) {
-        /* Only prefer the plugin ini if it actually exists. */
-        if (GetFileAttributesA(g_pluginIni) != INVALID_FILE_ATTRIBUTES)
-            use = g_pluginIni;
+    const char* use = g_pluginIni[0] ? g_pluginIni : g_iniName;
+    if (use == g_pluginIni &&
+        GetFileAttributesA(g_pluginIni) == INVALID_FILE_ATTRIBUTES) {
+        /* Seed a default ini beside the plugin so users can find/edit it. */
+        WritePrivateProfileStringA("Settings", "Center", "1", g_pluginIni);
+        WritePrivateProfileStringA("Settings", "FitToWindow", "0", g_pluginIni);
+        WritePrivateProfileStringA("Settings", "Speed", "1", g_pluginIni);
+        WritePrivateProfileStringA("Settings", "Background", "000000", g_pluginIni);
+        WritePrivateProfileStringA("Settings", "Text", "C0C0C0", g_pluginIni);
+        /* NOTE: DEC rendering (cell size, scan-line thickness/dash/align/
+           jitter, DEC double) is fixed to compiled-in golden defaults and is
+           intentionally NOT configurable here. */
     }
     strncpy(g_configIni, use, MAX_PATH - 1);
     g_configIni[MAX_PATH - 1] = '\0';
@@ -137,7 +156,7 @@ static CONFIG loadConfig(void) {
     resolveConfigIni();
     CONFIG c;
     c.center = (GetPrivateProfileIntA("Settings", "Center", 1, g_configIni) != 0);
-    c.fitDefault = (GetPrivateProfileIntA("Settings", "FitToWindow", 0, g_pluginIni) != 0);
+    c.fitDefault = (GetPrivateProfileIntA("Settings", "FitToWindow", 0, g_configIni) != 0);
     /* Initial playback speed (default 1). */
     c.speed = 1.0;
     {
@@ -820,16 +839,20 @@ static void showAbout(HWND hwnd) {
     MessageBoxW(hwnd, msg, L"About RetroArtView", MB_OK | MB_ICONINFORMATION);
 }
 
-static void showContextMenu(HWND hwnd, VIEW* v, int x, int y) {
+static void showContextMenu(HWND hwnd, VIEW* v, int x, int y, BOOL toScreen) {
     (void)v;
     HMENU menu = CreatePopupMenu();
     if (!menu) return;
     AppendMenuW(menu, MF_STRING, IDM_SETTINGS, L"\u8bbe\u7f6e (&S)...");   /* Settings */
     AppendMenuW(menu, MF_SEPARATOR, 0, NULL);
     AppendMenuW(menu, MF_STRING, IDM_ABOUT, L"About RetroArtView (&A)");
-    /* Client coords -> screen coords for TrackPopupMenu. */
+    /* TrackPopupMenu wants SCREEN coords. WM_CONTEXTMENU already supplies
+       screen coords (toScreen=FALSE); the Shift+F10 path supplies client
+       coords (toScreen=TRUE) and needs the client->screen conversion.
+       Converting screen coords again would double-offset the menu (it landed
+       outside the window). */
     POINT pt = { x, y };
-    ClientToScreen(hwnd, &pt);
+    if (toScreen) ClientToScreen(hwnd, &pt);
     SetForegroundWindow(hwnd);
     int cmd = TrackPopupMenu(menu, TPM_RIGHTBUTTON | TPM_RETURNCMD | TPM_NONOTIFY,
                              pt.x, pt.y, 0, hwnd, NULL);
@@ -864,18 +887,22 @@ static LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPara
            user pressed Shift+F10, so anchor the menu at the window's top-left. */
         int mx = (short)LOWORD(lParam), my = (short)HIWORD(lParam);
         if (mx == -1 && my == -1) {
+            /* Shift+F10: anchor at the top-left of the client content area.
+               Compute a CLIENT point, then let showContextMenu convert it. */
             RECT rc; GetWindowRect(hwnd, &rc);
             POINT pt = { rc.left + 8, rc.top + TOOLBAR_H + 8 };
             ScreenToClient(hwnd, &pt);
-            mx = pt.x; my = pt.y;
+            if (v) showContextMenu(hwnd, v, pt.x, pt.y, TRUE);
         } else {
-            /* Only show our menu when the click is inside the client content
-               area (below the toolbar, which handles its own clicks). */
+            /* Mouse right-click: mx/my are ALREADY screen coords. Only show
+               when the click is in the client content area (below the toolbar,
+               which handles its own clicks). Pass screen coords straight
+               through (toScreen=FALSE) so the menu lands at the cursor. */
             POINT cpt = { mx, my };
             ScreenToClient(hwnd, &cpt);
             if (cpt.y < TOOLBAR_H) break;
+            if (v) showContextMenu(hwnd, v, mx, my, FALSE);
         }
-        if (v) showContextMenu(hwnd, v, mx, my);
         return 0;
     }
     case WM_SIZE:
@@ -1160,9 +1187,12 @@ void __stdcall ListGetDetectString(char* DetectString, int maxlen) {
 void __stdcall ListSetDefaultParams(ListDefaultParamStruct* dps) {
     if (dps && dps->DefaultIniName[0])
         strncpy(g_iniName, dps->DefaultIniName, MAX_PATH - 1);
-    /* Build the plugin-local ini path: <DLL dir>\RetroArtView.ini */
+    /* Build the plugin-local ini path: <this DLL's dir>\RetroArtView.ini.
+       Use g_hModule (this DLL), NOT NULL -- NULL returns the host TC exe's
+       path, which put the ini in TC's directory instead of beside the plugin. */
     wchar_t dll[MAX_PATH];
-    if (GetModuleFileNameW(NULL, dll, MAX_PATH) > 0) {
+    HMODULE hm = g_hModule ? g_hModule : GetModuleHandleW(L"RetroArtView.wlx64");
+    if (hm && GetModuleFileNameW(hm, dll, MAX_PATH) > 0) {
         wchar_t* slash = wcsrchr(dll, L'\\');
         if (slash) { slash[1] = L'\0'; }
         wcscat(dll, L"RetroArtView.ini");
