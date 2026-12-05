@@ -774,17 +774,24 @@ static void rasterize(RetroContext* c) {
    un-jittered -- ordinary lines stay clean, only true staircases get the
    ragged CRT texture. */
                 int cellW = cw * rx;
-                /* Is this cell inside a multi-height staircase run? */
+                /* Is this cell inside a multi-height staircase run?
+                   All grid accesses are bounds-guarded (defensive: a mismatch
+                   between c->cols/rows and grid.size() would otherwise read
+                   out of range and could crash the host, e.g. TC preview). */
                 bool staircase = false;
                 {
+                    const size_t gsz = c->grid.size();
+                    const int ncols = c->cols > 0 ? c->cols : 1;
                     int runc = 1;
                     for (int cc = cx - 1; cc >= 0; --cc) {
-                        unsigned k = (unsigned)ry * c->cols + cc;
+                        size_t k = (size_t)ry * ncols + (size_t)cc;
+                        if (k >= gsz) break;
                         if (c->grid[k].code >= 0x23BA && c->grid[k].code <= 0x23BD) runc++;
                         else break;
                     }
                     for (int cc = cx + 1; cc < c->cols; ++cc) {
-                        unsigned k = (unsigned)ry * c->cols + cc;
+                        size_t k = (size_t)ry * ncols + (size_t)cc;
+                        if (k >= gsz) break;
                         if (c->grid[k].code >= 0x23BA && c->grid[k].code <= 0x23BD) runc++;
                         else break;
                     }
@@ -792,7 +799,8 @@ static void rasterize(RetroContext* c) {
                         /* count distinct heights among the SL chars in the run */
                         int mask = 0;
                         for (int cc = cx; cc < c->cols; ++cc) {
-                            unsigned k = (unsigned)ry * c->cols + cc;
+                            size_t k = (size_t)ry * ncols + (size_t)cc;
+                            if (k >= gsz) break;
                             if (c->grid[k].code < 0x23BA || c->grid[k].code > 0x23BD) break;
                             switch (c->grid[k].code) {
                                 case 0x23BA: mask |= 1; break;
@@ -802,7 +810,8 @@ static void rasterize(RetroContext* c) {
                             }
                         }
                         for (int cc = cx - 1; cc >= 0; --cc) {
-                            unsigned k = (unsigned)ry * c->cols + cc;
+                            size_t k = (size_t)ry * ncols + (size_t)cc;
+                            if (k >= gsz) break;
                             if (c->grid[k].code < 0x23BA || c->grid[k].code > 0x23BD) break;
                             switch (c->grid[k].code) {
                                 case 0x23BA: mask |= 1; break;
