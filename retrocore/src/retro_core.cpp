@@ -17,6 +17,36 @@
 #include <vector>
 #include <map>
 
+/* ------------------------------------------------------------------
+   Golden rendering defaults (compile-time overridable).
+   These set the curated DEC scan-line / cell-geometry look. The build
+   script retrocore\golden_defaults.bat passes them as /D macros (itself
+   overridable via RETRO_* env vars); the #ifndef guards below are the
+   fallback when compiling without the build script. See
+   docs/VT100 扫描线平滑原理（pv 子弹轨迹）.md for the rationale.
+   ------------------------------------------------------------------ */
+#ifndef RETRO_GOLDEN_CELL_WIDTH
+#  define RETRO_GOLDEN_CELL_WIDTH 8
+#endif
+#ifndef RETRO_GOLDEN_CELL_HEIGHT
+#  define RETRO_GOLDEN_CELL_HEIGHT 16
+#endif
+#ifndef RETRO_GOLDEN_SCAN_THICKNESS
+#  define RETRO_GOLDEN_SCAN_THICKNESS 2
+#endif
+#ifndef RETRO_GOLDEN_SCAN_DASH
+#  define RETRO_GOLDEN_SCAN_DASH 45
+#endif
+#ifndef RETRO_GOLDEN_SCAN_ALIGN
+#  define RETRO_GOLDEN_SCAN_ALIGN 1
+#endif
+#ifndef RETRO_GOLDEN_SCAN_JITTER
+#  define RETRO_GOLDEN_SCAN_JITTER 50
+#endif
+#ifndef RETRO_GOLDEN_DEC_DOUBLE
+#  define RETRO_GOLDEN_DEC_DOUBLE 0
+#endif
+
 #ifdef _WIN32
 #  include <windows.h>
 #endif
@@ -49,43 +79,38 @@ struct RetroContext {
        as real scaled glyphs (2x wide, and 2x tall split across the top/bottom
        row pair). When false (default) they are ignored and each char is drawn
        in a single cell, matching theattyr's vt100 crate. */
-    bool decDouble = false;
+    bool decDouble = (RETRO_GOLDEN_DEC_DOUBLE != 0);
     /* DEC horizontal scan-line (U+23BA-23BD / U+2500) band height in pixels.
        Each scan-line char marks one of 9 vertical positions in the cell; this
        controls how many px tall the drawn line is. 1 = hairline, 2 = normal
        (default, faithful to a real terminal font), 4 = thick, 8 = very thick.
        Purely a rendering/aesthetics knob -- it does not affect the grid. */
-    int scanLineThickness = 2;
+    int scanLineThickness = RETRO_GOLDEN_SCAN_THICKNESS;
     /* DEC horizontal scan-line dash length as a percentage of the cell width.
        GOLDEN DEFAULT 45: draws a short flush dash leaving gaps between
        neighbours -- the DASHED look a Linux terminal's font gives these chars
-       (measured ~44% duty cycle: ~5px dash / ~6px gap per ~11px cell).
-       HARDCODED: the plugin always renders with this value. */
-    int scanLineDash = 45;
+       (measured ~44% duty cycle: ~5px dash / ~6px gap per cell).
+       Compile-time overridable (see top of file). */
+    int scanLineDash = RETRO_GOLDEN_SCAN_DASH;
     /* Horizontal alignment of the drawn scan-line dash inside its cell.
        GOLDEN DEFAULT 1 = flush-left (the dash starts at the cell's left
        boundary, ragged right edge), which is how real terminal fonts (and the
-       Linux reference) render these characters. HARDCODED. */
-    int scanLineAlign = 1;
+       Linux reference) render these characters. */
+    int scanLineAlign = RETRO_GOLDEN_SCAN_ALIGN;
     /* Per-character jitter of the scan-line dash. GOLDEN DEFAULT 50: adds a
        deterministic, position-seeded variation to each dash's length and
        horizontal offset, mimicking the ragged uneven dash lengths a real
-       CRT/terminal font shows (the Linux reference measures dashes of many
-       different lengths). STABLE across animation frames (no flicker).
+       CRT/terminal font shows. STABLE across animation frames (no flicker).
        RESTRICTED: jitter is applied ONLY inside a "staircase" run (see
-       sl_staircase_run below) -- never on an isolated scan-line char and never
-       on ordinary horizontal rules. HARDCODED. */
-    int scanLineJitter = 50;
-    /* Effective character-cell width in pixels. GOLDEN DEFAULT 11: slightly
-       wider than the 8px font, matching the ~11px cell a Linux terminal font
-       uses, so the DEC scan-line dashes have room for the dashed/ragged
-       texture. HARDCODED. */
-    int cellWidth = 11;
-    /* Effective character-cell height in pixels. GOLDEN DEFAULT 24 (taller
-       than the 16px font) increases inter-row spacing and gives the 9 scan-line
-       heights enough vertical room to be clearly separated, matching a Linux
-       terminal's taller line pitch (~11x24 cell). HARDCODED. */
-    int cellHeight = 24;
+       rasterize) -- never on an isolated scan-line char and never on ordinary
+       horizontal rules. */
+    int scanLineJitter = RETRO_GOLDEN_SCAN_JITTER;
+    /* Effective character-cell width in pixels. GOLDEN DEFAULT 8 = the native
+       8px-wide CP437 font cell, i.e. the faithful VT100 8x16 cell. */
+    int cellWidth = RETRO_GOLDEN_CELL_WIDTH;
+    /* Effective character-cell height in pixels. GOLDEN DEFAULT 16 = the
+       native 16px-tall font cell, the faithful VT100 8x16 1:2 cell aspect. */
+    int cellHeight = RETRO_GOLDEN_CELL_HEIGHT;
     int fontW = 8, fontH = 16;
     bool iceColors = false;
     bool ninePixel = false;
