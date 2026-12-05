@@ -40,18 +40,17 @@ CLI = os.path.join(ROOT, "retrobin", "build", "retro_render.exe")
 EXAMPLES = os.path.join(ROOT, "examples")
 BASELINE = os.path.join(ROOT, "retrocore", "test", "golden_renders")
 
-# Static, browseable formats under regression protection.
-EXTS = (".nfo", ".diz", ".ans", ".xb", ".rip", ".vt")
+# Static + animation formats under regression protection. .dur (ANSImation)
+# is compared at a fixed time (t=0) so the render is deterministic.
+EXTS = (".nfo", ".diz", ".ans", ".xb", ".rip", ".vt", ".dur")
 
 def md5(path):
     with open(path, "rb") as f:
         return hashlib.md5(f.read()).hexdigest()
 
 def collect():
-    files = []
-    for name in sorted(os.listdir(EXAMPLES)):
-        if name.lower().endswith(EXTS) and not name.lower().endswith(".dur"):
-            files.append(name)
+    files = [f for f in sorted(os.listdir(EXAMPLES))
+             if f.lower().endswith(EXTS) and os.path.isfile(os.path.join(EXAMPLES, f))]
     return files
 
 def render(src, out):
@@ -82,7 +81,14 @@ def main():
     for name in files:
         base = os.path.join(BASELINE, name + ".png")
         tmp = os.path.join(BASELINE, name + ".new.png")
-        ok, rc = render(os.path.join(EXAMPLES, name), tmp)
+        # .dur animations: render at a fixed timestamp (t=0) for determinism.
+        extra = ["--time", "0"] if name.lower().endswith(".dur") else None
+        cmd = [CLI, os.path.join(EXAMPLES, name), "--out", tmp] + (extra or [])
+        if os.path.exists(tmp):
+            os.remove(tmp)
+        r = subprocess.run(cmd, capture_output=True, text=True)
+        ok = os.path.exists(tmp)
+        rc = r.returncode
         if not ok:
             failures.append((name, "render failed (rc=%d)" % rc))
             continue
