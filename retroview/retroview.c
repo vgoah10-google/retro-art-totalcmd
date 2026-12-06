@@ -130,7 +130,7 @@ static void resolveConfigIni(void) {
         WritePrivateProfileStringA("Settings", "Center", "1", g_pluginIni);
         WritePrivateProfileStringA("Settings", "FitToWindow", "0", g_pluginIni);
         WritePrivateProfileStringA("Settings", "Speed", "1", g_pluginIni);
-        WritePrivateProfileStringA("Settings", "Background", "000000", g_pluginIni);
+        WritePrivateProfileStringA("Settings", "Background", "FFFFFF", g_pluginIni);
         WritePrivateProfileStringA("Settings", "Text", "C0C0C0", g_pluginIni);
         /* NOTE: DEC rendering (cell size, scan-line thickness/dash/align/
            jitter, DEC double) is fixed to compiled-in golden defaults and is
