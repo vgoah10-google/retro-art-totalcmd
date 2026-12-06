@@ -38,6 +38,13 @@ Thumbs.db
 
 # Python
 __pycache__/
+
+# Reference media kept locally for comparison, NOT part of the repo.
+# (examples/*.vt, *.large are reference captures used as regression-test
+# inputs and for eyeballing; they stay on disk but are not committed.)
+examples/*.vt
+examples/*.large
+examples/out/
 *.pyc
 
 # Third-party research references (not shipped)
