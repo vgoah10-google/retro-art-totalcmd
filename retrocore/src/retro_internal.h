@@ -66,6 +66,24 @@ struct RetroTerm {
     std::vector<uint8_t> pending; /* partial ESC/CSI sequence carried across feeds */
 };
 
+/* A saved terminal state at a known stream offset, used for O(1) seek of
+   fixed-screen (scroll-region) VT animations. Capturing RetroTerm (scroll
+   region, origin mode, charset, line attrs) + the full grid + cursor lets a
+   seek RESTORE the exact cumulative screen and only re-feed the remaining
+   bytes, instead of replaying the whole stream from byte 0 (which is both
+   slow for large files and, because a fresh reset + ESC[2J + scroll-region
+   rebuild does not faithfully reproduce the accumulated screen, rendered
+   fixed-screen streams blank). Replay-from-snapshot is byte-for-byte
+   equivalent to replay-from-zero for the same target, so growable streams
+   are unaffected. */
+struct RetroVtSnapshot {
+    size_t pos = 0;                    /* stream byte offset AFTER feeding up to here */
+    int cx = 0, cy = 0;                /* cursor at this point */
+    int cols = 0, rows = 0;
+    RetroTerm term;                    /* full terminal state (incl. scroll region, charset, lineAttr, pending) */
+    std::vector<RetroCell> grid;       /* cell grid at this point */
+};
+
 /* Format detection result. */
 enum class RetroKind { Unknown, Nfo, Ans, XBin, Rip, Cast };
 

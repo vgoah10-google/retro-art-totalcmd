@@ -132,6 +132,13 @@ struct RetroContext {
     double streamT = 0.0, streamDur = 0.0;
     bool dirty = true;
 
+    /* Snapshot-based seek for fixed-screen (scroll-region) VT animations.
+       Built lazily on first seek; each entry restores the exact cumulative
+       terminal + grid so a seek only re-feeds bytes after the snapshot
+       instead of replaying the whole stream from byte 0. */
+    std::vector<RetroVtSnapshot> vtSnapshots;
+    bool vtSnapshotsBuilt = false;
+
     /* Durdraw frame animation (.dur) */
     std::vector<std::vector<RetroCell>> durFrames;
     double fps = 6.0;
@@ -1280,6 +1287,49 @@ int retro_tick(RetroContext* c, double delta_seconds) {
     return c->dirty ? 1 : 0;
 }
 
+/* Build seek snapshots for a fixed-screen (scroll-region) VT animation.
+   We replay the whole stream once on a scratch context-sized grid, pausing
+   every SNAPSHOT_INTERVAL bytes to record the exact terminal state + grid.
+   A later seek to byte T restores the nearest snapshot at <= T and only
+   re-feeds (T - snap.pos) bytes, which is deterministic and byte-for-byte
+   equivalent to replaying from 0, but O(interval) instead of O(T). */
+static void build_vt_snapshots(RetroContext* c) {
+    if (!c || c->vtSnapshotsBuilt) return;
+    c->vtSnapshotsBuilt = true;            /* set first so concurrent seeks don't rebuild */
+    if (!c->isFixedScreen || c->stream.empty()) return;
+    const size_t SNAPSHOT_INTERVAL = 512;
+    c->vtSnapshots.clear();
+    c->cols = c->fixedCols > 0 ? c->fixedCols : 80;
+    c->rows = c->fixedRows > 0 ? c->fixedRows : 24;
+    c->grid.assign((size_t)c->cols * c->rows, RetroCell{32, 15, 0, 0});
+    c->term = RetroTerm();
+    c->term.decDouble = c->decDouble ? 1 : 0;
+    c->term.defFg = 15; c->term.defBg = 0;
+    c->term.fg = c->term.defFg; c->term.bg = c->term.defBg;
+    c->term.fixed = 1;
+    size_t pos = 0;
+    const size_t n = c->stream.size();
+    /* Pass &c->cols / &c->rows (NOT locals) so retro_ansi_feed's fixed-screen
+       clipping uses the real viewport (80x24). Passing zero-initialized
+       locals made put_cell clip every write (y >= *rows==0), producing blank
+       snapshots even though live playback (which passes &c->cols/&c->rows)
+       rendered fine. */
+    while (pos < n) {
+        size_t next = pos + SNAPSHOT_INTERVAL;
+        if (next > n) next = n;
+        retro_ansi_feed(&c->term, c->grid, &c->cols, &c->rows,
+                        c->stream.data() + pos, next - pos);
+        pos = next;
+        RetroVtSnapshot s;
+        s.pos = pos;
+        s.cx = c->term.cx; s.cy = c->term.cy;
+        s.cols = c->cols; s.rows = c->rows;
+        s.term = c->term;                  /* full terminal incl. scroll region, charset, lineAttr, pending */
+        s.grid = c->grid;
+        c->vtSnapshots.push_back(std::move(s));
+    }
+}
+
 void retro_seek_percent(RetroContext* c, double percent) {
     if (!c || !c->animated) return;
     if (percent < 0) percent = 0;
@@ -1308,6 +1358,38 @@ void retro_seek_percent(RetroContext* c, double percent) {
         sep = (const uint8_t*)memchr(c->stream.data(), 0x1A, c->stream.size());
         if (sep) target = (size_t)(sep - c->stream.data()) + 1;
         else target = (size_t)(c->stream.size() < 1024 ? c->stream.size() : 1024);
+    }
+    /* Fixed-screen (scroll-region) VT animation: restore the nearest snapshot
+       at <= target, then re-feed only the tail bytes. This reproduces the
+       exact accumulated screen (scroll region + charset + line attrs + grid)
+       instead of replaying from byte 0, which is slow and rendered these
+       streams blank. */
+    if (c->isFixedScreen) {
+        build_vt_snapshots(c);
+        if (!c->vtSnapshots.empty()) {
+            size_t lo = 0, hi = c->vtSnapshots.size();
+            while (lo < hi) {
+                size_t mid = (lo + hi) / 2;
+                if (c->vtSnapshots[mid].pos <= target) lo = mid + 1;
+                else hi = mid;
+            }
+            size_t idx = (lo > 0) ? lo - 1 : 0;
+            const RetroVtSnapshot& s = c->vtSnapshots[idx];
+            c->term = s.term;
+            c->cols = s.cols; c->rows = s.rows;
+            c->grid = s.grid;
+            c->term.cx = s.cx; c->term.cy = s.cy;
+            if (s.pos < target) {
+                int gc = s.cx, gr = s.cy;
+                retro_ansi_feed(&c->term, c->grid, &gc, &gr,
+                                c->stream.data() + s.pos, target - s.pos);
+            }
+            c->streamPos = target;
+            rasterize(c);
+            c->dirty = true;
+            return;
+        }
+        /* No snapshots (empty stream) - fall through to the growable path. */
     }
     c->streamPos = 0;
     c->term = RetroTerm();

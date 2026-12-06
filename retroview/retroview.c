@@ -494,6 +494,17 @@ static LRESULT CALLBACK BtnProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPara
     return CallWindowProcW(g_origBtnProc, hwnd, msg, wParam, lParam);
 }
 
+/* The seek/track bar needs its OWN subclass: it is not a BUTTON, so it must
+   call its own original window procedure (TRACKBAR's), not the button's
+   g_origBtnProc. Without this, a TRACKBAR with focus swallows VK_ESCAPE and
+   the preview can no longer be dismissed with Esc. */
+static WNDPROC g_origSeekProc = NULL;
+static LRESULT CALLBACK SeekProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
+    if (msg == WM_KEYDOWN && wParam == VK_ESCAPE)
+        return SendMessageW(GetParent(hwnd), msg, wParam, lParam);
+    return CallWindowProcW(g_origSeekProc, hwnd, msg, wParam, lParam);
+}
+
 static void createToolbar(HWND hwnd, VIEW* v) {
     DWORD style = WS_CHILD | WS_VISIBLE | BS_PUSHBUTTON;
     HFONT gui = (HFONT)GetStockObject(DEFAULT_GUI_FONT);
@@ -530,6 +541,9 @@ static void createToolbar(HWND hwnd, VIEW* v) {
         SendMessageW(v->seekbar, TBM_SETRANGE, TRUE, MAKELPARAM(0, 1000));
         SendMessageW(v->seekbar, TBM_SETTICFREQ, 100, 0);
         SendMessageW(v->seekbar, TBM_SETPOS, TRUE, 0);
+        /* Subclass the trackbar so Esc dismisses the preview when it has focus. */
+        if (!g_origSeekProc) g_origSeekProc = (WNDPROC)GetWindowLongPtrW(v->seekbar, GWLP_WNDPROC);
+        SetWindowLongPtrW(v->seekbar, GWLP_WNDPROC, (LONG_PTR)SeekProc);
     }
 
     layoutToolbar(hwnd, v);
