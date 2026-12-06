@@ -1077,7 +1077,8 @@ int retro_load_file(RetroContext* c, const wchar_t* path, RetroFormat hint) {
         buf.resize(read);
     }
     CloseHandle(h);
-    /* Infer .vt / .nfo from the wide path (case-insensitive). */
+    /* Infer .vt / .nfo / .diz from the wide path (case-insensitive). .diz maps to
+   the NFO path so it renders white-bg/black-text like .nfo (see hint_from_path). */
     if (hint == RETRO_FMT_AUTO) {
         size_t plen = wcslen(path);
         if (plen >= 3 && (path[plen - 3] == L'.') &&
@@ -1089,6 +1090,11 @@ int retro_load_file(RetroContext* c, const wchar_t* path, RetroFormat hint) {
                  (path[plen - 2] == L'f' || path[plen - 2] == L'F') &&
                  (path[plen - 1] == L'o' || path[plen - 1] == L'O'))
             hint = RETRO_FMT_NFO;
+        else if (plen >= 4 && (path[plen - 4] == L'.') &&
+                 (path[plen - 3] == L'd' || path[plen - 3] == L'D') &&
+                 (path[plen - 2] == L'i' || path[plen - 2] == L'I') &&
+                 (path[plen - 1] == L'z' || path[plen - 1] == L'Z'))
+            hint = RETRO_FMT_NFO;   /* .diz renders like .nfo */
         else if (plen >= 4 && (path[plen - 4] == L'.') &&
                  (path[plen - 3] == L'd' || path[plen - 3] == L'D') &&
                  (path[plen - 2] == L'u' || path[plen - 2] == L'U') &&
@@ -1124,7 +1130,11 @@ int retro_load_file(RetroContext* c, const wchar_t* path, RetroFormat hint) {
 
 /* If the caller did not pick a format, infer one from the file extension so
    that .vt streams are treated as timeline animations (they have no SAUCE
-   marker, so sniffing alone would mark them static). */
+   marker, so sniffing alone would mark them static), and so plain-text art
+   (.nfo AND .diz) renders on a white background with black text (the classic
+   NFO look). Without the .diz mapping, .diz fell through to content sniffing
+   -> RetroKind::Ans -> black background, a regression from the pre-VT white
+   rendering. */
 static RetroFormat hint_from_path(const char* path, RetroFormat hint) {
     if (hint != RETRO_FMT_AUTO) return hint;
     const char* dot = strrchr(path, '.');
@@ -1137,6 +1147,8 @@ static RetroFormat hint_from_path(const char* path, RetroFormat hint) {
         return RETRO_FMT_VT;
     if (a1 == 'n' && a2 == 'f' && a3 == 'o' && dot[4] == '\0')
         return RETRO_FMT_NFO;
+    if (a1 == 'd' && a2 == 'i' && a3 == 'z' && dot[4] == '\0')
+        return RETRO_FMT_NFO;   /* .diz renders like .nfo: white bg, black text */
     if (a1 == 'd' && a2 == 'u' && a3 == 'r' && dot[4] == '\0')
         return RETRO_FMT_DUR;
     return hint;
