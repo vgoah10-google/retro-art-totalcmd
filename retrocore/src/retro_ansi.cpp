@@ -214,20 +214,9 @@ static void scroll_region_down(RetroTerm* t, std::vector<RetroCell>& grid,
    region up instead of moving the cursor (classic VT100 behaviour). */
 static void term_linefeed(RetroTerm* t, std::vector<RetroCell>& grid,
                           int cols, int rows) {
-    /* Growable canvas (NFO/ANS static): linefeed ALWAYS advances the cursor,
-       growing the canvas downward — this is how multi-row NFO/DIZ/ANS build
-       up their full height. Clamping to the scroll region here (instead of
-       advancing) pinned the cursor at the bottom so the canvas never grew
-       past ~1 row, collapsing NFO/DIZ from e.g. 171 rows to 1. */
-    if (!t->fixed) {
-        t->cy++;
-        return;
-    }
-    /* Fixed VT screen: the viewport has a fixed height, so linefeed past the
-       region bottom scrolls the region up instead of growing. */
     int bot = t->scrollBot < rows ? t->scrollBot : rows - 1;
     if (t->cy >= bot) {
-        scroll_region_up(t, grid, cols, t->scrollTop, bot);
+        if (t->fixed) scroll_region_up(t, grid, cols, t->scrollTop, bot);
         t->cy = bot;
     } else if (t->cy + 1 < rows) {
         t->cy++;
