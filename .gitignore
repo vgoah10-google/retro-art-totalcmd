@@ -1,6 +1,18 @@
 # Third-party reference projects (not part of this repo)
 moebiusXBIN/
 riplib/
+theattyr/
+vtref/
+
+# Automation/session artifacts (not repo content)
+.playwright-cli/
+docs/.playwright-cli/
+
+# One-off scripts and scratch/debug files (kept locally, not committed)
+retroview/fix_test.py
+retroview/sedcXfokP
+retroview/test_settings_dbg.cpp
+/pyproject.toml
 
 # Build outputs
 build/
