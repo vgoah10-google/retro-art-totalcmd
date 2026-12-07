@@ -10,8 +10,11 @@ driving **two frontends**:
 | `retrobin`  | Yazi file manager preview pane | `retro_render` CLI + `retro-art.yazi` Lua plugin (cross-platform) |
 
 This matches the architecture in `docs/what.md`:
-- **Format parsing is the only per-format code.** NFO / ANS / XBin / RIP / CAST
-  all converge on a unified character grid → RGBA framebuffer.
+- **Format parsing is the only per-format code.** NFO / ANS / XBin / CAST
+  converge on a unified character grid → RGBA framebuffer. RIP is the one
+  exception: it is pixel-addressed vector art, so its RIPlib backend renders
+  straight to the BGRA raster and sets `pixelsReady`, bypassing the cell grid
+  (see `retrocore/src/retro_rip.cpp`).
 - Animation uses a virtual-clock ticker (baud-rate for ANSImation).
 - Both frontends consume the core's BGRA buffer (Win32 DIB for the Lister,
   PNG for Yazi's image protocol).
@@ -23,7 +26,7 @@ This matches the architecture in `docs/what.md`:
 | `.nfo` / `.diz` | Static | CP437 text, wrapped at SAUCE width |
 | `.ans` | Static + **animated** | ANSI X3.64 state machine; SAUCE `FileType=2` → ANSImation |
 | `.xb` | Static | XBin binary snapshot (custom palette/font, RLE) |
-| `.rip` | Static | RIPscrip basic vector primitives (line/rect/fill) |
+| `.rip` | Static | RIPscrip vector art via the RIPlib backend — 640×400 EGA (4:3), full v1.54+ primitives (line/rect/circle/ellipse/arc/pie/polygon/polyline/Bézier, 11 fill patterns, patterned flood fill, Borland .CHR stroked fonts, COPY/XOR write modes, EGA palette) |
 | `.cast` | **animated** | asciicast v2 NDJSON timeline |
 | `.vt` | **animated** | VT100 stream, played as a timeline animation |
 | `.dur` | **animated** | Durdraw movie (gzip JSON; per-frame contents + colorMap) |

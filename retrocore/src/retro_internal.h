@@ -107,6 +107,14 @@ RetroKind retro_sniff(const uint8_t* data, size_t len);
 void retro_strip_sauce(const uint8_t* data, size_t len,
                        size_t* outLen, RetroSauce* sauce);
 
+/* Render a whole .rip byte stream (data/len) into a 640x400 BGRA raster.
+   On success returns 1, sets *outW/*outH to 640/400 and fills outPixels
+   (width*height*4 bytes, BGRA, top-down).  Implemented in retro_rip.cpp
+   over the RIPlib backend.  Context fields are assigned by parse_rip in
+   retro_core.cpp (RetroContext's body is private to that TU). */
+int retro_rip_render(const uint8_t* data, size_t len,
+                     std::vector<uint8_t>& outPixels, int* outW, int* outH);
+
 /* Feed one byte to the ANSI emulator. Writes visible cells into `grid`
    (resizing it as needed). Returns 1 if the grid changed. */
 int retro_ansi_feed(RetroTerm* t, std::vector<RetroCell>& grid,

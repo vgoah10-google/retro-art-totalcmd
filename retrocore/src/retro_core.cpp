@@ -142,6 +142,12 @@ struct RetroContext {
     /* Durdraw frame animation (.dur) */
     std::vector<std::vector<RetroCell>> durFrames;
     double fps = 6.0;
+
+    /* RIPscrip (RIPlib backend): set when parse_rip has produced the final
+       BGRA raster directly (RIP is pixel-addressed, not cell-based).  When
+       true, rasterize() returns immediately -- the cell-grid/font path used
+       by every other format is never engaged for RIP.  See retro_rip.cpp. */
+    bool pixelsReady = false;
     int durFrame = 0;
 
     /* Rendered raster (BGRA). */
@@ -185,7 +191,19 @@ static void init_palette(RetroContext* c) {
 RetroKind retro_sniff(const uint8_t* data, size_t len) {
     if (!data || len < 5) return RetroKind::Nfo;
     if (memcmp(data, "XBIN\x1a", 5) == 0) return RetroKind::XBin;
-    if (memcmp(data, "!|", 2) == 0) return RetroKind::Rip;
+    /* RIPscrip: the '!|' command prefix is at offset 0 in most files, but
+       some (e.g. BEAR.RIP) lead with a form-feed / CR/LF before the first
+       command.  Scan a small leading window so those are still detected as
+       RIP rather than falling through to the ANSI state machine.  Bounded
+       to 8 bytes so a coincidental '!|' inside a short ANSI header cannot
+       misclassify a non-RIP file (real RIP art has '!|' within its first
+       command, immediately after any leading whitespace/form-feed). */
+    {
+        size_t limit = len < 8 ? len : 8;
+        for (size_t i = 0; i + 1 < limit; i++) {
+            if (data[i] == '!' && data[i + 1] == '|') return RetroKind::Rip;
+        }
+    }
     if (data[0] == '[' || (len >= 4 && data[0] == ' ' && data[1] == '{'))
         return RetroKind::Cast;
     return RetroKind::Ans; /* ANS / NFO both go through the ANSI state machine */
@@ -363,99 +381,29 @@ static int parse_xbin(RetroContext* c, const uint8_t* data, size_t len) {
 }
 
 /* ------------------------------------------------------------------ */
-/* RIP parser (RIPscrip v1.5+ basic vector drawing)                    */
+/* RIPscrip parser -> RIPlib rendering backend (see retro_rip.cpp)     */
 /* ------------------------------------------------------------------ */
-static void rip_putpix(RetroContext* c, int x, int y, uint8_t fg) {
-    if (x < 0 || y < 0 || x >= c->cols || y >= c->rows) return;
-    c->grid[(size_t)y * c->cols + x].code = 219; /* full block */
-    c->grid[(size_t)y * c->cols + x].fg = fg;
-}
-
-static void rip_line(RetroContext* c, int x0, int y0, int x1, int y1, uint8_t fg) {
-    int dx = abs(x1 - x0), sx = x0 < x1 ? 1 : -1;
-    int dy = -abs(y1 - y0), sy = y0 < y1 ? 1 : -1;
-    int err = dx + dy;
-    for (;;) {
-        rip_putpix(c, x0, y0, fg);
-        if (x0 == x1 && y0 == y1) break;
-        int e2 = 2 * err;
-        if (e2 >= dy) { err += dy; x0 += sx; }
-        if (e2 <= dx) { err += dx; y0 += sy; }
-    }
-}
-
-static void rip_rect(RetroContext* c, int x0, int y0, int x1, int y1, uint8_t fg) {
-    rip_line(c, x0, y0, x1, y0, fg);
-    rip_line(c, x1, y0, x1, y1, fg);
-    rip_line(c, x1, y1, x0, y1, fg);
-    rip_line(c, x0, y1, x0, y0, fg);
-}
-
-static void rip_rect_fill(RetroContext* c, int x0, int y0, int x1, int y1, uint8_t fg) {
-    for (int y = y0; y <= y1; y++)
-        for (int x = x0; x <= x1; x++)
-            rip_putpix(c, x, y, fg);
-}
-
-static int base36(const uint8_t* p, size_t len, size_t* pos) {
-    int v = 0;
-    while (*pos < len) {
-        uint8_t ch = p[*pos];
-        int d;
-        if (ch >= '0' && ch <= '9') d = ch - '0';
-        else if (ch >= 'A' && ch <= 'Z') d = ch - 'A' + 10;
-        else if (ch >= 'a' && ch <= 'z') d = ch - 'a' + 10;
-        else break;
-        v = v * 36 + d;
-        (*pos)++;
-    }
-    return v;
-}
-
+/* The old hand-rolled RIP renderer only implemented 3 opcodes and
+   downsampled the 640x350 vector space to an 80x25 cell grid, mangling
+   real .rip art (polygons, filled polygons, circles, ovals, stroked
+   text, fill patterns).  We now delegate to RIPlib, a complete
+   spec-accurate RIPscrip engine, which renders into ctx->pixels as BGRA
+   and sets pixelsReady so rasterize() skips the cell-grid path. */
 static int parse_rip(RetroContext* c, const uint8_t* data, size_t len) {
-    /* RIPscrip: stream of "!|" commands. Coordinates in 640x350 space.
-       We render into a coarse 80x25 cell grid where each cell = 8x14 px. */
-    c->cols = 80;
-    c->rows = 25;
-    c->fontW = 8;
-    c->fontH = 14;
-    c->grid.assign((size_t)c->cols * c->rows, RetroCell{32, 7, 0});
-    init_palette(c);
-
-    uint8_t fg = 7, bg = 0;
-    size_t i = 0;
-    while (i + 1 < len) {
-        if (data[i] != '!' || data[i + 1] != '|') { i++; continue; }
-        i += 2;
-        if (i >= len) break;
-        uint8_t op = data[i++];
-        int a, b, cc, d, e;
-        switch (op) {
-            case 'A': /* line */
-                a = base36(data, len, &i); b = base36(data, len, &i);
-                cc = base36(data, len, &i); d = base36(data, len, &i);
-                e = base36(data, len, &i);
-                rip_line(c, a/8, b/14, cc/8, d/14, (uint8_t)(e & 15));
-                break;
-            case 'D': /* rectangle */
-                a = base36(data, len, &i); b = base36(data, len, &i);
-                cc = base36(data, len, &i); d = base36(data, len, &i);
-                e = base36(data, len, &i);
-                rip_rect(c, a/8, b/14, cc/8, d/14, (uint8_t)(e & 15));
-                break;
-            case 'E': /* filled rectangle */
-                a = base36(data, len, &i); b = base36(data, len, &i);
-                cc = base36(data, len, &i); d = base36(data, len, &i);
-                e = base36(data, len, &i);
-                rip_rect_fill(c, a/8, b/14, cc/8, d/14, (uint8_t)(e & 15));
-                break;
-            default:
-                /* Skip until next '!|' — keep it simple. */
-                break;
-        }
-    }
-    c->kind = RetroKind::Rip;
+    /* Delegate to the RIPlib backend (retro_rip.cpp): renders the full
+       640x400 BGRA raster and returns it.  We then mark the context so
+       rasterize() knows the pixel path is already done (RIP is pixel-
+       addressed, not cell-based) and skips the cell-grid/font path. */
+    std::vector<uint8_t> px;
+    int w = 0, h = 0;
+    if (!retro_rip_render(data, len, px, &w, &h)) return 0;
+    c->pixels = std::move(px);
+    c->cols = w; c->rows = h;
+    c->fontW = 1; c->fontH = 1;       /* pixel-addressed, not cell-based */
+    c->cellWidth = 0; c->cellHeight = 0;
     c->animated = false;
+    c->kind = RetroKind::Rip;
+    c->pixelsReady = true;
     return 1;
 }
 
@@ -643,6 +591,11 @@ static void fix_anim_canvas(RetroContext* c) {
 /* Rasterizer: grid -> BGRA                                            */
 /* ------------------------------------------------------------------ */
 static void rasterize(RetroContext* c) {
+    /* RIPscrip (RIPlib backend) produces its final BGRA raster directly in
+       retro_rip_render and sets pixelsReady.  It is pixel-addressed, not
+       cell-based, so the cell-grid/font path below must not run.  Every
+       other format leaves pixelsReady false and uses that path unchanged. */
+    if (c->pixelsReady) return;
     if (c->cols <= 0 || c->rows <= 0) { c->pixels.clear(); return; }
     if (c->grid.size() < (size_t)c->cols * c->rows)
         c->grid.resize((size_t)c->cols * c->rows, RetroCell{32, 15, 0});
