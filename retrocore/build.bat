@@ -10,21 +10,9 @@ if errorlevel 1 (
 if not exist build mkdir build
 call "%~dp0golden_defaults.bat"
 
-REM --- RIPlib backend (RIPscrip renderer) ---------------------------------
-REM retro_rip.cpp hosts RIPlib, a complete spec-accurate RIPscrip engine in
-REM portable C99.  Build its static lib once (CMake + MSVC) if absent, then
-REM fold it into retrocore.lib so consumers get the RIP symbols for free.
-set "RIPLIB_DIR=%~dp0..\riplib"
-set "RIPLIB_LIB=%RIPLIB_DIR%\build\Release\riplib.lib"
-if not exist "%RIPLIB_LIB%" (
-    echo [build] riplib.lib not found - configuring + building RIPlib...
-    cmake -S "%RIPLIB_DIR%" -B "%RIPLIB_DIR%\build" -G "Visual Studio 17 2022" -A x64 -DRIPLIB_INSTALL=OFF -DCMAKE_POLICY_DEFAULT_CMP0091=NEW -DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded || exit /b 1
-    cmake --build "%RIPLIB_DIR%\build" --config Release --target riplib || exit /b 1
-)
-if not exist "%RIPLIB_LIB%" (
-    echo [ERROR] RIPlib static lib missing: %RIPLIB_LIB%
-    exit /b 1
-)
+REM retro_rip.cpp is RetroArtCore's OWN self-contained RIPscrip engine
+REM (no external RIPlib dependency).  It reuses retrocore's embedded CP437
+REM font for RIP text.
 cl /nologo /O2 /W3 /EHsc /std:c++17 /DUNICODE /D_UNICODE /D_CRT_SECURE_NO_WARNINGS %GOLDEN_DEFINES% ^
    /c src\retro_core.cpp /Fo:build\retro_core.obj /Iinclude /Isrc || exit /b 1
 cl /nologo /O2 /W3 /EHsc /std:c++17 /DUNICODE /D_UNICODE /D_CRT_SECURE_NO_WARNINGS %GOLDEN_DEFINES% ^
@@ -36,8 +24,8 @@ cl /nologo /O2 /W3 /EHsc /std:c++17 /DUNICODE /D_UNICODE /D_CRT_SECURE_NO_WARNIN
 cl /nologo /O2 /W3 /EHsc /std:c++17 /DUNICODE /D_UNICODE /D_CRT_SECURE_NO_WARNINGS %GOLDEN_DEFINES% ^
    /c src\retro_dur.cpp /Fo:build\retro_dur.obj /Iinclude /Isrc || exit /b 1
 cl /nologo /O2 /W3 /EHsc /std:c++17 /DUNICODE /D_UNICODE /D_CRT_SECURE_NO_WARNINGS %GOLDEN_DEFINES% ^
-   /c src\retro_rip.cpp /Fo:build\retro_rip.obj /Iinclude /Isrc /I"%RIPLIB_DIR%\include" || exit /b 1
-lib /nologo /out:build\retrocore.lib build\retro_core.obj build\retro_ansi.obj build\retro_gzip.obj build\retro_json.obj build\retro_dur.obj build\retro_rip.obj "%RIPLIB_LIB%" || exit /b 1
+   /c src\retro_rip.cpp /Fo:build\retro_rip.obj /Iinclude /Isrc || exit /b 1
+lib /nologo /out:build\retrocore.lib build\retro_core.obj build\retro_ansi.obj build\retro_gzip.obj build\retro_json.obj build\retro_dur.obj build\retro_rip.obj || exit /b 1
 cl /nologo /O2 /W3 /EHsc /std:c++17 /DUNICODE /D_UNICODE /D_CRT_SECURE_NO_WARNINGS ^
    probe.cpp build\retrocore.lib /Fe:build\retro_probe.exe /Fo:build\probe.obj /Iinclude || exit /b 1
 echo.

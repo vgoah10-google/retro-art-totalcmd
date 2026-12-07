@@ -3,6 +3,8 @@ moebiusXBIN/
 riplib/
 theattyr/
 vtref/
+RIPtermJS/
+syncterm-windows/
 
 # Automation/session artifacts (not repo content)
 .playwright-cli/
