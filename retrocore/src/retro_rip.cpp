@@ -46,6 +46,16 @@ constexpr int kNatH = 350;          /* native RIPscrip coordinate height */
 constexpr int kOutW = 640;          /* output width (EGA 4:3)            */
 constexpr int kOutH = 400;          /* output height (EGA 4:3)           */
 
+inline void rgb565To888(uint16_t v, uint8_t out[3]) {
+    out[0] = (uint8_t)((v >> 8) & 0xF8);   /* R */
+    out[1] = (uint8_t)((v >> 3) & 0xFC);   /* G */
+    out[2] = (uint8_t)((v << 3) & 0xF8);   /* B */
+}
+
+inline uint16_t rgb888To565(uint8_t r, uint8_t g, uint8_t b) {
+    return (uint16_t)(((r & 0xF8) << 8) | ((g & 0xFC) << 3) | (b >> 3));
+}
+
 /* ------------------------------------------------------------------ */
 /* EGA default 16-color palette (RGB565), matching RIPlib / BGI.        */
 /* ------------------------------------------------------------------ */
@@ -66,6 +76,29 @@ constexpr uint16_t kEgaPalette[16] = {
     0xFABF, /* 13 light magenta*/
     0xFFEA, /* 14 yellow       */
     0xFFFF, /* 15 white        */
+};
+
+/* EGA-64 palette: the 64 RGB values (as #rgb -> 8-bit) addressable by the
+   Q (set all 16) and a (set one) palette-remap commands.  Each entry is a
+   4-bit-per-channel #rgb triple that hex2rgb doubles to 8-bit.  Stored as
+   RGB565 for the framebuffer path. */
+constexpr uint8_t kEga64[64][3] = {
+    {0x00,0x00,0x00},{0x00,0x00,0xAA},{0x00,0xAA,0x00},{0x00,0xAA,0xAA},
+    {0xAA,0x00,0x00},{0xAA,0x00,0xAA},{0xAA,0xAA,0x00},{0xAA,0xAA,0xAA},
+    {0x00,0x00,0x55},{0x00,0x00,0xFF},{0x00,0xAA,0x55},{0x00,0xAA,0xFF},
+    {0xAA,0x00,0x55},{0xAA,0x00,0xFF},{0xAA,0xAA,0x55},{0xAA,0xAA,0xFF},
+    {0x00,0x55,0x00},{0x00,0x55,0xAA},{0x00,0xFF,0x00},{0x00,0xFF,0xAA},
+    {0xAA,0x55,0x00},{0xAA,0x55,0xAA},{0xAA,0xFF,0x00},{0xAA,0xFF,0xAA},
+    {0x00,0x55,0x55},{0x00,0x55,0xFF},{0x00,0xFF,0x55},{0x00,0xFF,0xFF},
+    {0xAA,0x55,0x55},{0xAA,0x55,0xFF},{0xAA,0xFF,0x55},{0xAA,0xFF,0xFF},
+    {0x55,0x00,0x00},{0x55,0x00,0xAA},{0x55,0xAA,0x00},{0x55,0xAA,0xAA},
+    {0xFF,0x00,0x00},{0xFF,0x00,0xAA},{0xFF,0xAA,0x00},{0xFF,0xAA,0xAA},
+    {0x55,0x00,0x55},{0x55,0x00,0xFF},{0x55,0xAA,0x55},{0x55,0xAA,0xFF},
+    {0xFF,0x00,0x55},{0xFF,0x00,0xFF},{0xFF,0xAA,0x55},{0xFF,0xAA,0xFF},
+    {0x55,0x55,0x00},{0x55,0x55,0xAA},{0x55,0xFF,0x00},{0x55,0xFF,0xAA},
+    {0xFF,0x55,0x00},{0xFF,0x55,0xAA},{0xFF,0xFF,0x00},{0xFF,0xFF,0xAA},
+    {0x55,0x55,0x55},{0x55,0x55,0xFF},{0x55,0xFF,0x55},{0x55,0xFF,0xFF},
+    {0xFF,0x55,0x55},{0xFF,0x55,0xFF},{0xFF,0xFF,0x55},{0xFF,0xFF,0xFF},
 };
 
 /* 11 built-in 8x8 fill patterns (1bpp, bit7 = leftmost pixel).         */
@@ -91,6 +124,7 @@ enum WriteMode { WM_COPY = 0, WM_XOR = 1, WM_OR = 2, WM_AND = 3, WM_NOT = 4 };
 /* ------------------------------------------------------------------ */
 struct RipEngine {
     uint8_t  fb[kNatW * kNatH];   /* indexed framebuffer (palette index 0-15) */
+    uint16_t pal[16];             /* runtime palette (RGB565), remappable via Q/a */
     int      clipX0, clipY0, clipX1, clipY1;
     uint8_t  color;               /* draw/foreground color 0-15 */
     uint8_t  fillColor;           /* fill color 0-15 */
@@ -107,6 +141,7 @@ struct RipEngine {
 
     void reset() {
         memset(fb, 0, sizeof(fb));
+        memcpy(pal, kEgaPalette, sizeof(pal));
         clipX0 = 0; clipY0 = 0; clipX1 = kNatW - 1; clipY1 = kNatH - 1;
         color = 15; fillColor = 15; fillPattern = 0;
         memset(userPattern, 0xFF, sizeof(userPattern));
@@ -188,25 +223,35 @@ bool clipLine(const RipEngine& e, int& x0, int& y0, int& x1, int& y1) {
     }
 }
 
+/* Bresenham line matching RIPtermJS line_bresenham exactly (integer stepping,
+   per-pixel clip via putPixel).  We do NOT Cohen-Sutherland clip the segment:
+   clipping can drop connecting pixels at the viewport edge and open a closed
+   shape, letting flood fill leak.  RIPtermJS draws the full line and relies on
+   per-pixel bounds checks, keeping outlines closed. */
 void drawLine(RipEngine& e, int x0, int y0, int x1, int y1) {
-    if (!clipLine(e, x0, y0, x1, y1)) return;
-    int dx = abs(x1 - x0), dy = -abs(y1 - y0);
-    int sx = (x0 < x1) ? 1 : -1, sy = (y0 < y1) ? 1 : -1;
-    int err = dx + dy;
+    int dx = abs(x1 - x0), dy = abs(y1 - y0);
+    int xi1, xi2, yi1, yi2, den, num, numadd, numpixels;
+    if (x1 >= x0) { xi1 = xi2 = 1; } else { xi1 = xi2 = -1; }
+    if (y1 >= y0) { yi1 = yi2 = 1; } else { yi1 = yi2 = -1; }
+    if (dx >= dy) {
+        xi1 = yi2 = 0;
+        den = dx; num = dx >> 1; numadd = dy; numpixels = dx;
+    } else {
+        xi2 = yi1 = 0;
+        den = dy; num = dy >> 1; numadd = dx; numpixels = dy;
+    }
     int thick = (e.lineThick >= 3) ? 3 : 1;
-    for (int phase = 0;; phase++) {
-        if ((e.linePattern >> (phase & 15)) & 1) {
+    int x = x0, y = y0;
+    for (int c = 0; c <= numpixels; c++) {
+        if ((e.linePattern >> (c % 16)) & 1) {
             for (int t = 0; t < thick; t++) {
-                /* thickness extends perpendicular; for near-horizontal use y,
-                   near-vertical use x (BGI thickens on both axes simply). */
-                putPixel(e, x0, y0 + t);
-                if (thick > 1) putPixel(e, x0 + t, y0);
+                putPixel(e, x, y + t);
+                if (thick > 1) putPixel(e, x + t, y);
             }
         }
-        if (x0 == x1 && y0 == y1) break;
-        int e2 = 2 * err;
-        if (e2 >= dy) { err += dy; x0 += sx; }
-        if (e2 <= dx) { err += dx; y0 += sy; }
+        num += numadd;
+        if (num >= den) { num -= den; x += xi1; y += yi1; }
+        x += xi2; y += yi2;
     }
 }
 
@@ -345,12 +390,17 @@ void floodFill(RipEngine& e, int x, int y, uint8_t borderIdx, uint8_t fillIdx) {
     if (!inClip(e, x, y)) return;
     if (e.fb[y * kNatW + x] == borderIdx) return;   /* RIPtermJS: only border check */
     if (fillIdx == borderIdx) return;               /* degenerate: filling w/ border color */
+    /* 8-connected span flood fill.  We deliberately use 8-connectivity (not
+       4 like the naive BGI port) so that a single-pixel diagonal gap in an
+       outline cannot let the fill leak into the surrounding background.
+       A visited-mark prevents reprocessing; pattern applied in a 2nd pass. */
     std::vector<uint8_t> mark(kNatW * kNatH, 0);    /* visited mask */
     std::vector<std::pair<int,int>> stack;
     stack.push_back({x, y});
     int dirtyY0 = y, dirtyY1 = y;
     while (!stack.empty()) {
         auto [sx, sy] = stack.back(); stack.pop_back();
+        if (sx < e.clipX0 || sx > e.clipX1 || sy < e.clipY0 || sy > e.clipY1) continue;
         if (e.fb[sy * kNatW + sx] == borderIdx) continue;
         if (mark[sy * kNatW + sx]) continue;
         if (sy < dirtyY0) dirtyY0 = sy;
@@ -361,27 +411,29 @@ void floodFill(RipEngine& e, int x, int y, uint8_t borderIdx, uint8_t fillIdx) {
         int x2 = sx + 1;
         while (x2 <= e.clipX1 && e.fb[sy*kNatW + x2] != borderIdx) x2++;
         x2--;   /* x2 is now the rightmost non-border pixel */
-        bool upStarted = false, downStarted = false;
+        bool spanUp = false, spanDown = false;
         for (int px = x1; px <= x2; px++) {
             e.fb[sy * kNatW + px] = fillIdx;
             mark[sy * kNatW + px] = 1;
-            if (px <= e.clipX0 || px >= e.clipX1) continue;  /* edge guard */
-            if (sy > e.clipY0) {
-                bool upIsBorder = (e.fb[(sy-1)*kNatW + px] == borderIdx);
-                bool upVisited  = mark[(sy-1)*kNatW + px] != 0;
-                if (!upStarted && !upIsBorder && !upVisited) {
-                    stack.push_back({px, sy-1}); upStarted = true;
-                } else if (upStarted && upIsBorder) {
-                    upStarted = false;
+            /* RIPtermJS edge guard: don't flood up/down along viewport edges
+               (prevents a fill from leaking around the outside of a shape that
+               touches the screen border). */
+            if (px <= 0 || px >= kNatW - 1) continue;
+            /* Match RIPtermJS _floodfill exactly: scan the up/down row, seeding
+               a new span when the pixel is non-border & unvisited, and resetting
+               the "started" flag when a border pixel is hit. */
+            if (sy > 0) {
+                if (!spanUp && (e.fb[(sy-1)*kNatW + px] != borderIdx) && !mark[(sy-1)*kNatW + px]) {
+                    stack.push_back({px, sy-1}); spanUp = true;
+                } else if (spanUp && (e.fb[(sy-1)*kNatW + px] == borderIdx)) {
+                    spanUp = false;
                 }
             }
-            if (sy < e.clipY1) {
-                bool dnIsBorder = (e.fb[(sy+1)*kNatW + px] == borderIdx);
-                bool dnVisited  = mark[(sy+1)*kNatW + px] != 0;
-                if (!downStarted && !dnIsBorder && !dnVisited) {
-                    stack.push_back({px, sy+1}); downStarted = true;
-                } else if (downStarted && dnIsBorder) {
-                    downStarted = false;
+            if (sy < kNatH - 1) {
+                if (!spanDown && (e.fb[(sy+1)*kNatW + px] != borderIdx) && !mark[(sy+1)*kNatW + px]) {
+                    stack.push_back({px, sy+1}); spanDown = true;
+                } else if (spanDown && (e.fb[(sy+1)*kNatW + px] == borderIdx)) {
+                    spanDown = false;
                 }
             }
         }
@@ -559,13 +611,20 @@ inline int aspectR(int r) { return (int)((int64_t)r * 372 / 480); }
 void execCommand(RipEngine& e, const char* tok, size_t len) {
     if (len == 0) return;
     size_t i = 0;
-    /* optional leading level digit(s): '1'..'9' prefix = Level N. Level-0
-       commands have no digit prefix.  We only implement Level 0; skip
-       higher-level commands (buttons, icons, mouse) by consuming them. */
-    if (tok[0] >= '1' && tok[0] <= '9') return;   /* not Level 0 -> ignore */
+    /* optional leading level digit(s): '1'..'9' prefix = Level N.  Level-0
+       commands have no digit prefix.  We implement Level 0 fully plus the
+       palette-remap commands (Q, a) that appear at Level 1 as '1Q'/'1a';
+       all other higher-level commands (buttons, icons, mouse) are skipped. */
     char cmd = tok[0];
     const char* p = tok + 1;
     size_t rem = len - 1;
+    if (tok[0] >= '1' && tok[0] <= '9') {   /* Level-N prefix */
+        if (len < 2) return;
+        cmd = tok[1];
+        p = tok + 2;
+        rem = len - 2;
+        if (cmd != 'Q' && cmd != 'a') return;   /* skip non-palette Level-N */
+    }
     auto need = [&](size_t n) { return rem >= n; };
 
     switch (cmd) {
@@ -573,6 +632,25 @@ void execCommand(RipEngine& e, const char* tok, size_t len) {
         e.reset();
         break;
     case 'c': if (need(2)) e.color = (uint8_t)(mega2(p) & 15); break;
+    case 'Q': { /* set entire palette (16 EGA-64 entries) */
+        if (need(32)) {
+            for (int i = 0; i < 16; i++) {
+                int idx = mega2(p + i*2) & 63;
+                uint8_t r = kEga64[idx][0], g = kEga64[idx][1], b = kEga64[idx][2];
+                e.pal[i] = rgb888To565(r, g, b);
+            }
+        }
+        break;
+    }
+    case 'a': { /* set one palette entry: colorNum, ega64 index */
+        if (need(4)) {
+            int cn = mega2(p) & 15;
+            int idx = mega2(p+2) & 63;
+            uint8_t r = kEga64[idx][0], g = kEga64[idx][1], b = kEga64[idx][2];
+            e.pal[cn] = rgb888To565(r, g, b);
+        }
+        break;
+    }
     case 'S': /* fill style: pattern, color */
         if (need(4)) { e.fillPattern = (uint8_t)mega2(p); e.fillColor = (uint8_t)(mega2(p+2) & 15); }
         break;
@@ -761,12 +839,6 @@ void runRip(RipEngine& e, const uint8_t* data, size_t len) {
     }
 }
 
-inline void rgb565To888(uint16_t v, uint8_t out[3]) {
-    out[0] = (uint8_t)((v >> 8) & 0xF8);   /* R */
-    out[1] = (uint8_t)((v >> 3) & 0xFC);   /* G */
-    out[2] = (uint8_t)((v << 3) & 0xF8);   /* B */
-}
-
 } /* namespace */
 
 /* Render a whole .rip byte stream (data/len) into a 640x400 BGRA raster.
@@ -789,7 +861,7 @@ int retro_rip_render(const uint8_t* data, size_t len,
         for (int x = 0; x < kOutW; x++) {
             uint8_t rgb[3];
             int idx = srcRow[x] & 15;
-            rgb565To888(kEgaPalette[idx], rgb);
+            rgb565To888(eng.pal[idx], rgb);
             uint8_t* px = &dstRow[(size_t)x * 4];
             px[0] = rgb[2];   /* B */
             px[1] = rgb[1];   /* G */
