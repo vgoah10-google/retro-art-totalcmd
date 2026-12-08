@@ -46,8 +46,9 @@ page.on('pageerror', e => console.log('[pageerror]', e.message));
 await page.goto(`http://localhost:${PORT}/browsertest/probe.html`);
 await page.waitForFunction(() => typeof (window as any).__runProbe === 'function');
 
-// Load BEAR.RIP and feed its bytes to the page.
-const ripPath = join(ROOT, 'examples', 'BEAR.RIP');
+// Load the RIP (argv[2] = path relative to repo root, default examples/BEAR.RIP).
+const ripRel = process.argv[2] || 'examples/BEAR.RIP';
+const ripPath = join(ROOT, ripRel);
 const ripBytes = await readFile(ripPath);
 const b64 = ripBytes.toString('base64');
 
@@ -55,9 +56,12 @@ const result = await page.evaluate(async (b64) => {
   const bin = atob(b64);
   const bytes = new Uint8Array(bin.length);
   for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
-  await (window as any).__runProbe(bytes, 'BEAR.RIP');
+  await (window as any).__runProbe(bytes, 'TEST.RIP');
   return (window as any).__probeResult;
 }, b64);
+
+// Always capture the FINAL framebuffer (base64) for exact diff vs my engine.
+const finalB64 = await page.evaluate(() => (window as any).__finalFbB64 || null);
 
 console.log('=== BROWSER (real RIPtermJS) RESULT ===');
 console.log('captured pre-fill:', result.captured);
@@ -81,11 +85,12 @@ if (result.preFill) {
 await Bun.write(join(import.meta.dir, 'browser_result.json'), JSON.stringify({ ...result, fullPreFillB64: undefined }, null, 2));
 console.log('\nwrote browsertest/browser_result.json');
 
-// Write the browser's FULL pre-fill indexed framebuffer for exact diff vs my engine.
-if (result.fullPreFillB64) {
-  const bin = Buffer.from(result.fullPreFillB64, 'base64');
-  await Bun.write(join(ROOT, 'build_out', 'browser_prefill.fbidx'), bin);
-  console.log('wrote build_out/browser_prefill.fbidx (' + bin.length + ' bytes)');
+// Write the browser's FINAL indexed framebuffer for exact diff vs my engine.
+if (finalB64) {
+  const bin = Buffer.from(finalB64, 'base64');
+  const outName = (process.env.RIP_FBOUT || 'browser_final.fbidx');
+  await Bun.write(join(ROOT, 'build_out', outName), bin);
+  console.log('wrote build_out/' + outName + ' (' + bin.length + ' bytes)');
 }
 
 await browser.close();

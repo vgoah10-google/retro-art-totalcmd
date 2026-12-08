@@ -223,12 +223,13 @@ bool clipLine(const RipEngine& e, int& x0, int& y0, int& x1, int& y1) {
     }
 }
 
-/* Bresenham line matching RIPtermJS line_bresenham exactly (integer stepping,
-   per-pixel clip via putPixel).  We do NOT Cohen-Sutherland clip the segment:
-   clipping can drop connecting pixels at the viewport edge and open a closed
-   shape, letting flood fill leak.  RIPtermJS draws the full line and relies on
-   per-pixel bounds checks, keeping outlines closed. */
-void drawLine(RipEngine& e, int x0, int y0, int x1, int y1) {
+/* Core Bresenham line (single-pixel spine), matching RIPtermJS line_bresenham.
+   We do NOT Cohen-Sutherland clip the segment: clipping can drop connecting
+   pixels at the viewport edge and open a closed shape, letting flood fill leak.
+   RIPtermJS draws the full line and relies on per-pixel bounds checks.
+   phase offsets the 16-bit dash pattern so parallel thick-line passes stay
+   phase-aligned to the parent line. */
+static void bresLine(RipEngine& e, int x0, int y0, int x1, int y1, int phase) {
     int dx = abs(x1 - x0), dy = abs(y1 - y0);
     int xi1, xi2, yi1, yi2, den, num, numadd, numpixels;
     if (x1 >= x0) { xi1 = xi2 = 1; } else { xi1 = xi2 = -1; }
@@ -240,19 +241,43 @@ void drawLine(RipEngine& e, int x0, int y0, int x1, int y1) {
         xi2 = yi1 = 0;
         den = dy; num = dy >> 1; numadd = dx; numpixels = dy;
     }
-    int thick = (e.lineThick >= 3) ? 3 : 1;
     int x = x0, y = y0;
     for (int c = 0; c <= numpixels; c++) {
-        if ((e.linePattern >> (c % 16)) & 1) {
-            for (int t = 0; t < thick; t++) {
-                putPixel(e, x, y + t);
-                if (thick > 1) putPixel(e, x + t, y);
-            }
+        if ((e.linePattern >> ((c + phase) % 16)) & 1) {
+            putPixel(e, x, y);
         }
         num += numadd;
         if (num >= den) { num -= den; x += xi1; y += yi1; }
         x += xi2; y += yi2;
     }
+}
+
+/* BGI octant (1-8) of a direction vector, matching RIPtermJS octant().
+   Screen coords: +y is down, so a line to the lower-right has dy=y2-y1>0. */
+static inline int bgiOctant(int x, int y) {
+    return (x >= 0) ? ( (y > 0) ? (( x >= y) ? 1 : 2) : (( x >= -y) ? 8 : 7) )
+                    : ( (y >= 0) ? ((-x > y) ? 4 : 3) : ((-x >= -y) ? 5 : 6) );
+}
+
+void drawLine(RipEngine& e, int x0, int y0, int x1, int y1) {
+    /* Match RIPtermJS _line(): a thin line is one Bresenham spine; a thick
+       (width-3) line is the spine plus two parallel passes offset +/-1 along
+       the axis perpendicular to the line's octant (NOT a plus-shaped stamp).
+       The cross-stamp previously leaked extra pixels that broke outlines. */
+    if (e.lineThick >= 3) {
+        int oct = bgiOctant(x1 - x0, y1 - y0);
+        if (oct == 1 || oct == 4 || oct == 5 || oct == 8) {
+            bresLine(e, x0, y0, x1, y1, 0);
+            bresLine(e, x0, y0 - 1, x1, y1 - 1, 0);
+            bresLine(e, x0, y0 + 1, x1, y1 + 1, 0);
+        } else {
+            bresLine(e, x0, y0, x1, y1, 0);
+            bresLine(e, x0 - 1, y0, x1 - 1, y1, 0);
+            bresLine(e, x0 + 1, y0, x1 + 1, y1, 0);
+        }
+        return;
+    }
+    bresLine(e, x0, y0, x1, y1, 0);
 }
 
 void drawPolyline(RipEngine& e, const int* pts, int n) {

@@ -150,6 +150,18 @@
     // Wait for render to settle.
     await new Promise(r => setTimeout(r, 3000));
 
+    // Capture the FINAL framebuffer (base64) for exact diff vs my engine.
+    {
+      const bytes = new Uint8Array(W * H);
+      for (let i = 0; i < W * H; i++) bytes[i] = ripterm.bgi.pixels[i] & 15;
+      let bin = '';
+      const CH = 8192;
+      for (let i = 0; i < bytes.length; i += CH) {
+        bin += String.fromCharCode.apply(null, bytes.subarray(i, i + CH));
+      }
+      window.__finalFbB64 = btoa(bin);
+    }
+
     // Count cyan pixels in the final browser framebuffer.
     const px = ripterm.bgi.pixels;
     let cyan = 0;
