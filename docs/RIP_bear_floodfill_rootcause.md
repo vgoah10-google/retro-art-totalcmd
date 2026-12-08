@@ -1,67 +1,67 @@
-# BEAR.RIP 洪水填充泄漏 — 决定性突破（headless RIPtermJS harness）
+# BEAR.RIP 洪水填充泄漏 — 已定位到精确泄漏像素（浏览器 harness 决定性突破）
 
-**状态**：基线保持 **28/104 ≥90%，BEAR 81.7%**，工作树干净。本次**未改引擎代码**，但构建了一个
-决定性诊断工具并取得重大发现。
+**状态**：基线保持 **28/104 ≥90%，BEAR 81.7%**，工作树干净。本次**未改引擎代码**，但搭建了
+决定性诊断工具（真实浏览器 + Playwright）并**定位到精确的泄漏像素与机制**。
 
-## 里程碑：可用的 headless RIPtermJS harness
-按 Gemini 建议搭建了 `dump_riptermjs.js`：在 Node 里用 mock canvas context 直接驱动仓库内的
-**参考实现 `RIPtermJS/src/BGI.js`**（无需 DOM/浏览器），重放 `examples/BEAR.RIP`，并可：
-- 在 `_floodfill` 命中 `F(341,152) border=8` 的瞬间冻结，导出**参考侧 pre-fill 完整帧缓冲**
-  （`build_out/ref_prefill.fbidx`，640x350 indexed）。
-- 通过 `_putpixel_abs` 钩子记录**每个 color-8 像素由哪条 RIP 指令写入**（owner map）。
+## 里程碑：隔离的 Bun + Playwright 浏览器测试环境
+按 Gemini 建议搭建了 **真实浏览器** harness（不再用 headless mock，因为 headless 重放参考自己也泄漏）：
+- 目录 `browsertest/`（隔离，不污染全局/repo 根）：`package.json` + 本地 `playwright@1.65.2` + Chromium。
+- `probe.html`：在 Chromium 里加载**真实 `RIPtermJS/src/BGI.js` + ripterm.js**，重放 `examples/BEAR.RIP`，
+  钩住 `_floodfill` / `_putpixel_abs` / `runRIPcmd`。
+- `probe.ts`：Bun 驱动，起本地 HTTP 服务、注入 BEAR.RIP 字节、读回捕获结果。
+- 运行：`cd browsertest && bun run probe.ts`（首次需 `bun add -d playwright && bunx playwright install chromium`）。
+- 产物：`browsertest/browser_result.json` + `build_out/browser_prefill.fbidx`（浏览器 pre-fill 完整帧缓冲）。
 
-运行：`node dump_riptermjs.js`。此工具让"白盒逐指令对照"第一次真正可行。
+**验证**：真实浏览器渲染 `F(341,152)` 后青色 **461 px（封闭）**，pre-fill 屏障 **6362 个 color-8**。
 
-## 决定性发现（三条硬证据）
-1. **参考曲线像素列表与我的 C++ 完全一致**：对曲线 `[165] Z`（锚点 347,135→344,139→341,143→340,147,
-   cnt=50），Node 参考 BGI 与我的 C++ `floor`-Bernstein 产生**逐字节相同**的点列表（含 (340,146)）。
-   ⇒ 再次确认**不是 Bézier 数学差异**。
-2. **屏障环几何几乎相同**：把参考 pre-fill 帧与我的引擎 pre-fill 帧（`RIP_FBDUMP` 导出）的
-   color-8 掩码 diff，整个口鼻环**只有 4 个 ref-only / 11 个 mine-only 像素**。⇒ 环几何基本正确。
-3. **参考实现在 headless 下自己也会泄漏**：用参考自己的 `_floodfill` 算法跑参考 pre-fill 帧，
-   填充 **215,568 px（全屏泄漏）**；完整重放参考 BGI.js 也得到 **213,926 个青色像素**。
-   而**浏览器 ground truth 只有 462 个青色像素**（被封闭在口鼻内）。
+## 决定性结果：精确泄漏像素 = (342,197)
+用浏览器 pre-fill 帧（权威）跑参考自己的 **4-连通 `_floodfill`**：
+- **浏览器**：封闭，区域 **368 px**。
+- **我的引擎**：泄漏，区域 **133,729 px**，逃逸口在左侧 x≈280,y≈125（远端扩散）。
 
-## 关键矛盾（指向真正的根因）
-同样的 BGI.js 代码、同样的 pre-fill 状态（都是 3309 个 color-8 屏障像素）、同样的 viewport
-（0,0,639,349, clip=false）、同样的 fill.color=11 / writeMode=0：
-- **浏览器**：填充封闭在 462 px。
-- **Node headless 重放**：泄漏到 213,926 px。
-
-⇒ 差异**不在**填充算法、**不在** Bézier、**不在**屏障环总数，而在**某些 color-8 屏障像素的
-位置**：ground truth 在口鼻**顶部 y=144..146** 有一条横向封闭盖，而 headless 重放（以及我的
-C++ 引擎）没有画出它。
-
-### 缺失的顶部封闭盖（精确像素）
-diff 参考重放 vs ground truth，ground truth 多出、而重放没有的 color-8 像素（共 14 个）：
+从种子 (341,152) 沿我的 pre-fill 帧做 BFS 追踪最短泄漏路径（64 步），逐像素对比浏览器，
+**只有一个像素是漏洞**：
 ```
-y=144: x=328..335   (8 px 横向)
-y=145: x=336..339   (4 px)
-y=146: x=341        (1 px)
-y=152: x=338        (1 px)
+(342,197)  mine=9 (color-9)   browser=8 (color-8 BARRIER)   <== 唯一泄漏口
 ```
-正是这条 **y=144 的横向盖**封住了口鼻顶部，让浏览器填充无法向上/向左逃逸。
-**但没有任何 `Z`/`L` 描边指令命中这些像素**（已扫描全部曲线/线）。
+即我的引擎在该像素**少了一个 color-8 屏障**，填充从口鼻右下沿 x≈342 向下逃出，再向左扩散满屏。
 
-## 这意味着什么
-浏览器渲染出的 y=144 横向 color-8 盖，**既不来自我的 C++ 引擎，也不来自 headless BGI.js 重放**。
-可能来源：
-- 某条 headless 重放未正确执行/我未重放的指令（`|p` 填充多边形扫描线边缘、`@` 文本、图标、
-  或某条被 skip 的 Level-N 指令）。
-- 或浏览器与 headless 在某图元（如 `fillpoly` 扫描线、`drawpoly` 自动闭合边）上存在差异。
+## 泄漏机制（我的引擎中的写入顺序，通过 RIP_WATCHOVR 捕获）
+对像素 (342,197) 的写入序列：
+```
+[watchovr-span] (342,197) 0 -> 9  tok=B0000HR98           (背景填充)
+[watchovr]      (342,197) 9 -> 8  tok=Z9N5K9I5I9F5F9C5B1E  (曲线，正确画上 color-8 屏障)
+[watchovr]      (342,197) 8 -> 9  tok=L9H5E9J5F            (后续线段把它改回 color-9 —— 打开泄漏)
+```
+浏览器里 (342,197) 由 **curve [166] `Z9N5K9I5I9F5F9C5B1E`**（锚点 347,200→342,198→339,195→336,191）
+写成 color-8 并**保持**。我的引擎先画上了 color-8，但随后一条线段把它**覆盖回 color-9**。
 
-## 下一步（需在真实浏览器跑 RIPtermJS）
-headless 分析已到极限（参考自己在 headless 下也泄漏）。决定性一步是**在真实浏览器里跑
-RIPtermJS**（Puppeteer 加载 ripterm.html），在 `F(341,152)` 前冻结，导出浏览器 pre-fill 的
-color-8 掩码 + owner map，与 headless 重放 diff，直接看出**是哪条指令在浏览器里画出了 y=144
-横向盖**、而 headless/C++ 没画。`dump_riptermjs.js` 的钩子逻辑可几乎原样搬到浏览器 console。
+## 关键矛盾 / 下一步
+我的 Python `floor`-Bernstein + Bresenham 对 curve [166] **确实产生 (342,197)**；watchpoint 也证明
+我的引擎**先画上了 color-8**（6 次）。所以问题**不是曲线数学**，而是**之后某条线段覆盖了它**。
+但解码待定的 `L9H5E9J5F` = (341,194)->(343,195)，其 Bresenham 像素为 (341,194),(342,195),(343,195)，
+**并不经过 (342,197)** —— 说明 watchpoint 的 `lastCmdLabel`（取自 `execCommand` 的 token）与实际
+画线指令之间存在**索引/标签错位**，或覆盖来自另一条指令（如多段折线 `|P`/polyline 的一次连续绘制）。
+
+**下一步（context 允许时）**：修正 watchpoint，让它打印**真正发起这次 putPixel 的调用栈/图元**
+（而不只是当前 token 标签），定位把 (342,197) 从 8 改回 9 的确切图元。一旦确认，即可做**针对性
+渲染修复**（例如曲线端点与后续线段共享像素时的覆盖顺序，或该图元本不该写这个像素）。
 
 ## 已确认排除的方向（勿再重复）
-- Bézier 浮点/定点/舍入/t 步进/Bernstein 形式（6 组实验 + 本次逐字节点列表对比）。
+- Bézier 浮点/定点/舍入/t 步进/Bernstein 形式（逐字节点列表 + float-accum vs int-index 完全一致）。
 - 填充连通性（4/8 连通都试过）。
 - Bresenham 象限/端点交换。
-- 屏障环总体几何（仅差 4 像素，不足以解释 462 vs 213,926）。
+- 口鼻顶部 y=144..146 封闭盖缺失（我的引擎 muzzle 掩码 96 px vs 浏览器 97 px，几乎一致，**不是**根因）。
+- 屏障环总体几何（差异 868/743 像素散布全帧，但**唯一泄漏口就是 (342,197)**）。
 
 ## 工具
-- `dump_riptermjs.js`（仓库根）：headless RIPtermJS 重放 + pre-fill 冻结 + owner map。
-- `build_out/ref_prefill.fbidx` / `my_prefill.fbidx`：参考/引擎 pre-fill indexed 帧缓冲（可 diff）。
+- `browsertest/`：隔离的 Bun + Playwright 真实浏览器 harness（本环境核心成果）。
+- `dump_riptermjs.js`（仓库根）：早期 headless Node 重放（已被浏览器 harness 取代）。
+- `build_out/browser_prefill.fbidx` / `my_engine_prefill.fbidx`：浏览器/引擎 pre-fill indexed 帧缓冲（可 diff）。
+
+---
+
+## 附：早期 headless Node 重放（已被上述浏览器 harness 取代）
+早期用 `dump_riptermjs.js` 在 Node 里驱动 `BGI.js`。它揭示参考**在 headless 下自己也泄漏**
+（213k 青色 px），无法作为 oracle。**关键教训：headless mock 不是可信参照，必须用真实浏览器。**
+浏览器 harness 由此而来，并最终定位到唯一泄漏口 (342,197)。

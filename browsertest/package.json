@@ -1,0 +1,12 @@
+{
+  "name": "riptermjs-browser-probe",
+  "private": true,
+  "version": "0.0.0",
+  "description": "Isolated Bun + Playwright harness to run RIPtermJS in a real browser and capture F(341,152) pre-fill state.",
+  "scripts": {
+    "probe": "bun run probe.ts"
+  },
+  "devDependencies": {
+    "playwright": "^1.65.2"
+  }
+}
