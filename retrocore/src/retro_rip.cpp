@@ -352,25 +352,34 @@ void drawPolygon(RipEngine& e, const int* pts, int n, bool fill) {
     if (yMin < e.clipY0) yMin = e.clipY0;
     if (yMax > e.clipY1) yMax = e.clipY1;
     if (yMin > yMax) return;
-    std::vector<int> xints(n);
+    /* Faithful port of RIPtermJS _fillpoly: store FLOAT x-nodes, then fill
+       ceil(left)..floor(right).  Edge-crossing test uses half-open
+       (ty<=y && other>y) so a vertex on the scanline is counted once.  The
+       ceil/floor (vs my old floor/floor) is the off-by-one that was letting
+       fills overwrite the outline and leak. */
+    std::vector<double> xnode(n);
     for (int y = yMin; y <= yMax; y++) {
         int num = 0;
+        int j = n - 1;
         for (int i = 0; i < n; i++) {
-            int j = (i + 1) % n;
-            int y0 = pts[i*2+1], y1 = pts[j*2+1];
-            if (y0 == y1) continue;
-            if ((y < y0 && y < y1) || (y >= y0 && y >= y1)) continue;
-            int x0 = pts[i*2], x1 = pts[j*2];
-            int xi = x0 + (int)((int64_t)(y - y0) * (x1 - x0) / (y1 - y0));
-            xints[num++] = xi;
+            double tx1 = pts[j*2],   ty1 = pts[j*2+1];
+            double tx2 = pts[i*2],   ty2 = pts[i*2+1];
+            if ((ty2 <= y && ty1 > y) || (ty1 <= y && ty2 > y)) {
+                double xval = (ty1 == ty2)
+                    ? tx2
+                    : (y - ty2) / (ty1 - ty2) * (tx1 - tx2) + tx2;
+                xnode[num++] = xval;
+            }
+            j = i;
         }
         for (int a = 1; a < num; a++) {   /* insertion sort */
-            int key = xints[a], b = a - 1;
-            while (b >= 0 && xints[b] > key) { xints[b+1] = xints[b]; b--; }
-            xints[b+1] = key;
+            double key = xnode[a]; int b = a - 1;
+            while (b >= 0 && xnode[b] > key) { xnode[b+1] = xnode[b]; b--; }
+            xnode[b+1] = key;
         }
         for (int k = 0; k + 1 < num; k += 2) {
-            int xl = xints[k], xr = xints[k+1];
+            int xl = (int)ceil(xnode[k]);
+            int xr = (int)floor(xnode[k+1]);
             if (xl < e.clipX0) xl = e.clipX0;
             if (xr > e.clipX1) xr = e.clipX1;
             if (xl <= xr) fillSpan(e, xl, y, xr - xl + 1);
@@ -726,7 +735,9 @@ void execCommand(RipEngine& e, const char* tok, size_t len) {
     case 'i': /* oval pie -> filled ellipse */
         if (need(12)) drawEllipse(e, mega2(p), mega2(p+2), mega2(p+8), mega2(p+10), true);
         break;
-    case 'Z': { /* bezier: 8 coords + cnt */
+    case 'Z': { /* bezier: 8 coords + cnt, each 2 base-36 digits */
+        /* RIPtermJS parseRIPargs(args,'222222222'): nine fixed 2-digit values.
+           There is NO width prefix -- the leading digit is part of coord 1. */
         if (need(18)) {
             int cnt = mega2(p+16);
             drawBezier(e, mega2(p),mega2(p+2), mega2(p+4),mega2(p+6),

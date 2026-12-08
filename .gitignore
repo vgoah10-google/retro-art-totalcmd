@@ -5,6 +5,7 @@ theattyr/
 vtref/
 RIPtermJS/
 syncterm-windows/
+sbbs/
 
 # Automation/session artifacts (not repo content)
 .playwright-cli/
