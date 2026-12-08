@@ -102,6 +102,50 @@ static void drawPoly(const std::vector<int>& pts, bool filled) {
     }
 }
 
+// ---- RIPtermJS _floodfill (4-connected span, viewport-edge guard) --------
+static unsigned char fillpix[W * H];
+static void ffPut(int x, int y, int color) {
+    // ff_putpixel: pattern-ON -> fill color, pattern-OFF -> bgcolor (0).
+    // We model solid fill (pattern 0) -> just fill color.
+    if (x >= 0 && x < W && y >= 0 && y < H) fb[y * W + x] = (unsigned char)color;
+}
+static int getpx(int x, int y) {
+    if (x < 0 || x >= W || y < 0 || y >= H) return -1;
+    return fb[y * W + x];
+}
+static void floodFill(int x0, int y0, int border, int fillcolor) {
+    if (x0 < 0 || x0 >= W || y0 < 0 || y0 >= H) return;
+    if (getpx(x0, y0) == border) return;
+    memset(fillpix, 0, sizeof fillpix);
+    std::vector<std::pair<int,int>> stack;
+    stack.push_back({x0, y0});
+    while (!stack.empty()) {
+        auto cur = stack.back(); stack.pop_back();   // copy: push invalidates refs
+        int x = cur.first, y = cur.second;
+        int x1 = x, x2 = x + 1;
+        while (x1 >= 0 && getpx(x1, y) != border) x1--;
+        x1++;
+        while (x2 < W && getpx(x2, y) != border) x2++;
+        x2--;
+        bool spanUp = false, spanDown = false;
+        for (int px = x1; px <= x2; px++) {
+            ffPut(px, y, fillcolor);
+            if (px >= 0 && px < W && y >= 0 && y < H) fillpix[y * W + px] = 1;
+            if (px <= 0 || px >= W - 1) continue;   // viewport-edge guard
+            if (!spanUp && y > 0 && getpx(px, y-1) != border && !(y-1>=0 && y-1<H && fillpix[(y-1)*W+px])) {
+                stack.push_back({px, y-1}); spanUp = true;
+            } else if (spanUp && y > 0 && getpx(px, y-1) == border) {
+                spanUp = false;
+            }
+            if (!spanDown && y < H-1 && getpx(px, y+1) != border && !(y+1>=0 && y+1<H && fillpix[(y+1)*W+px])) {
+                stack.push_back({px, y+1}); spanDown = true;
+            } else if (spanDown && y < H-1 && getpx(px, y+1) == border) {
+                spanDown = false;
+            }
+        }
+    }
+}
+
 int main(int argc, char** argv) {
     if (argc < 2) { fprintf(stderr, "usage: ripmodel <file.rip> [x0 y0 x1 y1]\n"); return 1; }
     FILE* f = fopen(argv[1], "rb");
@@ -124,12 +168,17 @@ int main(int argc, char** argv) {
 
     memset(fb, 0, sizeof fb);
     int curColor = 8;
+    int fillColor = 8;
     for (auto& tk : toks) {
         size_t i = 0;
-        // skip Level-N digit prefix for non Z/L commands
+        // Skip a Level-N digit prefix ONLY if a non-digit command letter follows.
+        // This preserves single-letter commands whose first arg is a digit
+        // (e.g. S0109 -> cmd 'S', not '9'; Z3405... -> cmd 'Z').
         if (!tk.empty() && tk[0] >= '1' && tk[0] <= '9') {
-            size_t j = i; while (j < tk.size() && tk[j] >= '0' && tk[j] <= '9') j++;
-            if (j < tk.size() && tk[j] != 'Z' && tk[j] != 'L') i = j;
+            size_t j = 0;
+            while (j < tk.size() && tk[j] >= '0' && tk[j] <= '9') j++;
+            if (j < tk.size() && (tk[j] < '0' || tk[j] > '9') && tk[j] != 'Z' && tk[j] != 'L')
+                i = j;
         }
         if (i >= tk.size()) continue;
         char cmd = tk[i];
@@ -137,8 +186,13 @@ int main(int argc, char** argv) {
         int rem = (int)tk.size() - (int)i - 1;
         // color commands update fg
         if (cmd == 'c' && rem >= 2) { curColor = mega2(a) & 15; g_color = curColor; continue; }
+        if (cmd == 'S' && rem >= 4) { fillColor = mega2(a + 2) & 15; continue; }   // fill style: pattern,color
         g_color = curColor;
-        if (cmd == 'Z' && rem >= 18) {
+        if (cmd == 'F' && rem >= 6) {
+            int x = mega2(a), y = mega2(a + 2), border = mega2(a + 4) & 15;
+            floodFill(x, y, border, fillColor);
+        }
+        else if (cmd == 'Z' && rem >= 18) {
             int c[9]; for (int k = 0; k < 9; k++) c[k] = mega2(a + k*2);
             drawBezier(c[8], c[0],c[1],c[2],c[3],c[4],c[5],c[6],c[7]);
         } else if (cmd == 'L' && rem >= 8) {
@@ -158,9 +212,11 @@ int main(int argc, char** argv) {
             int c[4]; for (int k = 0; k < 4; k++) c[k] = mega2(a + k*2);
             lineBres(c[0],c[1],c[2],c[1]); lineBres(c[2],c[1],c[2],c[3]);
             lineBres(c[2],c[3],c[0],c[3]); lineBres(c[0],c[3],c[0],c[1]);
-        } else if (cmd == 'B' && rem >= 8) {   // filled bar
+        } else if (cmd == 'B' && rem >= 8) {   // filled bar -- uses FILL color, not draw color
             int c[4]; for (int k = 0; k < 4; k++) c[k] = mega2(a + k*2);
-            for (int y = c[1]; y <= c[3]; y++) for (int x = c[0]; x <= c[2]; x++) put(x, y, g_color);
+            int xa = std::min(c[0],c[2]), xb = std::max(c[0],c[2]);
+            int ya = std::min(c[1],c[3]), yb = std::max(c[1],c[3]);
+            for (int y = ya; y <= yb; y++) for (int x = xa; x <= xb; x++) put(x, y, fillColor);
         }
     }
 
@@ -174,18 +230,31 @@ int main(int argc, char** argv) {
         fclose(nf);
         int onlyModel = 0, onlyMine = 0;
         FILE* d = fopen("build_out/_diff.txt", "w");
+        // Full value diff (both are indexed 0-15 in native 640x350).
+        int valdiff = 0;
         for (int y = y0; y <= y1; y++) for (int x = x0; x <= x1; x++) {
-            bool md = mine[y*W+x] == 8, od = fb[y*W+x] == 8;
-            if (od && !md) { onlyModel++; fprintf(d, "GAP %d %d\n", x, y); }
-            else if (md && !od) { onlyMine++; fprintf(d, "EXTRA %d %d\n", x, y); }
+            int m = mine[y*W+x], o = fb[y*W+x];
+            if (m != o) {
+                valdiff++;
+                fprintf(d, "D %d %d model=%d mine=%d\n", x, y, o, m);
+            }
         }
         fclose(d);
-        fprintf(stderr, "region [%d,%d]-[%d,%d]: model-only(GAP)=%d mine-only(EXTRA)=%d\n",
-                x0,y0,x1,y1, onlyModel, onlyMine);
+        fprintf(stderr, "region [%d,%d]-[%d,%d]: value-diff=%d\n", x0,y0,x1,y1, valdiff);
     } else {
         FILE* o = fopen("build_out/_model.bin", "wb");
         fwrite(fb, 1, sizeof fb, o); fclose(o);
-        fprintf(stderr, "wrote build_out/_model.bin\n");
+        // Also write a viewable PNG (EGA palette) via a simple PPM->PNG-free path:
+        // we emit a PPM (P6) that ImageMagick can convert.
+        static const unsigned char ega[16][3] = {
+            {0,0,0},{0,0,170},{0,170,0},{0,170,170},{170,0,0},{170,0,170},{170,170,0},{170,170,170},
+            {85,85,85},{85,85,255},{85,255,85},{85,255,255},{255,85,85},{255,85,255},{255,255,85},{255,255,255}};
+        FILE* p = fopen("build_out/_model.ppm", "wb");
+        fprintf(p, "P6\n%d %d\n255\n", W, H);
+        for (int y = 0; y < H; y++) for (int x = 0; x < W; x++)
+            fwrite(ega[fb[y*W+x] & 15], 1, 3, p);
+        fclose(p);
+        fprintf(stderr, "wrote _model.bin/_model.ppm\n");
     }
     return 0;
 }
