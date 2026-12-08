@@ -102,18 +102,23 @@ constexpr uint8_t kEga64[64][3] = {
 };
 
 /* 11 built-in 8x8 fill patterns (1bpp, bit7 = leftmost pixel).         */
-constexpr uint8_t kFillPatterns[11][8] = {
-    {0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF}, /* 0  solid            */
-    {0xAA,0x55,0xAA,0x55,0xAA,0x55,0xAA,0x55}, /* 1  50% checker      */
-    {0x88,0x44,0x22,0x11,0x88,0x44,0x22,0x11}, /* 2  diagonal \       */
-    {0x11,0x22,0x44,0x88,0x11,0x22,0x44,0x88}, /* 3  diagonal /       */
-    {0xFF,0x00,0xFF,0x00,0xFF,0x00,0xFF,0x00}, /* 4  horizontal lines */
-    {0xAA,0xAA,0xAA,0xAA,0xAA,0xAA,0xAA,0xAA}, /* 5  vertical lines   */
-    {0xFF,0xAA,0xFF,0xAA,0xFF,0xAA,0xFF,0xAA}, /* 6  cross-hatch      */
-    {0x80,0x40,0x20,0x10,0x08,0x04,0x02,0x01}, /* 7  light diagonal   */
-    {0xCC,0x33,0xCC,0x33,0xCC,0x33,0xCC,0x33}, /* 8  interleave       */
-    {0x80,0x00,0x08,0x00,0x80,0x00,0x08,0x00}, /* 9  wide dot         */
-    {0xAA,0x00,0xAA,0x00,0xAA,0x00,0xAA,0x00}, /* 10 close dot        */
+/* BGI fill patterns, indexed DIRECTLY by RIP_FILL_STYLE style number (0-12),
+   matching RIPtermJS BGI.fill_patterns (setfillstyle indexes fill_patterns[style]).
+   Bit (7-(x&7)) of row (y&7) set => foreground (fill.color); clear => bgcolor. */
+constexpr uint8_t kFillPatterns[13][8] = {
+    {0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00}, /* 0  EMPTY_FILL      */
+    {0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF}, /* 1  SOLID_FILL      */
+    {0xFF,0xFF,0x00,0x00,0xFF,0xFF,0x00,0x00}, /* 2  LINE_FILL       */
+    {0x01,0x02,0x04,0x08,0x10,0x20,0x40,0x80}, /* 3  LTSLASH_FILL    */
+    {0xE0,0xC1,0x83,0x07,0x0E,0x1C,0x38,0x70}, /* 4  SLASH_FILL      */
+    {0xF0,0x78,0x3C,0x1E,0x0F,0x87,0xC3,0xE1}, /* 5  BKSLASH_FILL    */
+    {0xA5,0xD2,0x69,0xB4,0x5A,0x2D,0x96,0x4B}, /* 6  LTBKSLASH_FILL  */
+    {0xFF,0x88,0x88,0x88,0xFF,0x88,0x88,0x88}, /* 7  HATCH_FILL      */
+    {0x81,0x42,0x24,0x18,0x18,0x24,0x42,0x81}, /* 8  XHATCH_FILL     */
+    {0xCC,0x33,0xCC,0x33,0xCC,0x33,0xCC,0x33}, /* 9  INTERLEAVE_FILL */
+    {0x80,0x00,0x08,0x00,0x80,0x00,0x08,0x00}, /* 10 WIDE_DOT_FILL   */
+    {0x88,0x00,0x22,0x00,0x88,0x00,0x22,0x00}, /* 11 CLOSE_DOT_FILL  */
+    {0xAA,0x55,0xAA,0x55,0xAA,0x55,0xAA,0x55}, /* 12 USER_FILL       */
 };
 
 /* Write modes. */
@@ -128,7 +133,8 @@ struct RipEngine {
     int      clipX0, clipY0, clipX1, clipY1;
     uint8_t  color;               /* draw/foreground color 0-15 */
     uint8_t  fillColor;           /* fill color 0-15 */
-    uint8_t  fillPattern;         /* 0-11 (11 = user pattern) */
+    uint8_t  bgColor;             /* background color 0-15 (pattern-OFF pixels) */
+    uint8_t  fillPattern;         /* 0-12, indexed directly into kFillPatterns (12 = user) */
     uint8_t  userPattern[8];
     uint16_t linePattern;         /* 16-bit dash pattern */
     uint8_t  lineThick;           /* 1 or 3 */
@@ -143,7 +149,7 @@ struct RipEngine {
         memset(fb, 0, sizeof(fb));
         memcpy(pal, kEgaPalette, sizeof(pal));
         clipX0 = 0; clipY0 = 0; clipX1 = kNatW - 1; clipY1 = kNatH - 1;
-        color = 15; fillColor = 15; fillPattern = 0;
+        color = 15; fillColor = 15; fillPattern = 1; bgColor = 0;
         memset(userPattern, 0xFF, sizeof(userPattern));
         linePattern = 0xFFFF; lineThick = 1; writeMode = WM_COPY;
         posX = 0; posY = 0; fontW = 8; fontH = 8;
@@ -182,16 +188,14 @@ void fillSpan(RipEngine& e, int x, int y, int len) {
     if (x1 > e.clipX1) x1 = e.clipX1;
     if (x0 > x1) return;
     uint8_t* row = &e.fb[y * kNatW];
-    if (e.fillPattern == 0 && e.writeMode == WM_COPY) {
-        memset(&row[x0], e.color, (size_t)(x1 - x0 + 1));
-        return;
-    }
-    const uint8_t* pat = (e.fillPattern >= 1 && e.fillPattern <= 11)
-        ? (e.fillPattern == 11 ? e.userPattern : kFillPatterns[e.fillPattern - 1])
-        : kFillPatterns[0];
+    /* Match RIPtermJS ff_putpixel: pattern-ON => fill.color, OFF => bgcolor.
+       Pattern is indexed directly by style (0-12); style 1 (SOLID) is all-ON. */
+    const uint8_t* pat = (e.fillPattern <= 12)
+        ? (e.fillPattern == 12 ? e.userPattern : kFillPatterns[e.fillPattern])
+        : kFillPatterns[1];
     uint8_t patRow = pat[y & 7];
     for (int px = x0; px <= x1; px++) {
-        uint8_t c = (patRow & (0x80 >> (px & 7))) ? e.color : e.fillColor;
+        uint8_t c = (patRow & (0x80 >> (px & 7))) ? e.fillColor : e.bgColor;
         row[px] = applyWriteMode(row[px], c, e.writeMode);
     }
 }
@@ -472,18 +476,20 @@ void floodFill(RipEngine& e, int x, int y, uint8_t borderIdx, uint8_t fillIdx) {
             }
         }
     }
-    /* Second pass: patterned fill replaces pattern-OFF pixels w/ fillColor. */
-    if (e.fillPattern != 0 && fillIdx != e.fillColor) {
-        const uint8_t* pat = (e.fillPattern >= 1 && e.fillPattern <= 11)
-            ? (e.fillPattern == 11 ? e.userPattern : kFillPatterns[e.fillPattern - 1])
-            : nullptr;
+    /* Second pass: apply the fill pattern over the marked region.
+   Matches RIPtermJS ff_putpixel: pattern-ON => fill.color (already painted in
+   pass 1), pattern-OFF => bgcolor.  SOLID_FILL (style 1) is all-ON, so no-op. */
+    if (e.fillPattern != 1) {
+        const uint8_t* pat = (e.fillPattern <= 12)
+            ? (e.fillPattern == 12 ? e.userPattern : kFillPatterns[e.fillPattern])
+            : kFillPatterns[1];
         if (pat) {
             for (int py = dirtyY0; py <= dirtyY1; py++) {
                 uint8_t patRow = pat[py & 7];
                 for (int px = e.clipX0; px <= e.clipX1; px++) {
                     if (mark[py * kNatW + px]) {
                         if (!(patRow & (0x80 >> (px & 7))))
-                            e.fb[py * kNatW + px] = e.fillColor;
+                            e.fb[py * kNatW + px] = e.bgColor;
                         mark[py * kNatW + px] = 0;
                     }
                 }
@@ -563,9 +569,14 @@ static const RipChrFont* findVectorFont(int id) {
     return &kRipVectorFonts[id - 1];
 }
 
+/* BGI font scale table: charsize (1-10) indexes into this for the actual
+   stroke multiplier, matching RIPtermJS BGI.fontScales. */
+static const double kFontScales[11] = { 1.0, 0.6, 2.0/3.0, 0.75, 1.0, 4.0/3.0, 5.0/3.0, 2.0, 2.5, 3.0, 4.0 };
+
 static int drawVectorChar(RipEngine& e, int x0, int y0, uint8_t ch,
                           const RipChrFont& f) {
     int scale = e.textScale < 1 ? 1 : e.textScale;
+    double actualScale = (scale < 11) ? kFontScales[scale] : 1.0;
     if (ch < f.firstchar || ch >= (uint8_t)(f.firstchar + f.numchars))
         return 0;
     int ci = ch - f.firstchar;
@@ -577,8 +588,8 @@ static int drawVectorChar(RipEngine& e, int x0, int y0, uint8_t ch,
         if ((xb & 0x80) == 0 && (yb & 0x80) == 0) break;  /* end of char */
         int dx = (xb & 0x40) ? -((~xb) & 0x3F) : (xb & 0x3F);
         int dy = (yb & 0x40) ? -((~yb) & 0x3F) : (yb & 0x3F);
-        dx = (int)((int64_t)dx * scale);
-        dy = (int)((int64_t)dy * scale);
+        dx = (int)(dx * actualScale);
+        dy = (int)(dy * actualScale);
         int nx, ny;
         if (e.textDir == 0) { nx = x0 + dx; ny = y0 - dy; }
         else { nx = x0 - dy; ny = y0 - dx; }
@@ -588,8 +599,8 @@ static int drawVectorChar(RipEngine& e, int x0, int y0, uint8_t ch,
         else if (isDraw) { drawLine(e, cx, cy, nx, ny); cx = nx; cy = ny; }
         p += 2;
     }
-    /* advance = per-char width (font units) * scale */
-    return f.widths ? f.widths[ci] * scale : 0;
+    /* advance = per-char width (font units) * actualScale */
+    return (int)(f.widths ? f.widths[ci] * actualScale : 0);
 }
 
 void drawRipText(RipEngine& e, int x, int y, const std::string& s) {
@@ -691,7 +702,7 @@ void execCommand(RipEngine& e, const char* tok, size_t len) {
     case 's': /* custom 8x8 pattern + color */
         if (need(18)) {
             for (int r = 0; r < 8; r++) e.userPattern[r] = (uint8_t)mega2(p + r*2);
-            e.fillPattern = 11;
+            e.fillPattern = 12;
             e.fillColor = (uint8_t)(mega2(p+16) & 15);
         }
         break;
