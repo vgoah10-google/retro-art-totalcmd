@@ -507,7 +507,13 @@ void drawPolygon(RipEngine& e, const int* pts, int n, bool fill) {
 void floodFill(RipEngine& e, int x, int y, uint8_t borderIdx, uint8_t fillIdx) {
     if (!inClip(e, x, y)) return;
     if (e.fb[y * kNatW + x] == borderIdx) return;   /* RIPtermJS: only border check */
-    if (fillIdx == borderIdx) return;               /* degenerate: filling w/ border color */
+    /* DEGENERATE fill==border: the reference has no explicit guard here, but
+       filling black-on-black (BEAR's bold glyph solidification) requires the
+       glyph outline to be a fully closed barrier.  Until our vector-font glyph
+       outlines are gap-free, an unguarded fill==border leaks across the whole
+       background.  Keep this guard: it correctly no-ops the degenerate fill
+       (RIPtermJS's visited-array would terminate it anyway). */
+    if (fillIdx == borderIdx) return;
     /* 8-connected span flood fill.  We deliberately use 8-connectivity (not
        4 like the naive BGI port) so that a single-pixel diagonal gap in an
        outline cannot let the fill leak into the surrounding background.
@@ -657,7 +663,9 @@ static int drawVectorChar(RipEngine& e, int x0, int y0, uint8_t ch,
                           const RipChrFont& f) {
     int scale = e.textScale < 1 ? 1 : e.textScale;
     double actualScale = (scale < 11) ? kFontScales[scale] : 1.0;
-    if (ch < f.firstchar || ch >= (uint8_t)(f.firstchar + f.numchars))
+    /* NOTE: firstchar+numchars can exceed 255 (e.g. 32+224=256); must not
+       truncate to uint8_t or the bounds check always rejects the glyph. */
+    if ((int)ch < (int)f.firstchar || (int)ch >= (int)f.firstchar + (int)f.numchars)
         return 0;
     int ci = ch - f.firstchar;
     const uint8_t* def = f.defdata + f.offsets[ci];
@@ -697,11 +705,12 @@ void drawRipText(RipEngine& e, int x, int y, const std::string& s) {
     bool vector = (e.textFont != 0) && findVectorFont(e.textFont) != nullptr;
     int cx = x;
     int lineY = y;
-    /* RIPtermJS _outtext() offsets the start: for VECTOR fonts the passed y is
-       the TOP of the text cell, and it does moverel(0, textheight) (HORIZ) so
-       the glyphs (drawn up from the baseline) sit below it.  Bitmap font draws
-       from the top directly (no offset).  Without this, vector text renders
-       one text-height too high (e.g. button labels, large bold text). */
+    /* RIPtermJS _outtext(): for VECTOR fonts the passed y is the text-cell TOP;
+       it does moverel(0, textheight) (HORIZ) so drawChar() anchors at the
+       baseline one textheight below (glyph baseline = y + textheight).  This
+       only works now that the drawVectorChar bounds-check overflow is fixed —
+       earlier corpus tests that favored removing the offset were run with the
+       overflow bug active (vector glyphs never drew), so they were invalid. */
     if (vector) {
         double th = ripTextHeight(e, s, TH_FULL);
         if (e.textDir == 0) lineY += (int)th;
