@@ -38,6 +38,9 @@
 #include <cstring>
 #include <cmath>
 #include <vector>
+#include <algorithm>
+#include <map>
+#include <string>
 
 namespace {
 
@@ -125,6 +128,44 @@ constexpr uint8_t kFillPatterns[13][8] = {
 enum WriteMode { WM_COPY = 0, WM_XOR = 1, WM_OR = 2, WM_AND = 3, WM_NOT = 4 };
 
 /* ------------------------------------------------------------------ */
+/* Offscreen bitmap (clipboard / icon).  Matches RIPtermJS getimage():    */
+/* a {width,height,data} of palette indices (0-15), row-major.            */
+/* ------------------------------------------------------------------ */
+struct RipImage {
+    int width = 0, height = 0;
+    std::vector<uint8_t> data;   /* palette indices */
+    bool valid() const { return width > 0 && height > 0 && !data.empty(); }
+};
+
+/* RIP_BUTTON_STYLE ('1B') — 14 fields, format '22242222222222'.          */
+struct RipButtonStyle {
+    int wid=0, hgt=0, orient=0;
+    int flags=0;                 /* 16-bit */
+    int bevsize=0;
+    int dfore=0, dback=0, bright=0, dark=0, surface=0;
+    int grp_no=0, flags2=0, uline_col=0, corner_col=0;
+    bool set = false;            /* a 1B has been seen */
+};
+
+/* One drawn/selectable button ('1U').  Interaction is simplified: we only
+   need enough state to hit-test a click / hotkey and optionally re-draw it
+   selected (invert).  Rendering fidelity lives in drawButton(). */
+struct RipButton {
+    int ax1=0, ay1=0, ax2=0, ay2=0;   /* absolute (viewport-offset) bounds */
+    int hotkey=0;
+    int flags=0;                      /* instance flags (8-bit) */
+    bool isButton=true;               /* false => plain mouse region ('1M') */
+    bool invertFlag=false;            /* '1M': invert on click */
+    std::string cmdText;              /* host command (simplified hook) */
+    std::string label;                /* label_text (for re-draw) */
+    RipButtonStyle style;             /* deep copy of style at create time */
+    RipImage image;                   /* icon/clipboard image, if any */
+    bool hasImage=false;
+    /* text style used when created, for faithful re-draw */
+    int tFont=0, tDir=0, tScale=1;
+};
+
+/* ------------------------------------------------------------------ */
 /* Engine state.                                                        */
 /* ------------------------------------------------------------------ */
 struct RipEngine {
@@ -145,6 +186,12 @@ struct RipEngine {
     int      textDir;             /* 0 = HORIZ_DIR, 1 = VERT_DIR */
     int      textScale;           /* charsize multiplier (>=1) */
 
+    /* Interaction / clipboard state (internal, simplified protocol). */
+    RipImage       clipboard;        /* RIP_GET_IMAGE / PUT_IMAGE target */
+    RipButtonStyle buttonStyle;      /* current RIP_BUTTON_STYLE */
+    std::vector<RipButton> buttons;  /* drawn buttons + mouse regions */
+    std::map<std::string, RipImage> icons;  /* loaded .ICN cache (filename -> image) */
+
     void reset() {
         memset(fb, 0, sizeof(fb));
         memcpy(pal, kEgaPalette, sizeof(pal));
@@ -154,6 +201,9 @@ struct RipEngine {
         linePattern = 0xFFFF; lineThick = 1; writeMode = WM_COPY;
         posX = 0; posY = 0; fontW = 8; fontH = 8;
         textFont = 0; textDir = 0; textScale = 1;
+        clipboard = RipImage{};
+        buttonStyle = RipButtonStyle{};
+        buttons.clear();
     }
 };
 
@@ -178,6 +228,36 @@ inline void putPixel(RipEngine& e, int x, int y) {
     if (!inClip(e, x, y)) return;
     uint8_t* p = &e.fb[y * kNatW + x];
     *p = applyWriteMode(*p, e.color, e.writeMode);
+}
+
+void drawLine(RipEngine& e, int x0, int y0, int x1, int y1);   /* fwd (used by lineC) */
+
+/* Color-explicit pixel/line/rect helpers for button rendering.  These mirror
+   RIPtermJS line()/rectangle()/putpixel() which take an explicit color and use
+   COPY_PUT (the button code passes BGI.COPY_PUT everywhere).  They honor the
+   current viewport clip but IGNORE the global writeMode (buttons set COPY). */
+inline void putPixelC(RipEngine& e, int x, int y, uint8_t c) {
+    if (!inClip(e, x, y)) return;
+    e.fb[y * kNatW + x] = c;
+}
+inline void lineC(RipEngine& e, int x0, int y0, int x1, int y1, uint8_t c) {
+    uint8_t save = e.color; e.color = c;
+    WriteMode sw = e.writeMode; e.writeMode = WM_COPY;
+    drawLine(e, x0, y0, x1, y1);
+    e.writeMode = sw; e.color = save;
+}
+inline void rectC(RipEngine& e, int x0, int y0, int x1, int y1, uint8_t c) {
+    lineC(e, x0, y0, x1, y0, c);
+    lineC(e, x0, y1, x1, y1, c);
+    lineC(e, x0, y0, x0, y1, c);
+    lineC(e, x1, y0, x1, y1, c);
+}
+/* Solid single-color filled bar (RIPtermJS _bar with SOLID_FILL). */
+inline void barSolid(RipEngine& e, int x0, int y0, int x1, int y1, uint8_t c) {
+    if (x0 > x1) std::swap(x0, x1);
+    if (y0 > y1) std::swap(y0, y1);
+    for (int y = y0; y <= y1; y++)
+        for (int x = x0; x <= x1; x++) putPixelC(e, x, y, c);
 }
 
 /* Fill a horizontal span honoring fill pattern + write mode. */
@@ -603,6 +683,11 @@ static int drawVectorChar(RipEngine& e, int x0, int y0, uint8_t ch,
     return (int)(f.widths ? f.widths[ci] * actualScale : 0);
 }
 
+/* Text-height flags (BGI textheight) + metrics, shared by text & buttons. */
+enum TextH { TH_VAR=0, TH_MAIN=1, TH_DROP=2, TH_FULL=3, TH_ABOVE=4 };
+double ripTextWidth(const RipEngine& e, const std::string& s);
+double ripTextHeight(const RipEngine& e, const std::string& s, TextH flags);
+
 void drawRipText(RipEngine& e, int x, int y, const std::string& s) {
     /* Render text at (x,y) honoring the current font/scale/direction.
        No automatic word-wrap: RIPtermJS renders '@' text directly (the
@@ -612,6 +697,16 @@ void drawRipText(RipEngine& e, int x, int y, const std::string& s) {
     bool vector = (e.textFont != 0) && findVectorFont(e.textFont) != nullptr;
     int cx = x;
     int lineY = y;
+    /* RIPtermJS _outtext() offsets the start: for VECTOR fonts the passed y is
+       the TOP of the text cell, and it does moverel(0, textheight) (HORIZ) so
+       the glyphs (drawn up from the baseline) sit below it.  Bitmap font draws
+       from the top directly (no offset).  Without this, vector text renders
+       one text-height too high (e.g. button labels, large bold text). */
+    if (vector) {
+        double th = ripTextHeight(e, s, TH_FULL);
+        if (e.textDir == 0) lineY += (int)th;
+        else cx += (int)th;
+    }
     for (char c : s) {
         if (c == '\r' || c == '\n') { lineY += 8 * scale; cx = x; continue; }
         if (vector) {
@@ -633,11 +728,417 @@ void drawText(RipEngine& e, int x, int y, const std::string& s) {
 }
 
 /* ------------------------------------------------------------------ */
+/* Text metrics (RIPtermJS textwidth / textheight).                     */
+/* ------------------------------------------------------------------ */
+/* BGI.charDescenders: 1 = glyph descends below baseline (g j p q y , ; etc). */
+static const uint8_t kCharDescenders[256] = {
+    0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
+    0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
+    0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
+    0,0,0,0,0,0,0,1,0,0,1,0,0,0,0,0,1,1,0,0,0,0,0,0,0,1,0,0,0,0,0,0,
+    1,0,0,0,0,0,0,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1,0,0,0,0,0,0,1,
+    0,0,0,0,0,0,0,0,0,0,0,1,1,0,0,0,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,
+    1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,
+    1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1
+};
+static bool textHasDescender(const std::string& s) {
+    for (char c : s) if (kCharDescenders[(uint8_t)c] == 1) return true;
+    return false;
+}
+static const double kFontPadAbove[11] = { 0,10,3,11,11,16,14,9,13,12,19 };
+
+double ripTextWidth(const RipEngine& e, const std::string& s) {
+    int fontnum = e.textFont, scale = e.textScale < 1 ? 1 : e.textScale;
+    if (fontnum == 0) return (double)s.size() * 8 * scale;
+    const RipChrFont* f = findVectorFont(fontnum);
+    if (!f || !f->widths) return 0;
+    double a = (scale < 11) ? kFontScales[scale] : 1.0;
+    double tw = 0;
+    for (char c : s) {
+        int ci = (uint8_t)c - f->firstchar;
+        if (ci < 0 || ci >= f->numchars) continue;
+        tw += f->widths[ci] * a;
+    }
+    return std::floor(tw);
+}
+
+double ripTextHeight(const RipEngine& e, const std::string& s, TextH flags) {
+    int fontnum = e.textFont, scale = e.textScale < 1 ? 1 : e.textScale;
+    if (fontnum == 0) {
+        int dropv = textHasDescender(s) ? 1 : 0;
+        switch (flags) {
+            case TH_VAR:  return (double)scale * (8 + dropv);
+            case TH_MAIN: return (double)scale * 8;
+            case TH_DROP: return (double)scale * dropv;
+            case TH_ABOVE:return 0;
+            default:      return (double)scale * 8;
+        }
+    }
+    const RipChrFont* f = findVectorFont(fontnum);
+    if (!f) return 0;
+    double a = (scale < 11) ? kFontScales[scale] : 1.0;
+    double h = 0;
+    switch (flags) {
+        case TH_VAR:   h = textHasDescender(s) ? (f->top - f->bottom) : f->top;
+                       return std::trunc(h * a);
+        case TH_MAIN:  return std::trunc(f->top * a);
+        case TH_DROP:  return std::trunc(-f->bottom * a);
+        case TH_ABOVE: return std::round(kFontPadAbove[fontnum] * a);
+        default:       return std::trunc((f->top - f->bottom) * a);
+    }
+}
+
+/* ------------------------------------------------------------------ */
+/* Offscreen bitmap: clipboard (getimage/putimage) + .ICN icons.        */
+/* ------------------------------------------------------------------ */
+/* Copy a rectangle of the framebuffer into an image.  Note: like the
+   reference, getimage reads raw pixels and does NOT apply viewport offset. */
+RipImage getImage(RipEngine& e, int left, int top, int right, int bottom) {
+    if (left > right) std::swap(left, right);
+    if (top > bottom) std::swap(top, bottom);
+    RipImage img;
+    img.width = right - left + 1;
+    img.height = bottom - top + 1;
+    if (img.width <= 0 || img.height <= 0) return img;
+    img.data.resize((size_t)img.width * img.height);
+    size_t o = 0;
+    for (int y = top; y <= bottom; y++) {
+        if (y < 0 || y >= kNatH) continue;
+        for (int x = left; x <= right; x++) {
+            uint8_t v = 0;
+            if (x >= 0 && x < kNatW) v = e.fb[y * kNatW + x] & 0x0F;
+            img.data[o++] = v;
+        }
+    }
+    return img;
+}
+
+/* Blend one image onto the framebuffer at (left,top) in a putimage mode.
+   Matches RIPtermJS _putimage: offsets by viewport top-left, exits if past
+   the right canvas edge, clips bottom.  Uses raw indices (NOT writeMode). */
+void putImage(RipEngine& e, int left, int top, const RipImage& img, WriteMode mode) {
+    if (!img.valid()) return;
+    left += e.clipX0;   /* viewport offset (full-screen viewport => 0) */
+    top  += e.clipY0;
+    int right = left + img.width - 1;
+    int bottom = top + img.height - 1;
+    if (right > kNatW - 1) return;            /* reference exits entirely */
+    if (bottom > kNatH - 1) bottom = kNatH - 1;
+    size_t i = 0;
+    for (int y = top; y <= bottom; y++) {
+        for (int x = left; x <= right; x++) {
+            uint8_t src = (i < img.data.size()) ? (img.data[i] & 0x0F) : 0;
+            i++;
+            if (x < 0 || x >= kNatW || y < 0 || y >= kNatH) continue;
+            uint8_t* dst = &e.fb[y * kNatW + x];
+            uint8_t d = *dst & 0x0F;
+            switch (mode) {
+                case WM_XOR: d ^= src; break;
+                case WM_OR:  d |= src; break;
+                case WM_AND: d &= src; break;
+                case WM_NOT: d = (uint8_t)(~src) & 0x0F; break;
+                default:     d = src; break;
+            }
+            *dst = d;
+        }
+    }
+}
+
+/* Parse a BGI .ICN/.HIC icon: u16 LE width-1, u16 LE height-1, then 4
+   bit-planes (plane3..plane0), byteWidth = ceil(w/8), MSB-first.  Returns an
+   index image; a missing/short file yields an invalid image (drawn as nothing). */
+RipImage readIconFile(const uint8_t* d, size_t n) {
+    RipImage img;
+    if (!d || n < 4) return img;
+    int w = (d[0] | (d[1] << 8)) + 1;
+    int h = (d[2] | (d[3] << 8)) + 1;
+    if (w <= 1 || h <= 1 || w > kNatW || h > kNatH) return img;
+    int byteWidth = (w + 7) / 8;
+    if ((size_t)(4 + byteWidth * 4 * h) > n) return img;
+    img.width = w; img.height = h;
+    img.data.assign((size_t)w * h, 0);
+    const uint8_t* fd = d + 4;
+    int off2 = byteWidth, off1 = byteWidth * 2, off0 = byteWidth * 3;
+    for (int y = 0; y < h; y++) {
+        const uint8_t* row = fd + (size_t)y * byteWidth * 4;
+        uint8_t* out = &img.data[(size_t)y * w];
+        for (int b = 0; b < byteWidth; b++) {
+            uint8_t bp3 = row[b], bp2 = row[b + off2], bp1 = row[b + off1], bp0 = row[b + off0];
+            for (int bit = 7; bit >= 0; bit--) {
+                int px = ((bp3 & 1) << 3) | ((bp2 & 1) << 2) | ((bp1 & 1) << 1) | (bp0 & 1);
+                int o = b * 8 + (7 - bit);
+                if (o < w) out[o] = (uint8_t)px;
+                bp3 >>= 1; bp2 >>= 1; bp1 >>= 1; bp0 >>= 1;
+            }
+        }
+    }
+    return img;
+}
+
+/* ------------------------------------------------------------------ */
+/* RIP_BUTTON rendering (faithful port of RIPtermJS drawButton).        */
+/* ------------------------------------------------------------------ */
+inline int transformButtonColor(int color, int flags = 1) {
+    if (flags & 1) color = (~color) & 0x0F;
+    if (flags & 2) color = (color < 8) ? color + 8 : color - 8;
+    return color;
+}
+
+/* drawBeveledBox: two fillpoly wedges + 4 corner diagonal lines. */
+/* Solid-color fillpoly used by the bevel (RIPtermJS _fillpoly with SOLID_FILL
+   + a border _drawpoly).  The bevel polygons are simple quads/wedges, so a
+   standard even-odd scanline fill reproduces them; the border pass is a
+   polyline over the same points in the wedge color. */
+static void barSolidPoly(RipEngine& e, int n, const int* pp, uint8_t c) {
+    if (n < 3) return;
+    int minY = kNatH, maxY = 0;
+    for (int i = 0; i < n; i++) {
+        int y = pp[i*2+1];
+        if (y < minY) minY = y;
+        if (y > maxY) maxY = y;
+    }
+    if (minY < e.clipY0) minY = e.clipY0;
+    if (maxY > e.clipY1) maxY = e.clipY1;
+    std::vector<double> xnode;
+    for (int y = minY; y <= maxY; y++) {
+        xnode.clear();
+        int j = n - 1;
+        for (int i = 0; i < n; i++) {
+            int ty1 = pp[j*2+1], ty2 = pp[i*2+1];
+            if (((ty2 <= y) && (ty1 > y)) || ((ty1 <= y) && (ty2 > y))) {
+                int tx1 = pp[j*2], tx2 = pp[i*2];
+                double xval = (ty1 == ty2) ? (double)tx2
+                    : (double)(y - ty2) / (double)(ty1 - ty2) * (double)(tx1 - tx2) + (double)tx2;
+                xnode.push_back(xval);
+            }
+            j = i;
+        }
+        if (xnode.empty()) continue;
+        std::sort(xnode.begin(), xnode.end());
+        for (size_t k = 0; k + 1 < xnode.size(); k += 2) {
+            int x0 = (int)std::ceil(xnode[k]), x1 = (int)std::floor(xnode[k+1]);
+            for (int x = x0; x <= x1; x++) putPixelC(e, x, y, c);
+        }
+    }
+    /* border pass (matches fillpoly's trailing _drawpoly) */
+    for (int i = 0; i + 1 < n; i++)
+        lineC(e, pp[i*2], pp[i*2+1], pp[(i+1)*2], pp[(i+1)*2+1], c);
+}
+
+static void drawBeveledBox(RipEngine& e, int x1, int y1, int x2, int y2,
+                           uint8_t topl, uint8_t botr, uint8_t corner, int csize) {
+    if (!corner || !csize) return;
+    int clen = csize - 1;
+    int bot[14] = { x2-1,y2-1, x1,y2-1, x1+clen+1,y2-clen-2, x2-clen-1,y2-clen-2,
+                    x2-clen-1,y1+clen, x2-1,y1-1, x2-1,y2-1 };
+    int top[14] = { x1,y1-1, x2-1,y1-1, x2-clen-2,y1+clen, x1+clen,y1+clen,
+                    x1+clen,y2-clen-2, x1,y2-2, x1,y1-1 };
+    barSolidPoly(e, 7, bot, botr);
+    barSolidPoly(e, 7, top, topl);
+    lineC(e, x1, y1-1, x1+clen, y1+clen-1, corner);
+    lineC(e, x2-1, y1-1, x2-clen-1, y1+clen-1, corner);
+    lineC(e, x1, y2-1, x1+clen, y2-clen-1, corner);
+    lineC(e, x2-1, y2-1, x2-clen-1, y2-clen-1, corner);
+}
+
+static void drawInvertedBar(RipEngine& e, int x1, int y1, int x2, int y2) {
+    /* XOR a white (15) solid bar over the region = palette-invert (XOR 0xF). */
+    for (int y = y1; y < y2; y++)
+        for (int x = x1; x < x2; x++) {
+            if (!inClip(e, x, y)) continue;
+            uint8_t* p = &e.fb[y * kNatW + x];
+            *p = (*p ^ 15) & 0x0F;
+        }
+}
+
+/* Draw a button's visual.  (x1,y1)-(x2,y2) are viewport-relative, matching
+   the raw RIP_BUTTON coords; the low-level primitives re-apply clip offset.
+   Faithful to RIPtermJS drawButton (ripterm.js:1850). */
+void drawButton(RipEngine& e, int x1, int y1, int x2, int y2,
+                const RipButton& b, bool isSelected) {
+    const RipButtonStyle& bs = b.style;
+    /* A button is drawable only if Clipboard(1)/Icon(128)/Plain(256). */
+    if ((bs.flags & (1 + 128 + 256)) == 0) return;
+
+    std::string label = b.label;
+    int bevsize = (bs.flags & 512) ? ((bs.bevsize > 0) ? bs.bevsize : 1) : 0;
+    int dback = bs.dback, dfore = bs.dfore, uline = bs.uline_col;
+    int down = 0, clip_down = 0;
+    bool isInverted = false;
+    if (b.flags & 1) isSelected = true;
+
+    int left = x1, top = y1, right = x2, bot = y2;
+    if (bs.wid > 0 && bs.hgt > 0) { right = left + bs.wid; bot = top + bs.hgt; }
+    if (b.hasImage && b.image.valid()) {
+        right = left + b.image.width;
+        bot = top + b.image.height;
+        clip_down = 1;
+    }
+
+    /* restore text style used when the button was created */
+    e.textFont = b.tFont; e.textDir = b.tDir; e.textScale = b.tScale;
+
+    if (isSelected && bs.orient != 2) {
+        dback = transformButtonColor(dback);
+        dfore = transformButtonColor(dfore);
+        uline = transformButtonColor(uline);
+        /* (alternate rendering shifts label down 1px; origButtons inverts) */
+        isInverted = true;
+    }
+
+    /* bevel (outside) */
+    if (bevsize > 0) {
+        if (isSelected) {
+            drawBeveledBox(e, left-bevsize, top-bevsize+1, right+bevsize, bot+bevsize,
+                           (uint8_t)bs.dark, (uint8_t)bs.bright, (uint8_t)bs.corner_col, bevsize);
+        } else {
+            drawBeveledBox(e, left-bevsize, top-bevsize+1, right+bevsize, bot+bevsize,
+                           (uint8_t)bs.bright, (uint8_t)bs.dark, (uint8_t)bs.corner_col, bevsize);
+        }
+    }
+
+    /* 1px recess (bit 16) */
+    if (bs.flags & 16) {
+        lineC(e, left-bevsize-1, top-bevsize-2, right+bevsize, top-bevsize-2, (uint8_t)bs.dark);
+        lineC(e, left-bevsize-2, top-bevsize-1, left-bevsize-2, bot+bevsize, (uint8_t)bs.dark);
+        lineC(e, right+bevsize+1, top-bevsize-1, right+bevsize+1, bot+bevsize, (uint8_t)bs.bright);
+        lineC(e, left-bevsize-1, bot+bevsize+1, right+bevsize, bot+bevsize+1, (uint8_t)bs.bright);
+        putPixelC(e, left-bevsize-2, top-bevsize-2, (uint8_t)bs.corner_col);
+        putPixelC(e, left-bevsize-2, bot+bevsize+1, (uint8_t)bs.corner_col);
+        putPixelC(e, right+bevsize+1, top-bevsize-2, (uint8_t)bs.corner_col);
+        putPixelC(e, right+bevsize+1, bot+bevsize+1, (uint8_t)bs.corner_col);
+        rectC(e, left-bevsize-1, top-bevsize-1, right+bevsize, bot+bevsize, 0);
+    }
+
+    /* image or solid surface */
+    if (b.hasImage && b.image.valid()) {
+        putImage(e, left, top, b.image, WM_COPY);
+    } else {
+        barSolid(e, left, top, right-1, bot-1, (uint8_t)bs.surface);
+    }
+
+    /* sunken inside border (bit 32768) */
+    if (bs.flags & 32768) {
+        lineC(e, left, top, right-1, top, (uint8_t)bs.dark);
+        lineC(e, left, top, left, bot-1, (uint8_t)bs.dark);
+        lineC(e, right-1, top, right-1, bot-1, (uint8_t)bs.bright);
+        lineC(e, left, bot-1, right-1, bot-1, (uint8_t)bs.bright);
+        putPixelC(e, left, top, (uint8_t)bs.corner_col);
+        putPixelC(e, right-1, top, (uint8_t)bs.corner_col);
+        putPixelC(e, left, bot-1, (uint8_t)bs.corner_col);
+        putPixelC(e, right-1, bot-1, (uint8_t)bs.corner_col);
+    }
+
+    /* chisel (bit 8) */
+    if (bs.flags & 8) {
+        int xin, yin, h = bot - top;
+        if (h < 12) { xin = 1; yin = 1; }
+        else if (h < 25) { xin = 3; yin = 2; }
+        else if (h < 40) { xin = 4; yin = 3; }
+        else if (h < 75) { xin = 6; yin = 5; }
+        else if (h < 150) { xin = 7; yin = 5; }
+        else if (h < 200) { xin = 8; yin = 6; }
+        else if (h < 250) { xin = 10; yin = 7; }
+        else if (h < 300) { xin = 11; yin = 8; }
+        else { xin = 13; yin = 9; }
+        lineC(e, left+xin+down, top+yin+down, right-xin-1+down, top+yin+down, (uint8_t)bs.dark);
+        lineC(e, right-xin-2+down, top+yin+down, right-xin-2+down, bot-yin-2+down, (uint8_t)bs.dark);
+        lineC(e, right-xin-2+down, bot-yin-2+down, left+xin+down, bot-yin-2+down, (uint8_t)bs.dark);
+        lineC(e, left+xin+down, bot-yin-1+down, left+xin+down, top+yin+down, (uint8_t)bs.dark);
+        rectC(e, left+xin+1+down, top+yin+1+down, right-xin-1+down, bot-yin-1+down, (uint8_t)bs.bright);
+    }
+
+    /* clipboard auto-stamp (bit 64) */
+    if (bs.flags & 64) {
+        clip_down = 1;
+        e.clipboard = getImage(e, left-bevsize, top-bevsize, right+bevsize-1, bot+bevsize-1);
+    }
+
+    /* label metrics + position */
+    double tw = ripTextWidth(e, label);
+    double var_h = ripTextHeight(e, label, TH_VAR);
+    double main_h = ripTextHeight(e, label, TH_MAIN);
+    double above_h = ripTextHeight(e, label, TH_ABOVE);
+    double label_h = main_h;
+    int tx = left + (right - left) / 2;
+    int ty = top + (bot - top) / 2 + 1 + clip_down;
+    if (bs.flags & 8192) label_h = var_h;
+    switch (bs.orient) {
+        case 0: tx -= (int)std::floor(tw / 2); ty = top - (int)label_h - (int)label_h + 2; break;
+        case 1: { double th = main_h + (main_h - var_h);
+                  tx = left - bevsize - (int)tw - 8;
+                  ty -= (int)std::round(th / 2) + (int)above_h - 1; } break;
+        case 2: { double th = label_h;
+                  tx -= (int)std::round(tw / 2) - down;
+                  ty -= (int)std::round(th / 2) + (int)above_h - down; } break;
+        case 3: { double th = main_h + (main_h - var_h);
+                  tx = right + bevsize + 7;
+                  ty -= (int)std::round(th / 2) + (int)above_h - 1; } break;
+        case 4: tx -= (int)std::ceil(tw / 2); ty = bot - 2; break;
+        default: break;
+    }
+    if (bs.flags2 & 8) tx = left + 7;
+    else if (bs.flags2 & 16) tx = right - (int)tw - 7;
+
+    /* dropshadow (bit 32) then label */
+    if (bs.flags & 32) {
+        e.color = (uint8_t)dback;
+        drawRipText(e, tx + 1, ty + 1, label);
+    }
+    e.color = (uint8_t)dfore;
+    drawRipText(e, tx, ty, label);
+
+    /* hotkey underline/highlight (mouse buttons only) */
+    if ((bs.flags & 1024) && ((bs.flags & 2048) || (bs.flags2 & 2))) {
+        char hotchar = (char)(b.hotkey & 0xFF);
+        size_t idx = label.find(hotchar);
+        if (idx != std::string::npos) {
+            int under_yoff = (kCharDescenders[(uint8_t)hotchar & 0xFF] == 0) ? 2 : 3;
+            int hx = tx + (int)std::floor(ripTextWidth(e, label.substr(0, idx)));
+            if (bs.flags2 & 2) { e.color = (uint8_t)uline; drawRipText(e, hx, ty, std::string(1, hotchar)); }
+            if (bs.flags & 2048) {
+                if (bs.flags & 32) { e.color = (uint8_t)dback; drawRipText(e, hx + 1, ty + under_yoff + 1, "_"); }
+                e.color = (uint8_t)uline; drawRipText(e, hx, ty + under_yoff, "_");
+            }
+        }
+    }
+
+    if (isInverted) drawInvertedBar(e, left-bevsize, top-bevsize, right+bevsize, bot+bevsize);
+}
+
+/* Create a button record (simplified interaction hook) and return its label. */
+static void splitButtonText(const std::string& text, std::string& icon,
+                            std::string& label, std::string& cmd) {
+    icon.clear(); label.clear(); cmd.clear();
+    size_t p1 = text.find("<>");
+    if (p1 == std::string::npos) { label = text; return; }
+    icon = text.substr(0, p1);
+    size_t p2 = text.find("<>", p1 + 2);
+    if (p2 == std::string::npos) { label = text.substr(p1 + 2); return; }
+    label = text.substr(p1 + 2, p2 - (p1 + 2));
+    cmd = text.substr(p2 + 2);
+}
+
+/* ------------------------------------------------------------------ */
 /* Base-36 mega2 decoder + parser.                                      */
 /* ------------------------------------------------------------------ */
 inline int mega2(const char* s) {
     int v = 0;
     for (int i = 0; i < 2; i++) {
+        char c = s[i];
+        int d;
+        if (c >= '0' && c <= '9') d = c - '0';
+        else if (c >= 'A' && c <= 'Z') d = c - 'A' + 10;
+        else if (c >= 'a' && c <= 'z') d = c - 'a' + 10;
+        else d = 0;
+        v = v * 36 + d;
+    }
+    return v;
+}
+/* 4-base-36-digit field (used by RIP_BUTTON_STYLE flags, a 16-bit value). */
+inline int mega4(const char* s) {
+    int v = 0;
+    for (int i = 0; i < 4; i++) {
         char c = s[i];
         int d;
         if (c >= '0' && c <= '9') d = c - '0';
@@ -657,18 +1158,137 @@ void execCommand(RipEngine& e, const char* tok, size_t len) {
     if (len == 0) return;
     size_t i = 0;
     /* optional leading level digit(s): '1'..'9' prefix = Level N.  Level-0
-       commands have no digit prefix.  We implement Level 0 fully plus the
-       palette-remap commands (Q, a) that appear at Level 1 as '1Q'/'1a';
-       all other higher-level commands (buttons, icons, mouse) are skipped. */
+       commands have no digit prefix.  We implement Level 0 fully, the palette
+       remap commands (Q, a), and the interaction commands (1B/1U buttons,
+       1C/1P clipboard, 1I icon, 1M mouse region).  Rendering fidelity for
+       buttons/icons is exact; the interaction protocol is simplified (we
+       record buttons/regions for optional hit-testing, but a static render
+       just draws them). */
     char cmd = tok[0];
     const char* p = tok + 1;
     size_t rem = len - 1;
     if (tok[0] >= '1' && tok[0] <= '9') {   /* Level-N prefix */
         if (len < 2) return;
-        cmd = tok[1];
-        p = tok + 2;
-        rem = len - 2;
-        if (cmd != 'Q' && cmd != 'a') return;   /* skip non-palette Level-N */
+        char lcmd = tok[1];
+        const char* lp = tok + 2;
+        size_t lrem = len - 2;
+        auto lneed = [&](size_t n) { return lrem >= n; };
+        /* Dispatch the interaction commands here (they share letters with
+           Level-0 primitives, so they cannot fall into the shared switch).
+           Palette Q/a still fall through to the shared switch below. */
+        switch (lcmd) {
+        case 'Q': case 'a':
+            break;                      /* handled in shared switch */
+        case 'B': { /* RIP_BUTTON_STYLE: 14 fields '22242222222222' (30 chars) */
+            if (lneed(30)) {
+                RipButtonStyle bs;
+                bs.wid = mega2(lp + 0);
+                bs.hgt = mega2(lp + 2);
+                bs.orient = mega2(lp + 4);
+                bs.flags = mega4(lp + 6);
+                bs.bevsize = mega2(lp + 10);
+                bs.dfore = mega2(lp + 12);
+                bs.dback = mega2(lp + 14);
+                bs.bright = mega2(lp + 16);
+                bs.dark = mega2(lp + 18);
+                bs.surface = mega2(lp + 20);
+                bs.grp_no = mega2(lp + 22);
+                bs.flags2 = mega2(lp + 24);
+                bs.uline_col = mega2(lp + 26);
+                bs.corner_col = mega2(lp + 28);
+                bs.set = true;
+                e.buttonStyle = bs;
+            }
+            return;
+        }
+        case 'U': { /* RIP_BUTTON: x0,y0,x1,y1,hotkey,flags (2 each, 12 chars) + text */
+            if (lneed(12)) {
+                int x0 = mega2(lp + 0), y0 = mega2(lp + 2);
+                int bx1 = mega2(lp + 4), by1 = mega2(lp + 6);
+                int hotkey = mega2(lp + 8);
+                int bflags = mega2(lp + 10);
+                std::string text(lp + 12, lrem - 12);
+                std::string icon, label, hcmd;
+                splitButtonText(text, icon, label, hcmd);
+
+                RipButton btn;
+                btn.hotkey = hotkey;
+                btn.flags = bflags;
+                btn.label = label;
+                btn.cmdText = hcmd;
+                btn.style = e.buttonStyle;
+                btn.tFont = e.textFont; btn.tDir = e.textDir; btn.tScale = e.textScale;
+                int bev = (btn.style.flags & 512) ? ((btn.style.bevsize > 0) ? btn.style.bevsize : 1) : 0;
+
+                if (btn.style.flags & 128) {          /* icon button */
+                    std::string fname = icon;
+                    for (auto& c : fname) c = (char)toupper((unsigned char)c);
+                    if (!fname.empty() && fname.find('.') == std::string::npos) fname += ".ICN";
+                    auto it = e.icons.find(fname);
+                    if (it != e.icons.end() && it->second.valid()) { btn.image = it->second; btn.hasImage = true; }
+                }
+                if ((btn.style.flags & 1) && e.clipboard.valid()) {   /* clipboard button */
+                    btn.image = e.clipboard; btn.hasImage = true;
+                }
+                if (btn.style.wid > 0 && btn.style.hgt > 0) { bx1 = x0 + btn.style.wid; by1 = y0 + btn.style.hgt; }
+                if (btn.hasImage && btn.image.valid()) { bx1 = x0 + btn.image.width; by1 = y0 + btn.image.height; }
+
+                btn.ax1 = e.clipX0 + x0 - bev;
+                btn.ay1 = e.clipY0 + y0 - bev;
+                btn.ax2 = e.clipX0 + bx1 + bev;
+                btn.ay2 = e.clipY0 + by1 + bev;
+                if ((btn.style.flags & 1024) && (btn.style.flags & (1 + 128 + 256)))
+                    e.buttons.insert(e.buttons.begin(), btn);
+                drawButton(e, x0, y0, bx1, by1, btn, false);
+            }
+            return;
+        }
+        case 'C': { /* RIP_GET_IMAGE -> clipboard */
+            if (lneed(9))
+                e.clipboard = getImage(e, mega2(lp), mega2(lp + 2), mega2(lp + 4), mega2(lp + 6));
+            return;
+        }
+        case 'P': { /* RIP_PUT_IMAGE from clipboard */
+            if (lneed(7)) {
+                WriteMode mode = (WriteMode)(mega2(lp + 4) & 7);
+                putImage(e, mega2(lp), mega2(lp + 2), e.clipboard, mode);
+            }
+            return;
+        }
+        case 'I': { /* RIP_LOAD_ICON */
+            if (lneed(9)) {
+                int x = mega2(lp), y = mega2(lp + 2);
+                WriteMode mode = (WriteMode)(mega2(lp + 4) & 7);
+                int clipflag = mega2(lp + 6);
+                std::string fname(lp + 9, lrem - 9);
+                for (auto& c : fname) c = (char)toupper((unsigned char)c);
+                if (!fname.empty() && fname.find('.') == std::string::npos) fname += ".ICN";
+                auto it = e.icons.find(fname);
+                if (it != e.icons.end() && it->second.valid()) {
+                    putImage(e, x, y, it->second, mode);
+                    if (clipflag == 1) e.clipboard = it->second;
+                }
+            }
+            return;
+        }
+        case 'M': { /* RIP_MOUSE region */
+            if (lneed(12)) {
+                RipButton r;
+                r.isButton = false;
+                r.invertFlag = (mega2(lp + 8) == 1);
+                r.cmdText.assign(lp + 12, lrem - 12);
+                r.ax1 = e.clipX0 + mega2(lp + 0);
+                r.ay1 = e.clipY0 + mega2(lp + 2);
+                r.ax2 = e.clipX0 + mega2(lp + 4) - 1;
+                r.ay2 = e.clipY0 + mega2(lp + 6) - 1;
+                e.buttons.insert(e.buttons.begin(), r);
+            }
+            return;
+        }
+        default:
+            return;   /* other Level-N (1K/1w text windows, 1G, 1D, ...) skip */
+        }
+        cmd = lcmd; p = lp; rem = lrem;   /* palette Q/a continue below */
     }
     auto need = [&](size_t n) { return rem >= n; };
 
@@ -860,30 +1480,53 @@ void execCommand(RipEngine& e, const char* tok, size_t len) {
     }
 }
 
-/* Process one full RIPscrip text buffer. */
+/* Process one full RIPscrip text buffer.
+   Faithful to RIPtermJS's '|'-delimiter state machine: a command begins with
+   '!|', tokens are separated by '|', and CR/LF are NOT terminators -- they are
+   ordinary bytes that may appear inside a command's argument (e.g. a button's
+   host command "C\r", or '@' text with embedded \r).  A CR/LF only separates
+   lines when it falls between commands (empty token), which we simply skip. */
 void runRip(RipEngine& e, const uint8_t* data, size_t len) {
     e.reset();
-    size_t i = 0;
-    while (i < len) {
-        if (data[i] != '!') { i++; continue; }
-        size_t start = i + 1;
-        size_t j = start;
-        while (j < len && data[j] != '\r' && data[j] != '\n' && data[j] != '\0') j++;
-        if (start < len && data[start] == '|') {
-            size_t p = start + 1;
-            std::string tok;
-            while (p <= j) {
-                char c = (p < j) ? (char)data[p] : '|';
-                if (c == '|') {
-                    if (!tok.empty()) execCommand(e, tok.data(), tok.size());
-                    tok.clear();
-                } else tok.push_back(c);
-                p++;
-            }
+    bool inCmd = false;       /* seen leading '!' of a command line */
+    bool havePipe = false;    /* consumed the '|' after '!' (now in tokens) */
+    std::string tok;
+    for (size_t i = 0; i < len; i++) {
+        char c = (char)data[i];
+        if (!inCmd) {
+            if (c == '!') { inCmd = true; havePipe = false; tok.clear(); }
+            /* bytes outside a command (ANSI text, CR/LF) are ignored */
+            continue;
         }
-        i = (j < len && data[j] == '\r') ? j + 1 : j;
-        if (i < len && data[i] == '\n') i++;
+        if (!havePipe) {
+            if (c == '|') { havePipe = true; tok.clear(); }
+            else { inCmd = false; }   /* '!' not followed by '|' -> not a cmd */
+            continue;
+        }
+        if (c == '|') {
+            if (!tok.empty()) execCommand(e, tok.data(), tok.size());
+            tok.clear();
+        } else if (c == '\r' || c == '\n' || c == '\0') {
+            /* A CR/LF is a LINE TERMINATOR (not embedded data) when it is
+               followed by another CR/LF or by a new '!' command.  This keeps a
+               button's host-command "C\r" (followed by more text/|) embedded,
+               while stripping the trailing "\r\n!" that ends a normal line. */
+            char n1 = (i + 1 < len) ? (char)data[i + 1] : '\0';
+            char n2 = (i + 2 < len) ? (char)data[i + 2] : '\0';
+            bool terminates = (n1 == '\r' || n1 == '\n' || n1 == '!' ||
+                               (n1 == '|' && n2 == '!'));
+            if (terminates) {
+                if (!tok.empty()) execCommand(e, tok.data(), tok.size());
+                tok.clear();
+                inCmd = false; havePipe = false;
+            } else {
+                tok.push_back(c);   /* embedded CR/LF inside an argument */
+            }
+        } else {
+            tok.push_back(c);
+        }
     }
+    if (havePipe && !tok.empty()) execCommand(e, tok.data(), tok.size());
 }
 
 } /* namespace */

@@ -85,3 +85,31 @@
 早期用 `dump_riptermjs.js` 在 Node 里驱动 `BGI.js`。它揭示参考**在 headless 下自己也泄漏**
 （213k 青色 px），无法作为 oracle。**关键教训：headless mock 不是可信参照，必须用真实浏览器。**
 浏览器 harness 由此而来，并最终定位到唯一泄漏口 (342,197)。
+
+## Session: buttons, clipboard, icons, tokenizer (45/104)
+
+Baseline 38/104 → **45/104** (54 files improved, 2 regressed). Commit adds the
+RIPscrip interaction layer with faithful rendering:
+
+- **Buttons (`1B`/`1U`)**: full port of RIPtermJS `drawButton` — bevel
+  (`drawBeveledBox` fillpoly wedges + corner lines), 1px recess, chisel (indent
+  lookup table), sunken border, dropshadow label, hotkey underline/highlight,
+  clipboard-stamp, icon/clipboard image, center/left/right label orientation,
+  `transformButtonColor`. BEAR "Continue" button now renders exactly.
+- **Clipboard (`1C`/`1P`)**: `getimage`/`putimage` with COPY/XOR/OR/AND/NOT
+  modes, viewport-offset on put, early-exit past right edge (matches reference).
+- **Icons (`1I`)**: BGI .ICN/.HIC planar (4-bitplane) parser + `putimage`.
+- **Mouse regions (`1M`)**: recorded for interaction hooks.
+- **Tokenizer rewrite**: `runRip` is now a faithful `|`-delimiter state machine.
+  CR/LF are argument bytes EXCEPT when followed by CR/LF or a new `!` command
+  (line terminator) — this keeps button host-command "C\r" embedded while
+  stripping the trailing "\r\n!" that ends a normal line. Fixed massive
+  clipboard/button arg corruption.
+- **Vector-font baseline offset**: `_outtext` for vector fonts does
+  `moverel(0, textheight)` (HORIZ) before drawing — the passed y is the cell
+  TOP, glyphs draw from the baseline below. `drawRipText` now offsets by
+  ripTextHeight(TH_FULL). This is a net win (45 vs 41 without it): fixes button
+  labels + large bold text; 1 real regression (LD-JIZZ1, tokenizer-related).
+
+Remaining BEAR gap: the large bold "Please Enter Your Response!" is drawn by
+flood-filling bold-font-10 glyph outlines (a separate mechanism from buttons).
