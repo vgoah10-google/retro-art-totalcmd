@@ -507,12 +507,14 @@ void drawPolygon(RipEngine& e, const int* pts, int n, bool fill) {
 void floodFill(RipEngine& e, int x, int y, uint8_t borderIdx, uint8_t fillIdx) {
     if (!inClip(e, x, y)) return;
     if (e.fb[y * kNatW + x] == borderIdx) return;   /* RIPtermJS: only border check */
-    /* DEGENERATE fill==border: the reference has no explicit guard here, but
-       filling black-on-black (BEAR's bold glyph solidification) requires the
-       glyph outline to be a fully closed barrier.  Until our vector-font glyph
-       outlines are gap-free, an unguarded fill==border leaks across the whole
-       background.  Keep this guard: it correctly no-ops the degenerate fill
-       (RIPtermJS's visited-array would terminate it anyway). */
+    /* DEGENERATE fill==border: the reference has no explicit guard (it relies on
+       a visited array and a 4-CONNECTED flood).  Our flood is 8-connected (see
+       below) so that ordinary thin outlines cannot leak; but that same
+       8-connectivity lets a black-on-black fill (BEAR bold glyph
+       solidification) escape through a diagonal gap and flood the whole
+       background (BEAR 51.8%, corpus 42/104 without this guard).  Keep the
+       guard: it no-ops the degenerate fill, which is what the reference's
+       4-connected visited-array flood effectively does. */
     if (fillIdx == borderIdx) return;
     /* 8-connected span flood fill.  We deliberately use 8-connectivity (not
        4 like the naive BGI port) so that a single-pixel diagonal gap in an

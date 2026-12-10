@@ -113,3 +113,48 @@ RIPscrip interaction layer with faithful rendering:
 
 Remaining BEAR gap: the large bold "Please Enter Your Response!" is drawn by
 flood-filling bold-font-10 glyph outlines (a separate mechanism from buttons).
+
+## Session: bold large text — vector-font bounds-check overflow (SOLVED)
+
+The last BEAR gap (large bold "Please Enter Your Response!") finally traced to a
+one-line bug, not the fill or the offset.
+
+- **Symptom**: `Y`-selecting BOLD font 10 then `@` text drew **nothing** — no
+  `[VEC]`/`[STROKE]` debug ever fired, as if `drawVectorChar` returned instantly.
+- **Root cause**: the glyph range check was
+  `ch >= (uint8_t)(f.firstchar + f.numchars)`.  BOLD (font 10) and TRIP (font 1)
+  have `numchars = 224`, `firstchar = 32`, so `firstchar + numchars = 256`,
+  which **truncates to 0 in uint8_t**.  So `ch >= 0` was always true → every
+  glyph rejected as "out of range".  Any 224-char vector font was silently dead.
+- **Fix**: widen the comparison to `int`:
+  `(int)ch >= (int)f.firstchar + (int)f.numchars`.  Bold glyphs now render.
+  Commit `b05bd81`.
+
+### Vector baseline offset re-settled
+Earlier corpus tests that "proved" the `y + textheight` offset should be removed
+were run **with the overflow bug active** (vector glyphs never drew), so they
+were invalid.  Re-measured with glyphs actually drawing:
+- **with** the reference `y + textheight` anchor: **45/104**, BEAR **94.6%**
+- without: 41/104, BEAR 93.9%
+The offset is correct and kept.  Confirmed against reference `_outtext`, which
+does `moverel(0, textheight)` (HORIZ) for vector fonts before `drawChar`.
+
+### Remaining BEAR gap (open)
+Bold glyph **outlines** now render, but the ~36 `F` flood-fills that solidify
+them (fill color 0 = border color 0, black-on-black) don't complete:
+- My `floodFill` has `if (fillIdx == borderIdx) return;`.  The reference
+  `_floodfill` (BGI.js:1829) has **no** such guard — it relies on the visited
+  array to terminate.
+- Removing the guard makes the fill **leak** across the whole background (BEAR
+  drops to 51.8%, corpus to 43/104) because my vector glyph outlines have gaps
+  (single-pixel Bresenham strokes aren't a closed barrier for black-on-black).
+- With the guard, the degenerate fill no-ops → hollow blue outlines (current,
+  BEAR 94.6%).
+
+**To close**: make the bold glyph outlines a closed, gap-free barrier so the
+black-on-black fill stays inside.  Options: (a) drop the guard AND close glyph
+outlines (draw thicker/closed polylines, or scan-conversion); or (b) render the
+bold glyph as a filled polygon directly instead of outline+floodfill.  The
+reference effectively gets gap-free outlines because it draws the same vector
+strokes but its fill terminates on the visited array without leaking — so our
+glyph stroke rendering likely needs to match its exact line thickness/closure.
