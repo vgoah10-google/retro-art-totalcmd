@@ -671,6 +671,23 @@ static int drawVectorChar(RipEngine& e, int x0, int y0, uint8_t ch,
     const uint8_t* def = f.defdata + f.offsets[ci];
     int cx = x0, cy = y0;
     const uint8_t* p = def;
+    /* Collect each contour (a MOVE starts one, DRAWs extend it), then render
+       with a TWO-PASS fill+stroke.  The vector data is closed: the last DRAW of
+       a contour returns to its MOVE start.  Pass 1 fills each closed contour as
+       a polygon in the BACKGROUND color; pass 2 strokes the outline in the
+       current (text) color.  Purpose: BEAR-style large bold text draws the
+       glyph in the BACKGROUND color (c0A where 10==bg blue) then F flood-fills
+       from a seed inside each letter (fill 0 == border 0, black-on-black).
+       That only yields SOLID letters when the glyph is a CLOSED, GAP-FREE
+       barrier.  Single-px Bresenham strokes at fractional scale (charsize 1 ->
+       0.6) leave 4-connected gaps that let the fill leak across the whole
+       background; a filled contour is gap-free by construction.  For NORMAL
+       vector text the bg-color fill is invisible and the stroke pass reproduces
+       the reference outline exactly, so output is unchanged.  Filling with the
+       BACKGROUND color (not the stroke color) is essential: the stroke color
+       made every glyph a solid text-colored blob (distorted all vector text). */
+    std::vector<std::vector<int>> contours;
+    std::vector<int> cur;
     for (;;) {
         uint8_t xb = p[0], yb = p[1];
         if ((xb & 0x80) == 0 && (yb & 0x80) == 0) break;  /* end of char */
@@ -683,9 +700,30 @@ static int drawVectorChar(RipEngine& e, int x0, int y0, uint8_t ch,
         else { nx = x0 - dy; ny = y0 - dx; }
         bool isMove = (xb & 0x80) && !(yb & 0x80);
         bool isDraw = (xb & 0x80) && (yb & 0x80);
-        if (isMove) { cx = nx; cy = ny; }
-        else if (isDraw) { drawLine(e, cx, cy, nx, ny); cx = nx; cy = ny; }
+        if (isMove) {
+            if (cur.size() >= 6) contours.push_back(cur);
+            cur.clear();
+            cx = nx; cy = ny;
+            cur.push_back(cx); cur.push_back(cy);
+        } else if (isDraw) {
+            cx = nx; cy = ny;
+            cur.push_back(cx); cur.push_back(cy);
+        }
         p += 2;
+    }
+    if (cur.size() >= 6) contours.push_back(cur);
+    /* pass 1: gap-free barrier filled with the BACKGROUND color */
+    for (auto& c : contours) {
+        if (c.size() >= 6) {
+            uint8_t saveColor = e.color;
+            e.color = e.bgColor;
+            drawPolygon(e, c.data(), (int)(c.size() / 2), true);
+            e.color = saveColor;
+        }
+    }
+    /* pass 2: stroke the outline in the current (text) color */
+    for (auto& c : contours) {
+        if (c.size() >= 6) drawPolygon(e, c.data(), (int)(c.size() / 2), false);
     }
     /* advance = per-char width (font units) * actualScale */
     return (int)(f.widths ? f.widths[ci] * actualScale : 0);
