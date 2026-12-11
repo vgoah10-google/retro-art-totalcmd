@@ -66,6 +66,7 @@ static const RetroRGB k_vga[16] = {
 /* ------------------------------------------------------------------ */
 struct RetroContext {
     RetroKind kind = RetroKind::Unknown;
+    RetroFormat format = RETRO_FMT_AUTO;
     std::string error;
 
     /* Document model */
@@ -127,7 +128,8 @@ struct RetroContext {
     /* Animation state */
     std::vector<uint8_t> stream;   /* raw byte stream (ANS anim / CAST payload) */
     size_t streamPos = 0;          /* bytes consumed so far */
-    int baudRate = 14400;          /* virtual baud for ANSImation */
+    double streamByteFrac = 0.0;   /* fractional byte accumulator for tick */
+    int baudRate = 14400;          /* virtual baud for ANSImation / RIP */
     RetroTerm term;                /* live ANSI terminal for animation */
     double streamT = 0.0, streamDur = 0.0;
     bool dirty = true;
@@ -147,6 +149,7 @@ struct RetroContext {
        BGRA raster directly (RIP is pixel-addressed, not cell-based).  When
        true, rasterize() returns immediately -- the cell-grid/font path used
        by every other format is never engaged for RIP.  See retro_rip.cpp. */
+    RipPlayback* rip = nullptr;
     bool pixelsReady = false;
     int durFrame = 0;
 
@@ -393,18 +396,22 @@ static int parse_xbin(RetroContext* c, const uint8_t* data, size_t len) {
    and sets pixelsReady so rasterize() skips the cell-grid path. */
 static int parse_rip(RetroContext* c, const uint8_t* data, size_t len) {
     /* Delegate to the RIPlib backend (retro_rip.cpp): renders the full
-       640x400 BGRA raster and returns it.  We then mark the context so
-       rasterize() knows the pixel path is already done (RIP is pixel-
-       addressed, not cell-based) and skips the cell-grid/font path. */
-    std::vector<uint8_t> px;
+       640x400 BGRA raster immediately at load time, and retains the tokenized
+       RipPlayback stream so the viewer can replay at 115.2 kbps or seek. */
+    retro_rip_destroy(c->rip);
+    c->rip = nullptr;
     int w = 0, h = 0;
-    if (!retro_rip_render(data, len, px, &w, &h)) return 0;
-    c->pixels = std::move(px);
+    c->rip = retro_rip_create(data, len, c->pixels, &w, &h);
+    if (!c->rip) return 0;
     c->cols = w; c->rows = h;
     c->fontW = 1; c->fontH = 1;       /* pixel-addressed, not cell-based */
     c->cellWidth = 0; c->cellHeight = 0;
-    c->animated = false;
+    c->baudRate = 115200;
+    c->streamPos = retro_rip_get_stream_size(c->rip);
+    c->streamByteFrac = 0.0;
+    c->animated = true;
     c->kind = RetroKind::Rip;
+    c->format = RETRO_FMT_RIP;
     c->pixelsReady = true;
     return 1;
 }
@@ -929,6 +936,7 @@ RetroContext* retro_create(void) {
 }
 
 void retro_destroy(RetroContext* c) {
+    if (c) retro_rip_destroy(c->rip);
     delete c;
 }
 
@@ -939,6 +947,11 @@ int retro_load_memory(RetroContext* c, const uint8_t* data, size_t len,
     c->grid.clear();
     c->stream.clear();
     c->streamPos = 0;
+    c->streamByteFrac = 0.0;
+    retro_rip_destroy(c->rip);
+    c->rip = nullptr;
+    c->pixelsReady = false;
+    c->format = RETRO_FMT_AUTO;
     c->animated = false;
     c->pixels.clear();
     c->dirty = true;
@@ -968,6 +981,7 @@ int retro_load_memory(RetroContext* c, const uint8_t* data, size_t len,
             for (auto& f : d.frames) c->durFrames.push_back(std::move(f.cells));
             c->animated = !c->durFrames.empty() && c->durFrames.size() > 1;
             c->kind = RetroKind::Ans;
+            c->format = RETRO_FMT_DUR;
             init_palette(c);
             if (!c->durFrames.empty()) {
                 c->grid = c->durFrames[0];
@@ -980,10 +994,15 @@ int retro_load_memory(RetroContext* c, const uint8_t* data, size_t len,
     }
 
     int ok;
-    if (kind == RetroKind::XBin) ok = parse_xbin(c, data, len);
-    else if (kind == RetroKind::Rip) ok = parse_rip(c, data, len);
-    else if (kind == RetroKind::Cast) ok = parse_cast(c, data, len);
-    else {
+    if (kind == RetroKind::XBin) {
+        ok = parse_xbin(c, data, len);
+        if (ok) c->format = RETRO_FMT_XBIN;
+    } else if (kind == RetroKind::Rip) {
+        ok = parse_rip(c, data, len);
+    } else if (kind == RetroKind::Cast) {
+        ok = parse_cast(c, data, len);
+        if (ok) c->format = RETRO_FMT_CAST;
+    } else {
         /* ANS / NFO: strip SAUCE, then decide static vs animation. */
         size_t dataLen = len;
         RetroSauce sauce;
@@ -999,6 +1018,11 @@ int retro_load_memory(RetroContext* c, const uint8_t* data, size_t len,
 
         if (isAnim) { ok = parse_ans_anim(c, data, dataLen, &sauce); if (ok) fix_anim_canvas(c); }
         else ok = parse_ans_static(c, data, dataLen, &sauce, kind == RetroKind::Nfo);
+        if (ok) {
+            if (kind == RetroKind::Nfo) c->format = RETRO_FMT_NFO;
+            else if (hint == RETRO_FMT_VT) c->format = RETRO_FMT_VT;
+            else c->format = RETRO_FMT_ANS;
+        }
     }
     if (!ok) return 0;
 
@@ -1129,6 +1153,12 @@ const char* retro_last_error(const RetroContext* c) {
 /* ------------------------------------------------------------------ */
 int retro_get_cols(const RetroContext* c) { return c ? c->cols : 0; }
 int retro_get_rows(const RetroContext* c) { return c ? c->rows : 0; }
+RetroFormat retro_get_format(const RetroContext* c) { return c ? c->format : RETRO_FMT_AUTO; }
+void retro_set_baud_rate(RetroContext* c, int bps) {
+    if (!c) return;
+    c->baudRate = clamp_int(bps, 300, 921600);
+}
+int retro_get_baud_rate(const RetroContext* c) { return c ? c->baudRate : 0; }
 int retro_is_animated(const RetroContext* c) { return c && c->animated; }
 int retro_is_ice_colors(const RetroContext* c) { return c && c->iceColors; }
 int retro_get_font_width(const RetroContext* c) { return c ? c->fontW : 8; }
@@ -1190,6 +1220,25 @@ const uint8_t* retro_get_pixels(const RetroContext* c) {
 /* ------------------------------------------------------------------ */
 int retro_tick(RetroContext* c, double delta_seconds) {
     if (!c || !c->animated) return 0;
+
+    /* RIPscrip: incremental playback at virtual serial baud rate (8N1 = bps/10 B/s). */
+    if (c->rip) {
+        size_t total = retro_rip_get_stream_size(c->rip);
+        size_t cur = retro_rip_get_stream_pos(c->rip);
+        if (total == 0 || cur >= total) return 2;
+        double bytesPerSec = (double)c->baudRate / 10.0;
+        c->streamByteFrac += bytesPerSec * delta_seconds;
+        size_t chunk = (size_t)c->streamByteFrac;
+        if (chunk == 0) return 0;
+        c->streamByteFrac -= (double)chunk;
+        size_t target = cur + chunk;
+        if (target > total) target = total;
+        int changed = retro_rip_advance_to_byte(c->rip, target, c->pixels);
+        c->streamPos = retro_rip_get_stream_pos(c->rip);
+        if (changed) c->dirty = true;
+        if (c->streamPos >= total) return 2;
+        return changed ? 1 : 0;
+    }
 
     /* Durdraw: frame-based refresh at the movie's framerate. */
     if (!c->durFrames.empty()) {
@@ -1289,6 +1338,17 @@ void retro_seek_percent(RetroContext* c, double percent) {
     if (!c || !c->animated) return;
     if (percent < 0) percent = 0;
     if (percent > 1) percent = 1;
+    /* RIPscrip: seek to byte boundary, snapping cleanly to command boundaries. */
+    if (c->rip) {
+        size_t total = retro_rip_get_stream_size(c->rip);
+        size_t target = (size_t)(percent * (double)total + 0.5);
+        if (target > total) target = total;
+        c->streamByteFrac = 0.0;
+        retro_rip_seek_byte(c->rip, target, c->pixels);
+        c->streamPos = retro_rip_get_stream_pos(c->rip);
+        c->dirty = true;
+        return;
+    }
     /* Durdraw: frame-based seek. */
     if (!c->durFrames.empty()) {
         int n = (int)c->durFrames.size();
@@ -1378,6 +1438,11 @@ void retro_seek_percent(RetroContext* c, double percent) {
 
 double retro_get_percent(const RetroContext* c) {
     if (!c || !c->animated) return 0.0;
+    if (c->rip) {
+        size_t total = retro_rip_get_stream_size(c->rip);
+        if (total == 0) return 1.0;
+        return (double)retro_rip_get_stream_pos(c->rip) / (double)total;
+    }
     if (!c->durFrames.empty())
         return (double)c->durFrame / (double)c->durFrames.size();
     if (c->stream.empty()) return 0.0;
@@ -1386,6 +1451,7 @@ double retro_get_percent(const RetroContext* c) {
 
 int retro_get_frame_count(const RetroContext* c) {
     if (!c || !c->animated) return 0;
+    if (c->rip) return retro_rip_get_frame_count(c->rip);
     if (!c->durFrames.empty()) return (int)c->durFrames.size();
     if (c->stream.empty()) return 0;
     int n = 0;
@@ -1396,6 +1462,13 @@ int retro_get_frame_count(const RetroContext* c) {
 
 void retro_seek_frame(RetroContext* c, int frame) {
     if (!c || !c->animated) return;
+    if (c->rip) {
+        c->streamByteFrac = 0.0;
+        retro_rip_seek_frame(c->rip, frame, c->pixels);
+        c->streamPos = retro_rip_get_stream_pos(c->rip);
+        c->dirty = true;
+        return;
+    }
     /* Durdraw: direct frame lookup. */
     if (!c->durFrames.empty()) {
         int n = (int)c->durFrames.size();

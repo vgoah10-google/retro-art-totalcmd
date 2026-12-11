@@ -1649,22 +1649,25 @@ enum RipSt {
     ST_START, ST_ANSI, ST_RIPCMD, ST_RIPARG, ST_BANG, ST_BSLASH, ST_CR,
     ST_RIPBANG, ST_ANSI_ESC, ST_ANSI_CSI, ST_ANSI_RIP1, ST_ANSI_RIP2
 };
-void runRip(RipEngine& e, const uint8_t* data, size_t len) {
-    e.reset();
+struct RipCmdSpan {
+    size_t endOffset = 0;
+    std::string tok;
+};
+
+/* Tokenize one full RIPscrip byte buffer using the RIPtermJS state machine,
+   recording each command's token and stream end byte offset. */
+void tokenizeRip(const uint8_t* data, size_t len, std::vector<RipCmdSpan>& outCmds) {
+    outCmds.clear();
     RipSt st = ST_START;
     bool ripEnabled = true;
     std::string cmd, args;
-    /* sendToRIP: reference keeps cmdBuf ('!' + command letter) and argsBuf
-       (the rest) in TWO buffers, dispatched as separate cmd0/args.  Our
-       execCommand takes ONE concatenated token (command letter then args), so
-       re-join cmdBuf[1..] with argsBuf here, dropping the leading '!'. */
-    auto dispatch = [&]() {
+    auto dispatch = [&](size_t endOff) {
         if (cmd.size() >= 2) {
             std::string tok;
             tok.reserve((cmd.size() - 1) + args.size());
             tok.append(cmd, 1, std::string::npos);   /* command letter, no '!' */
             tok.append(args);
-            if (!tok.empty()) execCommand(e, tok.data(), tok.size());
+            if (!tok.empty()) outCmds.push_back({ endOff, std::move(tok) });
         }
         cmd.clear(); args.clear();
     };
@@ -1693,7 +1696,7 @@ void runRip(RipEngine& e, const uint8_t* data, size_t len) {
             /* '!' seen in ST_RIPARG (not properly escaped). */
             if (b == '|') {
                 if (!args.empty() && args.back() == '!') args.pop_back();
-                dispatch(); st = ST_RIPCMD; cmd.push_back('!');
+                dispatch(i + 1); st = ST_RIPCMD; cmd.push_back('!');
             } else {
                 args.push_back(c); st = ST_RIPARG;   /* continue the arg */
             }
@@ -1731,8 +1734,8 @@ void runRip(RipEngine& e, const uint8_t* data, size_t len) {
             st = (b >= '0' && b <= '9') ? ST_RIPCMD : ST_RIPARG;
             break;
         case ST_RIPARG:
-            if (b == '|') { dispatch(); st = ST_RIPCMD; cmd.push_back('!'); }
-            else if (b == '\r' || b == '\n') { dispatch(); st = ST_CR; }
+            if (b == '|') { dispatch(i + 1); st = ST_RIPCMD; cmd.push_back('!'); }
+            else if (b == '\r' || b == '\n') { dispatch(i + 1); st = ST_CR; }
             else if (b == '!') { args.push_back(c); st = ST_RIPBANG; }
             else if (b == '\\') { st = ST_BSLASH; }
             else args.push_back(c);
@@ -1743,22 +1746,11 @@ void runRip(RipEngine& e, const uint8_t* data, size_t len) {
             break;
         }
     }
-    if (st == ST_RIPARG || st == ST_RIPBANG || st == ST_RIPCMD) dispatch();
+    if (st == ST_RIPARG || st == ST_RIPBANG || st == ST_RIPCMD) dispatch(len);
 }
 
-} /* namespace */
-
-/* Render a whole .rip byte stream (data/len) into a 640x400 BGRA raster.
-   On success returns 1, sets *outW/*outH and fills outPixels
-   (width*height*4 bytes, BGRA, top-down). */
-int retro_rip_render(const uint8_t* data, size_t len,
-                     std::vector<uint8_t>& outPixels, int* outW, int* outH) {
-    if (!data || len == 0) return 0;
-
-    RipEngine eng;
-    runRip(eng, data, len);
-
-    /* Stretch native 640x350 -> 640x400 (nearest, EGA 4:3) and map to BGRA. */
+/* Stretch native 640x350 indexed framebuffer -> 640x400 BGRA. */
+void stretchToBgra(const RipEngine& eng, std::vector<uint8_t>& outPixels) {
     outPixels.assign((size_t)kOutW * kOutH * 4, 0);
     for (int y = 0; y < kOutH; y++) {
         int sy = (int)((int64_t)y * kNatH / kOutH);   /* 350-space source row */
@@ -1776,7 +1768,159 @@ int retro_rip_render(const uint8_t* data, size_t len,
             px[3] = 255;      /* A */
         }
     }
+}
+
+struct RipSnap {
+    size_t cmdIdx = 0;
+    RipEngine eng;
+};
+
+struct RipPlaybackImpl {
+    size_t rawSize = 0;
+    std::vector<RipCmdSpan> cmds;
+    RipEngine eng;
+    size_t cmdPos = 0;
+    size_t streamPos = 0;
+    std::vector<RipSnap> snaps;
+};
+
+int seekRipToCmd(RipPlaybackImpl* d, size_t targetCmd, size_t newStreamPos,
+                 std::vector<uint8_t>& outPixels, bool forceStretch) {
+    if (targetCmd > d->cmds.size()) targetCmd = d->cmds.size();
+    d->streamPos = (newStreamPos > d->rawSize) ? d->rawSize : newStreamPos;
+    if (targetCmd == d->cmdPos) {
+        if (forceStretch) stretchToBgra(d->eng, outPixels);
+        return 0;
+    }
+    if (targetCmd < d->cmdPos) {
+        d->eng.reset();
+        d->cmdPos = 0;
+        /* Restore nearest snapshot <= targetCmd for fast backward dragging. */
+        for (size_t i = d->snaps.size(); i > 0; i--) {
+            if (d->snaps[i - 1].cmdIdx <= targetCmd) {
+                d->eng = d->snaps[i - 1].eng;
+                d->cmdPos = d->snaps[i - 1].cmdIdx;
+                break;
+            }
+        }
+    }
+    for (size_t k = d->cmdPos; k < targetCmd; k++) {
+        const std::string& tok = d->cmds[k].tok;
+        execCommand(d->eng, tok.data(), tok.size());
+    }
+    d->cmdPos = targetCmd;
+    stretchToBgra(d->eng, outPixels);
+    return 1;
+}
+
+} /* namespace */
+
+struct RipPlayback {
+    RipPlaybackImpl impl;
+};
+
+/* Render a whole .rip byte stream (data/len) into a 640x400 BGRA raster.
+   On success returns 1, sets *outW/*outH and fills outPixels
+   (width*height*4 bytes, BGRA, top-down). */
+int retro_rip_render(const uint8_t* data, size_t len,
+                     std::vector<uint8_t>& outPixels, int* outW, int* outH) {
+    if (!data || len == 0) return 0;
+
+    std::vector<RipCmdSpan> cmds;
+    tokenizeRip(data, len, cmds);
+    RipEngine eng;
+    eng.reset();
+    for (const auto& c : cmds)
+        execCommand(eng, c.tok.data(), c.tok.size());
+
+    stretchToBgra(eng, outPixels);
     *outW = kOutW;
     *outH = kOutH;
     return 1;
+}
+
+RipPlayback* retro_rip_create(const uint8_t* data, size_t len,
+                              std::vector<uint8_t>& outPixels, int* outW, int* outH) {
+    if (!data || len == 0) return nullptr;
+    RipPlayback* p = new RipPlayback();
+    RipPlaybackImpl* d = &p->impl;
+    d->rawSize = len;
+    tokenizeRip(data, len, d->cmds);
+    d->eng.reset();
+    const size_t n = d->cmds.size();
+    const size_t snapStep = (n >= 64) ? (n / 16) : 0;
+    for (size_t k = 0; k < n; k++) {
+        execCommand(d->eng, d->cmds[k].tok.data(), d->cmds[k].tok.size());
+        if (snapStep > 0 && ((k + 1) % snapStep) == 0 && (k + 1) < n) {
+            RipSnap s;
+            s.cmdIdx = k + 1;
+            s.eng = d->eng;
+            d->snaps.push_back(std::move(s));
+        }
+    }
+    d->cmdPos = n;
+    d->streamPos = len;
+    stretchToBgra(d->eng, outPixels);
+    *outW = kOutW;
+    *outH = kOutH;
+    return p;
+}
+
+void retro_rip_destroy(RipPlayback* p) {
+    delete p;
+}
+
+int retro_rip_get_frame_count(const RipPlayback* p) {
+    return p ? (int)p->impl.cmds.size() : 0;
+}
+
+size_t retro_rip_get_stream_pos(const RipPlayback* p) {
+    return p ? p->impl.streamPos : 0;
+}
+
+size_t retro_rip_get_stream_size(const RipPlayback* p) {
+    return p ? p->impl.rawSize : 0;
+}
+
+int retro_rip_advance_to_byte(RipPlayback* p, size_t targetByte,
+                                std::vector<uint8_t>& outPixels) {
+    if (!p) return 0;
+    RipPlaybackImpl* d = &p->impl;
+    if (targetByte > d->rawSize) targetByte = d->rawSize;
+    size_t targetCmd = d->cmdPos;
+    while (targetCmd < d->cmds.size() && d->cmds[targetCmd].endOffset <= targetByte)
+        targetCmd++;
+    /* Flush any trailing commands on reaching end-of-stream. */
+    if (targetByte >= d->rawSize) targetCmd = d->cmds.size();
+    return seekRipToCmd(d, targetCmd, targetByte, outPixels, false);
+}
+
+void retro_rip_seek_byte(RipPlayback* p, size_t targetByte,
+                         std::vector<uint8_t>& outPixels) {
+    if (!p) return;
+    RipPlaybackImpl* d = &p->impl;
+    if (targetByte > d->rawSize) targetByte = d->rawSize;
+    auto it = std::upper_bound(
+        d->cmds.begin(), d->cmds.end(), targetByte,
+        [](size_t byteOff, const RipCmdSpan& s) { return byteOff < s.endOffset; });
+    size_t targetCmd = (size_t)(it - d->cmds.begin());
+    if (targetByte >= d->rawSize) targetCmd = d->cmds.size();
+    seekRipToCmd(d, targetCmd, targetByte, outPixels, true);
+}
+
+void retro_rip_seek_frame(RipPlayback* p, int frame,
+                          std::vector<uint8_t>& outPixels) {
+    if (!p) return;
+    RipPlaybackImpl* d = &p->impl;
+    if (d->cmds.empty()) {
+        seekRipToCmd(d, 0, d->rawSize, outPixels, true);
+        return;
+    }
+    if (frame < 0) frame = 0;
+    if (frame >= (int)d->cmds.size()) frame = (int)d->cmds.size() - 1;
+    size_t targetCmd = (size_t)frame + 1;
+    size_t bytePos = (targetCmd == d->cmds.size())
+        ? d->rawSize
+        : d->cmds[targetCmd - 1].endOffset;
+    seekRipToCmd(d, targetCmd, bytePos, outPixels, true);
 }

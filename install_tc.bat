@@ -19,7 +19,10 @@ REM ============================================================================
 setlocal enabledelayedexpansion
 cd /d "%~dp0"
 
-set "VER=1.5.0"
+set "VER=1.6.0"
+if exist "VERSION" (
+    for /f "usebackq delims=" %%v in ("VERSION") do set "VER=%%v"
+)
 set "DIST=dist"
 set "PKG=%DIST%\RetroArtView-%VER%"
 set "ZIP=%DIST%\RetroArtView-%VER%.zip"

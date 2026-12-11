@@ -75,6 +75,9 @@ int retro_get_rows(const RetroContext* ctx);
 /* True when the stream carries multiple frames / an animation timeline. */
 int retro_is_animated(const RetroContext* ctx);
 
+/* Active document format (RETRO_FMT_*). Returns RETRO_FMT_AUTO if unloaded. */
+RetroFormat retro_get_format(const RetroContext* ctx);
+
 /* True when the ANSI stream uses iCE colors (16 backgrounds, no blink). */
 int retro_is_ice_colors(const RetroContext* ctx);
 
@@ -136,6 +139,12 @@ int retro_get_frame_count(const RetroContext* ctx);
 /* Jump to a specific frame (0-based). For static documents this is a
    no-op. Clamps to the valid range. */
 void retro_seek_frame(RetroContext* ctx, int frame);
+
+/* Query or override the virtual serial baud rate (bits per second) used by
+   baud-driven animations (default: 14400 for ANSImation/VT, 115200 for RIP).
+   Bytes per second = baud / 10.0 (8N1 framing).  Clamped to >= 300 bps. */
+void retro_set_baud_rate(RetroContext* ctx, int bps);
+int  retro_get_baud_rate(const RetroContext* ctx);
 
 /* ------------------------------------------------------------------ */
 /* Text export (for terminal frontends)                                */
