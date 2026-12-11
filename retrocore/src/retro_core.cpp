@@ -191,17 +191,19 @@ static void init_palette(RetroContext* c) {
 RetroKind retro_sniff(const uint8_t* data, size_t len) {
     if (!data || len < 5) return RetroKind::Nfo;
     if (memcmp(data, "XBIN\x1a", 5) == 0) return RetroKind::XBin;
-    /* RIPscrip: the '!|' command prefix is at offset 0 in most files, but
-       some (e.g. BEAR.RIP) lead with a form-feed / CR/LF before the first
-       command.  Scan a small leading window so those are still detected as
-       RIP rather than falling through to the ANSI state machine.  Bounded
-       to 8 bytes so a coincidental '!|' inside a short ANSI header cannot
-       misclassify a non-RIP file (real RIP art has '!|' within its first
-       command, immediately after any leading whitespace/form-feed). */
+    /* RIPscrip: '!|' (or rare ^A| / ^B|) is at offset 0 in most files, but
+       some lead with form-feed, BBS macros (@NOPAUSE@/@NOSTOP@), or a short
+       ANSI header before the first RIP command line.  Scan up to 512 bytes
+       for '!|', '^A|', or '^B|' within the first 8 bytes or at the start of a
+       line, so those are detected as RIP without misclassifying ANSI prose. */
     {
-        size_t limit = len < 8 ? len : 8;
+        size_t limit = len < 512 ? len : 512;
         for (size_t i = 0; i + 1 < limit; i++) {
-            if (data[i] == '!' && data[i + 1] == '|') return RetroKind::Rip;
+            uint8_t b = data[i];
+            if ((b == '!' || b == 1 || b == 2) && data[i + 1] == '|') {
+                if (i < 8 || data[i - 1] == '\n' || data[i - 1] == '\r' || data[i - 1] == '\f')
+                    return RetroKind::Rip;
+            }
         }
     }
     if (data[0] == '[' || (len >= 4 && data[0] == ' ' && data[1] == '{'))

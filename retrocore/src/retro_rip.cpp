@@ -344,12 +344,15 @@ static inline int bgiOctant(int x, int y) {
 }
 
 void drawLine(RipEngine& e, int x0, int y0, int x1, int y1) {
-    /* Match RIPtermJS _line(): a thin line is one Bresenham spine; a thick
-       (width-3) line is the spine plus two parallel passes offset +/-1 along
-       the axis perpendicular to the line's octant (NOT a plus-shaped stamp).
-       The cross-stamp previously leaked extra pixels that broke outlines. */
+    /* Match RIPtermJS _line(): normalize y0 <= y1 before Bresenham, and for
+       thick=3 draw the spine plus two parallel passes offset +/-1 along the
+       axis perpendicular to octant(x1 - x0, y0 - y1). */
+    if (y1 < y0) {
+        std::swap(x0, x1);
+        std::swap(y0, y1);
+    }
     if (e.lineThick >= 3) {
-        int oct = bgiOctant(x1 - x0, y1 - y0);
+        int oct = bgiOctant(x1 - x0, y0 - y1);
         if (oct == 1 || oct == 4 || oct == 5 || oct == 8) {
             bresLine(e, x0, y0, x1, y1, 0);
             bresLine(e, x0, y0 - 1, x1, y1 - 1, 0);
@@ -384,62 +387,179 @@ void drawRect(RipEngine& e, int x, int y, int w, int h, bool fill) {
 }
 
 /* ------------------------------------------------------------------ */
-/* Midpoint circle / ellipse.                                           */
+/* BGI ellipse / arc / filled ellipse / sector (BGI.js exact port).   */
 /* ------------------------------------------------------------------ */
-void drawCircle(RipEngine& e, int cx, int cy, int r, bool fill) {
-    if (r <= 0) return;
-    int x = r, y = 0, d = 1 - r;
-    while (x >= y) {
-        if (fill) {
-            fillSpan(e, cx - x, cy + y, 2 * x + 1);
-            fillSpan(e, cx - x, cy - y, 2 * x + 1);
-            fillSpan(e, cx - y, cy + x, 2 * y + 1);
-            fillSpan(e, cx - y, cy - x, 2 * y + 1);
-        } else {
-            putPixel(e, cx + x, cy + y); putPixel(e, cx - x, cy + y);
-            putPixel(e, cx + x, cy - y); putPixel(e, cx - x, cy - y);
-            putPixel(e, cx + y, cy + x); putPixel(e, cx - y, cy + x);
-            putPixel(e, cx + y, cy - x); putPixel(e, cx - y, cy - x);
-        }
-        y++;
-        if (d < 0) d += 2 * y + 1;
-        else { x--; d += 2 * (y - x) + 1; }
+inline int aspectR(int r) { return (int)((int64_t)r * 372 / 480); }
+
+inline void putPixelArc(RipEngine& e, int x, int y, uint8_t thick) {
+    if (thick >= 3) {
+        putPixel(e, x, y - 1);
+        putPixel(e, x - 1, y);
+        putPixel(e, x, y);
+        putPixel(e, x + 1, y);
+        putPixel(e, x, y + 1);
+    } else {
+        putPixel(e, x, y);
     }
 }
 
-void drawEllipse(RipEngine& e, int cx, int cy, int rx, int ry, bool fill) {
-    if (rx <= 0 || ry <= 0) return;
-    /* Region 1 */
-    int x = rx, y = 0;
-    int64_t rx2 = (int64_t)rx * rx, ry2 = (int64_t)ry * ry;
-    int64_t dx = 0, dy = 2 * rx2 * ry;
-    int64_t d = ry2 - rx2 * ry + rx2 / 4;
-    while (dx < dy) {
-        if (fill) {
-            fillSpan(e, cx - x, cy + y, 2 * x + 1);
-            fillSpan(e, cx - x, cy - y, 2 * x + 1);
-        } else {
-            putPixel(e, cx + x, cy + y); putPixel(e, cx - x, cy + y);
-            putPixel(e, cx + x, cy - y); putPixel(e, cx - x, cy - y);
-        }
-        y++; dx += 2 * ry2;
-        if (d < 0) d += ry2 + dx;
-        else { x--; dy -= 2 * rx2; d += ry2 + dx - dy; }
+static void ellipseBresenham(RipEngine& e, int cx, int cy, int rx, int ry, uint8_t thick) {
+    if (rx < 1) rx = 1;
+    if (ry < 1) ry = 1;
+    const int64_t xrad2 = 2LL * rx * rx;
+    const int64_t yrad2 = 2LL * ry * ry;
+    int64_t x = -rx, y = 0;
+    int64_t e2 = ry, dx = (1 + 2 * x) * e2 * e2;
+    int64_t dy = x * x, err = dx + dy;
+
+    putPixelArc(e, (int)(cx - x), cy, thick);
+    putPixelArc(e, (int)(cx + x), cy, thick);
+
+    do {
+        putPixelArc(e, (int)(cx - x), (int)(cy + y), thick);
+        putPixelArc(e, (int)(cx + x), (int)(cy + y), thick);
+        putPixelArc(e, (int)(cx + x), (int)(cy - y), thick);
+        putPixelArc(e, (int)(cx - x), (int)(cy - y), thick);
+        e2 = err << 1;
+        if (e2 <= dy) { y++; dy += xrad2; err += dy; }
+        if (e2 >= dx || (err << 1) > dy) { x++; dx += yrad2; err += dx; }
+    } while (x < 0);
+
+    while (y <= ry) {
+        putPixelArc(e, cx, (int)(cy + y), thick);
+        putPixelArc(e, cx, (int)(cy - y), thick);
+        y++;
     }
-    /* Region 2 */
-    int64_t d2 = ry2 * (x * x + x) + rx2 * (y * y - 2 * y + 1) - rx2 * ry2;
-    while (x >= 0) {
-        if (!fill) {
-            putPixel(e, cx + x, cy + y); putPixel(e, cx - x, cy + y);
-            putPixel(e, cx + x, cy - y); putPixel(e, cx - x, cy - y);
-        } else {
-            fillSpan(e, cx - x, cy + y, 2 * x + 1);
-            fillSpan(e, cx - x, cy - y, 2 * x + 1);
-        }
-        x--; dy -= 2 * rx2;
-        if (d2 > 0) d2 += rx2 - dy;
-        else { y++; dx += 2 * ry2; d2 += rx2 - dy + dx; }
+}
+
+static void arcBresenham(RipEngine& e, int cx, int cy, int stangle, int endangle,
+                         int rx, int ry, uint8_t thick) {
+    if (rx < 1) rx = 1;
+    if (ry < 1) ry = 1;
+    const double aspRatio = (double)ry / (double)rx;
+    constexpr double kDegOverPi = 180.0 / 3.14159265358979323846;
+    auto isInArc = [&](int px, int py) {
+        int angle = (int)std::floor(std::atan2((double)(cy - py),
+                                               (double)std::llround((px - cx) * aspRatio)) * kDegOverPi);
+        if (angle < 0) angle += 360;
+        return ((angle >= stangle) && (angle < endangle)) || (angle <= endangle - 360);
+    };
+
+    const int64_t xrad2 = 2LL * rx * rx;
+    const int64_t yrad2 = 2LL * ry * ry;
+    int64_t x = -rx, y = 0;
+    int64_t e2 = ry, dx = (1 + 2 * x) * e2 * e2;
+    int64_t dy = x * x, err = dx + dy;
+
+    if (isInArc((int)(cx - x), cy)) putPixelArc(e, (int)(cx - x), cy, thick);
+    if (isInArc((int)(cx + x), cy)) putPixelArc(e, (int)(cx + x), cy, thick);
+
+    do {
+        if (isInArc((int)(cx - x), (int)(cy + y))) putPixelArc(e, (int)(cx - x), (int)(cy + y), thick);
+        if (isInArc((int)(cx + x), (int)(cy + y))) putPixelArc(e, (int)(cx + x), (int)(cy + y), thick);
+        if (isInArc((int)(cx + x), (int)(cy - y))) putPixelArc(e, (int)(cx + x), (int)(cy - y), thick);
+        if (isInArc((int)(cx - x), (int)(cy - y))) putPixelArc(e, (int)(cx - x), (int)(cy - y), thick);
+        e2 = 2 * err;
+        if (e2 <= dy) { y++; dy += xrad2; err += dy; }
+        if (e2 >= dx || (2 * err) > dy) { x++; dx += yrad2; err += dx; }
+    } while (x < 0);
+
+    while (y <= ry) {
+        if (isInArc(cx, (int)(cy + y))) putPixelArc(e, cx, (int)(cy + y), thick);
+        if (isInArc(cx, (int)(cy - y))) putPixelArc(e, cx, (int)(cy - y), thick);
+        y++;
     }
+}
+
+static void arcLines(RipEngine& e, int cx, int cy, int stangle, int endangle, int rx, int ry) {
+    constexpr double kTwoPiD = 2.0 * 3.14159265358979323846 / 360.0;
+    if (stangle > endangle) endangle += 360;
+    int x1 = cx + (int)std::floor(rx * std::cos(stangle * kTwoPiD));
+    int y1 = cy - (int)std::floor(ry * std::sin(stangle * kTwoPiD));
+    const uint16_t savePat = e.linePattern;
+    const WriteMode saveWm = e.writeMode;
+    e.linePattern = 0xFFFF;
+    e.writeMode = WM_COPY;
+    for (int n = stangle; n <= endangle; n++) {
+        int x2 = cx + (int)std::floor(rx * std::cos(n * kTwoPiD));
+        int y2 = cy - (int)std::floor(ry * std::sin(n * kTwoPiD));
+        drawLine(e, x1, y1, x2, y2);
+        x1 = x2; y1 = y2;
+    }
+    e.linePattern = savePat;
+    e.writeMode = saveWm;
+}
+
+static void drawEllipseArc(RipEngine& e, int cx, int cy, int stangle, int endangle, int rx, int ry) {
+    if (stangle == endangle) return;
+    if (rx == 0 && ry == 0 && e.lineThick > 1) return;
+    if (rx < 1) rx = 1;
+    if (ry < 1) ry = 1;
+    if (stangle > endangle) endangle += 360;
+    const int span = endangle - stangle;
+    if (span > 349) {
+        if (e.lineThick == 1) ellipseBresenham(e, cx, cy, rx, ry, 1);
+        else arcLines(e, cx, cy, 0, 360, rx, ry);
+    } else if (span < 2) {
+        constexpr double kDegToRad = 3.14159265358979323846 / 180.0;
+        int x0 = (int)std::llround(cx + rx * std::cos(stangle * kDegToRad));
+        int y0 = (int)std::llround(cy - ry * std::sin(stangle * kDegToRad));
+        int x1 = (int)std::llround(cx + rx * std::cos(endangle * kDegToRad));
+        int y1 = (int)std::llround(cy - ry * std::sin(endangle * kDegToRad));
+        drawLine(e, x0, y0, x1, y1);
+    } else {
+        if (e.lineThick == 1) arcBresenham(e, cx, cy, stangle, endangle, rx, ry, 1);
+        else arcLines(e, cx, cy, stangle, endangle, rx, ry);
+    }
+}
+
+static void drawFilledEllipse(RipEngine& e, int cx, int cy, int rx, int ry) {
+    if (rx < 1) rx = 1;
+    if (ry < 1) ry = 1;
+    const int64_t xrad2 = 2LL * rx * rx;
+    const int64_t yrad2 = 2LL * ry * ry;
+    int64_t x = -rx, y = 0;
+    int64_t e2 = ry, dx = (1 + 2 * x) * e2 * e2;
+    int64_t dy = x * x, err = dx + dy;
+
+    fillSpan(e, (int)(cx + x), cy, (int)(-2 * x + 1));
+
+    int64_t lastY = y;
+    do {
+        if (y != lastY) {
+            int len = (int)(-2 * x + 1);
+            fillSpan(e, (int)(cx + x), (int)(cy - y), len);
+            fillSpan(e, (int)(cx + x), (int)(cy + y), len);
+            lastY = y;
+        }
+        e2 = 2 * err;
+        if (e2 <= dy) { y++; dy += xrad2; err += dy; }
+        if (e2 >= dx || (2 * err) > dy) { x++; dx += yrad2; err += dx; }
+    } while (x <= 0);
+}
+
+void floodFill(RipEngine& e, int x, int y, uint8_t borderIdx, uint8_t fillIdx);
+
+static void drawSector(RipEngine& e, int cx, int cy, int stangle, int endangle, int rx, int ry) {
+    if (stangle == endangle) { putPixel(e, cx, cy); return; }
+    if (rx < 1) rx = 1;
+    if (ry < 1) ry = 1;
+    if (stangle > endangle) std::swap(stangle, endangle);
+    arcBresenham(e, cx, cy, stangle, endangle, rx, ry, e.lineThick);
+
+    constexpr double kTwoPiD = 2.0 * 3.14159265358979323846 / 360.0;
+    int endangle2 = endangle % 360;
+    int x1 = cx + (int)std::floor(rx * std::cos(stangle * kTwoPiD));
+    int y1 = cy - (int)std::floor(ry * std::sin(stangle * kTwoPiD));
+    int x2 = cx + (int)std::floor(rx * std::cos(endangle2 * kTwoPiD));
+    int y2 = cy - (int)std::floor(ry * std::sin(endangle2 * kTwoPiD));
+    drawLine(e, cx, cy, x1, y1);
+    drawLine(e, cx, cy, x2, y2);
+
+    double halfAngle = (endangle - stangle) / 2.0 + stangle;
+    int fx = (int)std::llround((rx * std::cos(halfAngle * kTwoPiD)) / 2.0 + cx);
+    int fy = (int)std::llround((ry * -std::sin(halfAngle * kTwoPiD)) / 2.0 + cy);
+    floodFill(e, fx, fy, e.color, e.fillColor);
 }
 
 /* ------------------------------------------------------------------ */
@@ -500,26 +620,14 @@ void drawPolygon(RipEngine& e, const int* pts, int n, bool fill) {
 /* Span flood fill (border color) with pattern second-pass.             */
 /* ------------------------------------------------------------------ */
 /* Span flood fill, matching RIPtermJS _floodfill exactly.
-   Fills the connected region of `fillIdx` starting at (x,y), stopping ONLY
-   at `borderIdx` pixels (never at fill-colored pixels -- RIPtermJS only
-   tests the border).  A visited-mark (fillpixels) prevents reprocessing.
-   A second pass applies the fill pattern over the marked region. */
+   Fills the 4-connected region starting at (x,y), stopping ONLY at
+   `borderIdx` pixels (never at fill-colored pixels -- RIPtermJS only tests
+   the border and relies on the visited mask `mark` to terminate degenerate
+   fill==border fills).  A second pass applies the fill pattern over the
+   marked region. */
 void floodFill(RipEngine& e, int x, int y, uint8_t borderIdx, uint8_t fillIdx) {
     if (!inClip(e, x, y)) return;
     if (e.fb[y * kNatW + x] == borderIdx) return;   /* RIPtermJS: only border check */
-    /* DEGENERATE fill==border: the reference has no explicit guard (it relies on
-       a visited array and a 4-CONNECTED flood).  Our flood is 8-connected (see
-       below) so that ordinary thin outlines cannot leak; but that same
-       8-connectivity lets a black-on-black fill (BEAR bold glyph
-       solidification) escape through a diagonal gap and flood the whole
-       background (BEAR 51.8%, corpus 42/104 without this guard).  Keep the
-       guard: it no-ops the degenerate fill, which is what the reference's
-       4-connected visited-array flood effectively does. */
-    if (fillIdx == borderIdx) return;
-    /* 8-connected span flood fill.  We deliberately use 8-connectivity (not
-       4 like the naive BGI port) so that a single-pixel diagonal gap in an
-       outline cannot let the fill leak into the surrounding background.
-       A visited-mark prevents reprocessing; pattern applied in a 2nd pass. */
     std::vector<uint8_t> mark(kNatW * kNatH, 0);    /* visited mask */
     std::vector<std::pair<int,int>> stack;
     stack.push_back({x, y});
@@ -640,9 +748,11 @@ static void drawBitmapCharScaled(RipEngine& e, int x0, int y0, uint8_t ch) {
         uint8_t bits = glyph[row];
         for (int col = 0; col < 8; col++) {
             if (bits & (0x80 >> col)) {
+                int bx = (e.textDir == 0) ? (x0 + col * scale) : (x0 + row * scale);
+                int by = (e.textDir == 0) ? (y0 + row * scale) : (y0 - col * scale);
                 for (int sy = 0; sy < scale; sy++)
                     for (int sx = 0; sx < scale; sx++)
-                        putPixel(e, x0 + col * scale + sx, y0 + row * scale + sy);
+                        putPixel(e, bx + sx, by + sy);
             }
         }
     }
@@ -661,36 +771,44 @@ static const RipChrFont* findVectorFont(int id) {
    stroke multiplier, matching RIPtermJS BGI.fontScales. */
 static const double kFontScales[11] = { 1.0, 0.6, 2.0/3.0, 0.75, 1.0, 4.0/3.0, 5.0/3.0, 2.0, 2.5, 3.0, 4.0 };
 
-static int drawVectorChar(RipEngine& e, int x0, int y0, uint8_t ch,
-                          const RipChrFont& f) {
+static void drawVectorChar(RipEngine& e, int& cx, int& cy, uint8_t ch,
+                           const RipChrFont& f) {
     int scale = e.textScale < 1 ? 1 : e.textScale;
     double actualScale = (scale < 11) ? kFontScales[scale] : 1.0;
     /* NOTE: firstchar+numchars can exceed 255 (e.g. 32+224=256); must not
        truncate to uint8_t or the bounds check always rejects the glyph. */
     if ((int)ch < (int)f.firstchar || (int)ch >= (int)f.firstchar + (int)f.numchars)
-        return 0;
+        return;
     int ci = ch - f.firstchar;
     const uint8_t* def = f.defdata + f.offsets[ci];
-    int cx = x0, cy = y0;
+    const int x0 = cx, y0 = cy;
+    /* Match BGI.js drawChar(): lineto(..., COPY_PUT, SOLID_LINE, NORM_WIDTH). */
+    const uint8_t saveThick = e.lineThick;
+    const uint16_t savePat = e.linePattern;
+    const WriteMode saveWm = e.writeMode;
+    e.lineThick = 1;
+    e.linePattern = 0xFFFF;
+    e.writeMode = WM_COPY;
     const uint8_t* p = def;
     for (;;) {
         uint8_t xb = p[0], yb = p[1];
         if ((xb & 0x80) == 0 && (yb & 0x80) == 0) break;  /* end of char */
-        int dx = (xb & 0x40) ? -((~xb) & 0x3F) : (xb & 0x3F);
-        int dy = (yb & 0x40) ? -((~yb) & 0x3F) : (yb & 0x3F);
+        /* 7-bit two's-complement signed stroke offsets (BGI.js: -(-b & 0x3F)). */
+        int dx = (xb & 0x40) ? -((-(int)xb) & 0x3F) : (xb & 0x3F);
+        int dy = (yb & 0x40) ? -((-(int)yb) & 0x3F) : (yb & 0x3F);
         dx = (int)(dx * actualScale);
         dy = (int)(dy * actualScale);
-        int nx, ny;
-        if (e.textDir == 0) { nx = x0 + dx; ny = y0 - dy; }
-        else { nx = x0 - dy; ny = y0 - dx; }
+        int nx = x0 + ((e.textDir == 0) ? dx : -dy);
+        int ny = y0 + ((e.textDir == 0) ? -dy : -dx);
         bool isMove = (xb & 0x80) && !(yb & 0x80);
         bool isDraw = (xb & 0x80) && (yb & 0x80);
         if (isMove) { cx = nx; cy = ny; }
         else if (isDraw) { drawLine(e, cx, cy, nx, ny); cx = nx; cy = ny; }
         p += 2;
     }
-    /* advance = per-char width (font units) * actualScale */
-    return (int)(f.widths ? f.widths[ci] * actualScale : 0);
+    e.lineThick = saveThick;
+    e.linePattern = savePat;
+    e.writeMode = saveWm;
 }
 
 /* Text-height flags (BGI textheight) + metrics, shared by text & buttons. */
@@ -707,25 +825,28 @@ void drawRipText(RipEngine& e, int x, int y, const std::string& s) {
     bool vector = (e.textFont != 0) && findVectorFont(e.textFont) != nullptr;
     int cx = x;
     int lineY = y;
-    /* RIPtermJS _outtext(): for VECTOR fonts the passed y is the text-cell TOP;
-       it does moverel(0, textheight) (HORIZ) so drawChar() anchors at the
-       baseline one textheight below (glyph baseline = y + textheight).  This
-       only works now that the drawVectorChar bounds-check overflow is fixed —
-       earlier corpus tests that favored removing the offset were run with the
-       overflow bug active (vector glyphs never drew), so they were invalid. */
+    /* Match RIPtermJS _outtext() anchoring for HORIZ_DIR and VERT_DIR. */
     if (vector) {
         double th = ripTextHeight(e, s, TH_FULL);
-        if (e.textDir == 0) lineY += (int)th;
-        else cx += (int)th;
+        if (e.textDir == 0) {
+            lineY += (int)th;
+        } else {
+            cx += (int)th;
+            lineY += (int)ripTextWidth(e, s);
+        }
+    } else if (e.textDir != 0) {
+        cx -= (int)ripTextHeight(e, s, TH_FULL);
+        lineY += (int)ripTextWidth(e, s) - scale;
     }
     for (char c : s) {
         if (c == '\r' || c == '\n') { lineY += 8 * scale; cx = x; continue; }
         if (vector) {
             const RipChrFont* f = findVectorFont(e.textFont);
-            cx += drawVectorChar(e, cx, lineY, (uint8_t)c, *f);
+            drawVectorChar(e, cx, lineY, (uint8_t)c, *f);
         } else {
             drawBitmapCharScaled(e, cx, lineY, (uint8_t)c);
             if (e.textDir == 0) cx += 8 * scale;
+            else lineY -= 8 * scale;
         }
     }
     e.posX = cx; e.posY = lineY;
@@ -1161,8 +1282,7 @@ inline int mega4(const char* s) {
     return v;
 }
 
-/* Circle-family radius aspect correction (BGI 372/480). */
-inline int aspectR(int r) { return (int)((int64_t)r * 372 / 480); }
+/* Circle-family radius aspect correction is defined earlier (aspectR). */
 
 /* Execute one Level-0 command token (after the leading '!').           */
 void execCommand(RipEngine& e, const char* tok, size_t len) {
@@ -1349,7 +1469,7 @@ void execCommand(RipEngine& e, const char* tok, size_t len) {
                 upat = upat * 36 + d;
             }
             int thick = mega2(p+6);
-            static const uint16_t kStyles[5] = {0xFFFF, 0xCCCC, 0xFF18, 0xFF00, 0};
+            static const uint16_t kStyles[5] = {0xFFFF, 0xCCCC, 0xFC78, 0xF8F8, 0xFFFF};
             e.linePattern = (style >= 0 && style <= 4) ? (style==4 ? upat : kStyles[style]) : 0xFFFF;
             e.lineThick = (thick >= 3) ? 3 : 1;
         }
@@ -1369,38 +1489,61 @@ void execCommand(RipEngine& e, const char* tok, size_t len) {
     case 'L': /* line */
         if (need(8)) drawLine(e, mega2(p), mega2(p+2), mega2(p+4), mega2(p+6));
         break;
+    case 'E': /* erase graphics viewport */
+        for (int y = e.clipY0; y <= e.clipY1; y++)
+            for (int x = e.clipX0; x <= e.clipX1; x++)
+                e.fb[y * kNatW + x] = e.bgColor;
+        e.posX = 0; e.posY = 0;
+        break;
     case 'R': /* rectangle outline */
         if (need(8)) {
             int x0=mega2(p), y0=mega2(p+2), x1=mega2(p+4), y1=mega2(p+6);
+            if (x0 > x1) std::swap(x0, x1);
+            if (y0 > y1) std::swap(y0, y1);
             drawRect(e, x0, y0, x1-x0+1, y1-y0+1, false);
         }
         break;
     case 'B': /* filled bar */
         if (need(8)) {
             int x0=mega2(p), y0=mega2(p+2), x1=mega2(p+4), y1=mega2(p+6);
+            if (x0 > x1) std::swap(x0, x1);
+            if (y0 > y1) std::swap(y0, y1);
             /* bar uses fill color/pattern */
             uint8_t saveColor = e.color; e.color = e.fillColor;
             drawRect(e, x0, y0, x1-x0+1, y1-y0+1, true);
             e.color = saveColor;
         }
         break;
-    case 'C': /* circle */
-        if (need(6)) drawCircle(e, mega2(p), mega2(p+2), aspectR(mega2(p+4)), false);
+    case 'C': /* circle (BGI aspect-adjusted ellipse: rx=r, ry=aspectR(r)) */
+        if (need(6)) {
+            int r = mega2(p+4);
+            drawEllipseArc(e, mega2(p), mega2(p+2), 0, 360, r, aspectR(r));
+        }
         break;
-    case 'o': /* filled oval */
-        if (need(8)) drawEllipse(e, mega2(p), mega2(p+2), mega2(p+4), mega2(p+6), true);
+    case 'o': /* filled oval + outline (matches RIPtermJS RIP_FILLED_OVAL) */
+        if (need(8)) {
+            int cx = mega2(p), cy = mega2(p+2), rx = mega2(p+4), ry = mega2(p+6);
+            drawFilledEllipse(e, cx, cy, rx, ry);
+            drawEllipseArc(e, cx, cy, 0, 360, rx, ry);
+        }
         break;
-    case 'O': case 'V': /* oval arc (outline) - treat as full ellipse outline for now */
-        if (need(12)) drawEllipse(e, mega2(p), mega2(p+2), mega2(p+8), mega2(p+10), false);
+    case 'O': case 'V': /* oval / oval arc */
+        if (need(12)) drawEllipseArc(e, mega2(p), mega2(p+2), mega2(p+4), mega2(p+6), mega2(p+8), mega2(p+10));
         break;
-    case 'A': /* circular arc -> full circle outline approximation */
-        if (need(10)) drawCircle(e, mega2(p), mega2(p+2), aspectR(mega2(p+8)), false);
+    case 'A': /* circular arc */
+        if (need(10)) {
+            int r = mega2(p+8);
+            drawEllipseArc(e, mega2(p), mega2(p+2), mega2(p+4), mega2(p+6), r, aspectR(r));
+        }
         break;
-    case 'I': /* pie slice -> filled circle approximation */
-        if (need(10)) drawCircle(e, mega2(p), mega2(p+2), aspectR(mega2(p+8)), true);
+    case 'I': /* pie slice */
+        if (need(10)) {
+            int r = mega2(p+8);
+            drawSector(e, mega2(p), mega2(p+2), mega2(p+4), mega2(p+6), r, aspectR(r));
+        }
         break;
-    case 'i': /* oval pie -> filled ellipse */
-        if (need(12)) drawEllipse(e, mega2(p), mega2(p+2), mega2(p+8), mega2(p+10), true);
+    case 'i': /* oval pie slice */
+        if (need(12)) drawSector(e, mega2(p), mega2(p+2), mega2(p+4), mega2(p+6), mega2(p+8), mega2(p+10));
         break;
     case 'Z': { /* bezier: 8 coords + cnt, each 2 base-36 digits */
         /* RIPtermJS parseRIPargs(args,'222222222'): nine fixed 2-digit values.
@@ -1436,8 +1579,9 @@ void execCommand(RipEngine& e, const char* tok, size_t len) {
                     pts[k*2+1] = mega2(p + 4 + k*4);
                 }
                 drawPolygon(e, pts.data(), n, true);
-                /* then outline in draw color */
-                drawPolygon(e, pts.data(), n, false);
+                /* then outline in draw color only if fg != bg (BGI.js _fillpoly) */
+                if (e.color != e.bgColor)
+                    drawPolygon(e, pts.data(), n, false);
             }
         }
         break;
@@ -1501,10 +1645,14 @@ void execCommand(RipEngine& e, const char* tok, size_t len) {
    it and dispatches (so '!' does NOT end a command, but CR/LF DOES).  The old
    heuristic (embed CR/LF unless followed by CR/LF/'!') corrupted polygon/fill
    commands that legitimately end with "\n!" and regressed LD-JIZZ1 90.2->80.8. */
-enum RipSt { ST_START, ST_BANG, ST_RIPCMD, ST_RIPARG, ST_RIPBANG, ST_BSLASH, ST_CR };
+enum RipSt {
+    ST_START, ST_ANSI, ST_RIPCMD, ST_RIPARG, ST_BANG, ST_BSLASH, ST_CR,
+    ST_RIPBANG, ST_ANSI_ESC, ST_ANSI_CSI, ST_ANSI_RIP1, ST_ANSI_RIP2
+};
 void runRip(RipEngine& e, const uint8_t* data, size_t len) {
     e.reset();
     RipSt st = ST_START;
+    bool ripEnabled = true;
     std::string cmd, args;
     /* sendToRIP: reference keeps cmdBuf ('!' + command letter) and argsBuf
        (the rest) in TWO buffers, dispatched as separate cmd0/args.  Our
@@ -1521,42 +1669,77 @@ void runRip(RipEngine& e, const uint8_t* data, size_t len) {
         cmd.clear(); args.clear();
     };
     for (size_t i = 0; i < len; i++) {
-        char c = (char)data[i];
+        uint8_t b = data[i];
+        char c = (char)b;
         switch (st) {
         case ST_START:
-            if (c == '!') { cmd.clear(); cmd.push_back(c); st = ST_BANG; }
-            break;  /* ANSI text / CR/LF outside commands ignored */
+            cmd.clear(); args.clear();
+            if ((b == '!' || b == 1 || b == 2) && ripEnabled) st = ST_BANG;
+            else if (b == 27) st = ST_ANSI_ESC;
+            else if (b == '\r' || b == '\n') { /* stay in ST_START */ }
+            else st = ST_ANSI;
+            break;
+        case ST_CR:
+            if (b == '\n') { /* swallow LF of CR/LF */ }
+            else if ((b == '!' || b == 1 || b == 2) && ripEnabled) st = ST_BANG;
+            else if (b == 27) st = ST_ANSI_ESC;
+            else st = ST_ANSI;
+            break;
         case ST_BANG:
-            if (c == '|') { cmd.clear(); cmd.push_back('!'); st = ST_RIPCMD; }
-            else st = ST_START;   /* '!' not a RIP command -> back to text */
-            break;
-        case ST_RIPCMD:
-            cmd.push_back(c);
-            st = (c >= '0' && c <= '9') ? ST_RIPCMD : ST_RIPARG;
-            break;
-        case ST_RIPARG:
-            if (c == '|') { dispatch(); st = ST_RIPCMD; cmd.push_back('!'); }
-            else if (c == '\r' || c == '\n') { dispatch(); st = ST_CR; }
-            else if (c == '!') { args.push_back(c); st = ST_RIPBANG; }
-            else if (c == '\\') { st = ST_BSLASH; }
-            else args.push_back(c);
+            if (b == '|') { cmd.clear(); cmd.push_back('!'); st = ST_RIPCMD; }
+            else st = ST_ANSI;
             break;
         case ST_RIPBANG:
             /* '!' seen in ST_RIPARG (not properly escaped). */
-            if (c == '|') {
+            if (b == '|') {
                 if (!args.empty() && args.back() == '!') args.pop_back();
                 dispatch(); st = ST_RIPCMD; cmd.push_back('!');
             } else {
                 args.push_back(c); st = ST_RIPARG;   /* continue the arg */
             }
             break;
-        case ST_BSLASH:
-            if (c != '\r' && c != '\n') { args.push_back(c); st = ST_RIPARG; }
-            /* CR/LF after '\' are dropped (the escape consumed them) */
+        case ST_ANSI:
+            if (b == '\r' || b == '\n') st = ST_START;
+            else if ((b == 1 || b == 2) && ripEnabled) st = ST_BANG;
+            else if (b == 27) st = ST_ANSI_ESC;
             break;
-        case ST_CR:
-            /* swallow the LF of a CR/LF pair, then return to text scanning */
-            if (c != '\n') { st = ST_START; i--; }
+        case ST_ANSI_ESC:
+            if (b == '\r' || b == '\n') st = ST_START;
+            else if (b == '[') st = ST_ANSI_CSI;
+            else st = ST_ANSI;
+            break;
+        case ST_ANSI_CSI:
+            if (b == '\r' || b == '\n') st = ST_START;
+            else if (b == '!') st = ST_ANSI;
+            else if (b == '0') { /* stay in ST_ANSI_CSI */ }
+            else if (b == '1') st = ST_ANSI_RIP1;
+            else if (b == '2') st = ST_ANSI_RIP2;
+            else st = ST_ANSI;
+            break;
+        case ST_ANSI_RIP1:
+            if (b == '\r' || b == '\n') st = ST_START;
+            else if (b == '!') { ripEnabled = false; st = ST_ANSI; }
+            else st = ST_ANSI;
+            break;
+        case ST_ANSI_RIP2:
+            if (b == '\r' || b == '\n') st = ST_START;
+            else if (b == '!') { ripEnabled = true; st = ST_ANSI; }
+            else st = ST_ANSI;
+            break;
+        case ST_RIPCMD:
+            cmd.push_back(c);
+            st = (b >= '0' && b <= '9') ? ST_RIPCMD : ST_RIPARG;
+            break;
+        case ST_RIPARG:
+            if (b == '|') { dispatch(); st = ST_RIPCMD; cmd.push_back('!'); }
+            else if (b == '\r' || b == '\n') { dispatch(); st = ST_CR; }
+            else if (b == '!') { args.push_back(c); st = ST_RIPBANG; }
+            else if (b == '\\') { st = ST_BSLASH; }
+            else args.push_back(c);
+            break;
+        case ST_BSLASH:
+            if (b != '\r' && b != '\n') { args.push_back(c); st = ST_RIPARG; }
+            /* CR/LF after '\' are dropped (the escape consumed them) */
             break;
         }
     }
