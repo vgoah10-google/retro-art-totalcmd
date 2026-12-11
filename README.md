@@ -10,9 +10,12 @@ driving **two frontends**:
 | `retrobin`  | Yazi file manager preview pane | `retro_render` CLI + `retro-art.yazi` Lua plugin (cross-platform) |
 
 This matches the architecture in `docs/what.md`:
-- **Format parsing is the only per-format code.** NFO / ANS / XBin / RIP / CAST
-  all converge on a unified character grid → RGBA framebuffer.
-- Animation uses a virtual-clock ticker (baud-rate for ANSImation).
+- **Format parsing is the only per-format code.** NFO / ANS / XBin / CAST
+  converge on a unified character grid → RGBA framebuffer. RIP is the one
+  exception: it is pixel-addressed vector art, so the built-in self-contained
+  RIPscrip engine renders straight to the BGRA raster and sets `pixelsReady`,
+  bypassing the cell grid (see `retrocore/src/retro_rip.cpp`).
+- Animation uses a virtual-clock ticker (baud-rate for ANSImation and RIPscrip).
 - Both frontends consume the core's BGRA buffer (Win32 DIB for the Lister,
   PNG for Yazi's image protocol).
 
@@ -23,7 +26,7 @@ This matches the architecture in `docs/what.md`:
 | `.nfo` / `.diz` | Static | CP437 text, wrapped at SAUCE width |
 | `.ans` | Static + **animated** | ANSI X3.64 state machine; SAUCE `FileType=2` → ANSImation |
 | `.xb` | Static | XBin binary snapshot (custom palette/font, RLE) |
-| `.rip` | Static | RIPscrip basic vector primitives (line/rect/fill) |
+| `.rip` | Static + **playable** | Self-contained RIPscrip v1.54+ vector engine (`101/104 >= 90%` on RIPtermJS corpus) — 640×400 EGA (4:3), Borland `.CHR` stroked fonts, BGI primitives/fill patterns/floodfill; loads full-speed immediately, replays from start at 115.2 kbps (`9.6k..460.8k`), supports exact command-frame seeking |
 | `.cast` | **animated** | asciicast v2 NDJSON timeline |
 | `.vt` | **animated** | VT100 stream, played as a timeline animation |
 | `.dur` | **animated** | Durdraw movie (gzip JSON; per-frame contents + colorMap) |
@@ -31,6 +34,7 @@ This matches the architecture in `docs/what.md`:
 ## Project layout
 
 ```
+VERSION                 Single source of truth for RetroArtView release version (About + dist ZIP)
 retrocore/              Shared engine (static lib, C ABI)
   include/retro_core.h  Public C API
   src/retro_core.cpp    Context, format dispatch, rasterizer, animation
@@ -39,6 +43,10 @@ retrocore/              Shared engine (static lib, C ABI)
   src/retro_gzip.cpp    Minimal gzip inflate (RFC 1951/1952)
   src/retro_json.cpp    Minimal JSON DOM parser
   src/retro_font.h      Embedded CP437 8x16 font (from moebius CP437.F16)
+  src/retro_rip.cpp     Self-contained RIPscrip engine + snapshot-based playback/seek
+  src/retro_rip_fonts.h Embedded Borland .CHR vector fonts
+docs/CHANGELOG.md       Release changelog (v1.0.0 .. v1.6.0)
+docs/RIP_playback_design.md  RIPscrip baud-rate playback & frame-seek design + test report
   build.bat             Builds retrocore.lib + retro_probe.exe
 retroview/              Total Commander Lister plugin
   retroview.c           WLX v2.13 implementation, DIB + StretchBlt, zoom/pan
@@ -141,18 +149,18 @@ intentionally not exposed as ini keys — see
 `docs/VT100 扫描线平滑原理（pv 子弹轨迹）.md` for the rationale and how to
 override them at build time.
 
-**Animation controls** (only shown for animated `.ans`/`.cast`/`.vt` files, on
-the toolbar):
+**Animation & RIP playback controls** (shown on the toolbar for animated `.ans`/`.cast`/`.vt`/`.dur` and `.rip` files):
 
 | Control | Function |
 |---------|----------|
-| `▶` / `⏸` | single play/pause toggle button |
-| `x1` Speed | cycle playback speed x0.5 → x1 → x2 → x4 |
-| time bar | drag to seek to any frame |
+| `▶` / `⏸` | Single play/pause toggle button (for `.rip`, clicking `▶` at end restarts from byte 0) |
+| Speed (`x1` / `115.2k`) | Cycle `x0.5 → x1 → x2 → x4` (VT/ANS/CAST/DUR) or `9.6k .. 460.8k` serial kbps (`.rip`, default `115.2k`) |
+| Time bar | Drag to seek (for `.rip`, pauses during drag and stops cleanly on discrete RIP command frames) |
 
 When playback reaches the end of the stream it **stops automatically on the
 last frame** and the button returns to `▶`. `.vt` files play as a timeline
-animation from the beginning (like [theattyr](https://github.com/orhun/theattyr)).
+animation from the beginning (like [theattyr](https://github.com/orhun/theattyr));
+`.rip` files render at full speed on open (seekbar at end, `▶` ready to replay at 115.2 kbps).
 
 Keyboard: mouse wheel = scroll, `Ctrl`+wheel = zoom, `+`/`-`/`0` = zoom,
 `F` = fit, `Space` = play/pause animation.
@@ -190,8 +198,12 @@ int  retro_load_file(RetroContext*, const wchar_t* path, RetroFormat hint);
 int  retro_load_file_utf8(RetroContext*, const char* utf8_path, RetroFormat hint);
 int  retro_load_memory(RetroContext*, const uint8_t* data, size_t len, RetroFormat hint);
 int  retro_is_animated(const RetroContext*);
-int  retro_tick(RetroContext*, double delta_seconds);   /* 1 = redraw */
+RetroFormat retro_get_format(const RetroContext*);
+void retro_set_baud_rate(RetroContext*, int bps);
+int  retro_get_baud_rate(const RetroContext*);
+int  retro_tick(RetroContext*, double delta_seconds);   /* 1 = redraw, 2 = end */
 void retro_seek_percent(RetroContext*, double percent);
+double retro_get_percent(const RetroContext*);
 void retro_seek_frame(RetroContext*, int frame);
 int  retro_get_frame_count(const RetroContext*);
 int  retro_get_width(const RetroContext*);               /* px */

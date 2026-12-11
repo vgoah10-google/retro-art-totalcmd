@@ -9,6 +9,10 @@ if errorlevel 1 (
 )
 if not exist build mkdir build
 call "%~dp0golden_defaults.bat"
+
+REM retro_rip.cpp is RetroArtCore's OWN self-contained RIPscrip engine
+REM (no external RIPlib dependency).  It reuses retrocore's embedded CP437
+REM font for RIP text.
 cl /nologo /O2 /W3 /EHsc /std:c++17 /DUNICODE /D_UNICODE /D_CRT_SECURE_NO_WARNINGS %GOLDEN_DEFINES% ^
    /c src\retro_core.cpp /Fo:build\retro_core.obj /Iinclude /Isrc || exit /b 1
 cl /nologo /O2 /W3 /EHsc /std:c++17 /DUNICODE /D_UNICODE /D_CRT_SECURE_NO_WARNINGS %GOLDEN_DEFINES% ^
@@ -17,9 +21,11 @@ cl /nologo /O2 /W3 /EHsc /std:c++17 /DUNICODE /D_UNICODE /D_CRT_SECURE_NO_WARNIN
    /c src\retro_gzip.cpp /Fo:build\retro_gzip.obj /Iinclude /Isrc || exit /b 1
 cl /nologo /O2 /W3 /EHsc /std:c++17 /DUNICODE /D_UNICODE /D_CRT_SECURE_NO_WARNINGS ^
    /c src\retro_json.cpp /Fo:build\retro_json.obj /Iinclude /Isrc || exit /b 1
-cl /nologo /O2 /W3 /EHsc /std:c++17 /DUNICODE /D_UNICODE /D_CRT_SECURE_NO_WARNINGS ^
+cl /nologo /O2 /W3 /EHsc /std:c++17 /DUNICODE /D_UNICODE /D_CRT_SECURE_NO_WARNINGS %GOLDEN_DEFINES% ^
    /c src\retro_dur.cpp /Fo:build\retro_dur.obj /Iinclude /Isrc || exit /b 1
-lib /nologo /out:build\retrocore.lib build\retro_core.obj build\retro_ansi.obj build\retro_gzip.obj build\retro_json.obj build\retro_dur.obj || exit /b 1
+cl /nologo /O2 /W3 /EHsc /std:c++17 /DUNICODE /D_UNICODE /D_CRT_SECURE_NO_WARNINGS %GOLDEN_DEFINES% ^
+   /c src\retro_rip.cpp /Fo:build\retro_rip.obj /Iinclude /Isrc || exit /b 1
+lib /nologo /out:build\retrocore.lib build\retro_core.obj build\retro_ansi.obj build\retro_gzip.obj build\retro_json.obj build\retro_dur.obj build\retro_rip.obj || exit /b 1
 cl /nologo /O2 /W3 /EHsc /std:c++17 /DUNICODE /D_UNICODE /D_CRT_SECURE_NO_WARNINGS ^
    probe.cpp build\retrocore.lib /Fe:build\retro_probe.exe /Fo:build\probe.obj /Iinclude || exit /b 1
 echo.

@@ -149,16 +149,29 @@ int wmain(int argc, wchar_t** argv) {
 
     // If animated, exercise the Speed button and the time bar (seek).
     if (g_trackbars > 0) {
-        // Click Speed (IDC_SPEED = 106): should cycle x1 -> x2 without crash.
+        HWND startBtn = GetDlgItem(view, 104);
+        HWND speedBtn = GetDlgItem(view, 106);
+        auto btnTxt = [&](HWND hBtn) -> std::wstring {
+            wchar_t b[32] = {0}; if (hBtn) GetWindowTextW(hBtn, b, 31);
+            return std::wstring(b);
+        };
+        int initPos = g_trackbar ? (int)SendMessageW(g_trackbar, TBM_GETPOS, 0, 0) : -1;
+        printf("Initial anim state: start=%ls speed=%ls seekPos=%d\n",
+               btnTxt(startBtn).c_str(), btnTxt(speedBtn).c_str(), initPos);
+
+        // Click Speed (IDC_SPEED = 106): cycles speed (x1->x2 or 115.2k->230.4k) without crash.
         SendMessageW(view, WM_COMMAND, MAKEWPARAM(106, BN_CLICKED), 0);
-        printf("Speed click ok\n");
-        // Set the time bar to ~50%% then notify the view (WM_HSCROLL).
+        printf("Speed click ok (now %ls)\n", btnTxt(speedBtn).c_str());
+
+        // Set the time bar to ~50%% then drag-notify the view (WM_HSCROLL TB_THUMBTRACK).
         if (g_trackbar) {
             SendMessageW(g_trackbar, TBM_SETPOS, TRUE, 500);
+            SendMessageW(view, WM_HSCROLL, MAKEWPARAM(TB_THUMBTRACK, 500), (LPARAM)g_trackbar);
             SendMessageW(view, WM_HSCROLL, MAKEWPARAM(TB_THUMBPOSITION, 0), (LPARAM)g_trackbar);
-            printf("Seek drag ok\n");
+            printf("Seek drag ok (start=%ls seekPos=%d)\n",
+                   btnTxt(startBtn).c_str(), (int)SendMessageW(g_trackbar, TBM_GETPOS, 0, 0));
         }
-        // Pump a few messages so the timer fires.
+        // Pump a few messages so the timer fires if running.
         MSG m2; DWORD t1 = GetTickCount();
         while (GetTickCount() - t1 < 120) {
             if (PeekMessageW(&m2, NULL, 0, 0, PM_REMOVE)) { TranslateMessage(&m2); DispatchMessageW(&m2); }
@@ -166,24 +179,38 @@ int wmain(int argc, wchar_t** argv) {
         }
         printf("Anim pump ok\n");
 
-        // Verify playback stops when the stream ends: click Start (IDC_START=104)
-        // and pump until the play button returns to the play glyph (auto-stop).
-        HWND startBtn = GetDlgItem(view, 104);
-        SendMessageW(view, WM_COMMAND, MAKEWPARAM(104, BN_CLICKED), 0);
-        wchar_t txt[8];
-        auto btnTxt = [&]() -> std::wstring {
-            wchar_t b[8] = {0}; if (startBtn) GetWindowTextW(startBtn, b, 7);
-            return std::wstring(b);
-        };
+        // If currently paused (e.g. RIP or stopped on drag), click Start (IDC_START=104)
+        // to begin playback, then wait for auto-stop at stream end; if already playing,
+        // wait directly or toggle to verify auto-stop.
+        if (btnTxt(startBtn) == L"\x25B6") {
+            SendMessageW(view, WM_COMMAND, MAKEWPARAM(104, BN_CLICKED), 0);
+            printf("Start clicked (now %ls)\n", btnTxt(startBtn).c_str());
+        }
         int autoStopped = 0;
         DWORD t2 = GetTickCount();
-        while (GetTickCount() - t2 < 6000) {
+        while (GetTickCount() - t2 < 8000) {
             if (PeekMessageW(&m2, NULL, 0, 0, PM_REMOVE)) { TranslateMessage(&m2); DispatchMessageW(&m2); }
             else Sleep(15);
-            if (btnTxt() == L"\x25B6") { autoStopped = 1; break; }
+            if (btnTxt(startBtn) == L"\x25B6") { autoStopped = 1; break; }
         }
-        printf("auto-stop after end: %s (btn text now U+%04X)\n",
-               autoStopped ? "YES" : "NO", (unsigned)btnTxt()[0]);
+        printf("auto-stop after end: %s (btn text now U+%04X, final seekPos=%d)\n",
+               autoStopped ? "YES" : "NO", (unsigned)btnTxt(startBtn)[0],
+               g_trackbar ? (int)SendMessageW(g_trackbar, TBM_GETPOS, 0, 0) : -1);
+
+        // If started at end (seekPos==1000) and stopped, clicking Start again should replay from 0!
+        if (autoStopped) {
+            SendMessageW(view, WM_COMMAND, MAKEWPARAM(104, BN_CLICKED), 0);
+            DWORD tR = GetTickCount();
+            while (GetTickCount() - tR < 60) {
+                if (PeekMessageW(&m2, NULL, 0, 0, PM_REMOVE)) { TranslateMessage(&m2); DispatchMessageW(&m2); }
+                else Sleep(10);
+            }
+            printf("replay from end ok (start=%ls seekPos=%d)\n",
+                   btnTxt(startBtn).c_str(),
+                   g_trackbar ? (int)SendMessageW(g_trackbar, TBM_GETPOS, 0, 0) : -1);
+            if (btnTxt(startBtn) != L"\x25B6")
+                SendMessageW(view, WM_COMMAND, MAKEWPARAM(104, BN_CLICKED), 0); // pause cleanly
+        }
 
         // If --fit, toggle fit-to-window during playback and confirm rendering.
         if (doFit) {

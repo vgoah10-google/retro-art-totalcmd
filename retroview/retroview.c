@@ -51,7 +51,12 @@
 #define IDC_S_OK      IDOK
 #define IDC_S_CANCEL  IDCANCEL
 
-#define RAV_VERSION   L"1.1.0"
+#define RAV_STR2(x)   #x
+#define RAV_STR(x)    RAV_STR2(x)
+#ifndef RAV_VER_STR
+#  define RAV_VER_STR 1.6.0
+#endif
+#define RAV_VERSION_A RAV_STR(RAV_VER_STR)
 
 static const wchar_t* g_className = L"RetroArtViewWnd";
 /* The ini file the plugin actually reads. Per the TC plugin guide, settings
@@ -211,6 +216,8 @@ typedef struct {
     BOOL    animating;
     ULONGLONG lastTick;
     double  speed;           /* playback speed multiplier (0.5, 1, 2, 4) */
+    BOOL    isRip;           /* TRUE for RIPscrip: speed cycles serial baud (kbps) */
+    int     baudRate;        /* virtual serial baud rate (default 115200 for RIP) */
     BOOL    animCtlShown;    /* whether the animation controls are visible */
 
     /* Toolbar */
@@ -456,8 +463,14 @@ static void updateToolbar(VIEW* v) {
     if (v->btnStart) SetWindowTextW(v->btnStart, v->animating ? L"\x23F8" : L"\x25B6");
     if (v->btnSpeed) {
         wchar_t t[16];
-        if (v->speed >= 1.0) swprintf(t, 16, L"x%d", (int)(v->speed + 0.5));
-        else swprintf(t, 16, L"x%.1f", v->speed);
+        if (v->isRip) {
+            int bps = v->baudRate > 0 ? v->baudRate : 115200;
+            if (bps % 1000 == 0) swprintf(t, 16, L"%dk", bps / 1000);
+            else swprintf(t, 16, L"%.1fk", bps / 1000.0);
+        } else {
+            if (v->speed >= 1.0) swprintf(t, 16, L"x%d", (int)(v->speed + 0.5));
+            else swprintf(t, 16, L"x%.1f", v->speed);
+        }
         SetWindowTextW(v->btnSpeed, t);
     }
 }
@@ -474,7 +487,7 @@ static void layoutToolbar(HWND hwnd, VIEW* v) {
 
     /* Animation controls, right-aligned: Start, Stop, Speed, time bar. */
     if (v->animCtlShown) {
-        int cw = 26, sw = 40;
+        int cw = 26, sw = v->isRip ? 52 : 40;
         int rx = avail - 4;
         /* Time bar takes remaining width on the right of the zoom buttons. */
         int barW = 120;
@@ -577,8 +590,20 @@ static void toggleFit(HWND hwnd, VIEW* v) {
 /* Animation                                                           */
 /* ------------------------------------------------------------------ */
 
+static void updateSeek(VIEW* v);
+
 static void startAnimation(HWND hwnd, VIEW* v) {
     if (!v->core || !retro_is_animated(v->core)) return;
+    /* When already at the end (e.g. RIP after full-speed initial load, or
+       after playback finished), restart from byte 0 before playing. */
+    if (retro_get_percent(v->core) >= 1.0 - 1e-6) {
+        retro_seek_percent(v->core, 0.0);
+        buildRaster(hwnd, v);
+        updateSeek(v);
+        RECT rr; GetClientRect(hwnd, &rr);
+        if (rr.bottom > TOOLBAR_H) rr.top = TOOLBAR_H;
+        InvalidateRect(hwnd, &rr, FALSE);
+    }
     v->animating = TRUE;
     v->lastTick = GetTickCount64();
     SetTimer(hwnd, ANIM_TIMER_ID, ANIM_INTERVAL, NULL);
@@ -842,14 +867,21 @@ static void showSettings(HWND hwnd, VIEW* v) {
 }
 
 static void showAbout(HWND hwnd) {
+    wchar_t verW[32];
     wchar_t msg[512];
+#ifdef RAV_VERSION
+    wcsncpy(verW, RAV_VERSION, 31);
+    verW[31] = L'\0';
+#else
+    MultiByteToWideChar(CP_ACP, 0, RAV_VERSION_A, -1, verW, 32);
+#endif
     swprintf(msg, 512,
         L"RetroArtView (retroart) %s\n\n"
         L"A Total Commander Lister plugin that renders retro text art:\n"
         L"NFO \u00b7 ANS \u00b7 XBin \u00b7 RIP \u00b7 ASCii CAST \u00b7 VT \u00b7 DUR\n\n"
         L"Powered by the shared RetroArtCore engine.\n"
         L"\u00a9 SenseTime \u2014 released under the MIT License.",
-        RAV_VERSION);
+        verW);
     MessageBoxW(hwnd, msg, L"About RetroArtView", MB_OK | MB_ICONINFORMATION);
 }
 
@@ -927,7 +959,7 @@ static LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPara
             ULONGLONG now = GetTickCount64();
             double dt = (double)(now - v->lastTick) / 1000.0;
             v->lastTick = now;
-            int t = retro_tick(v->core, dt * v->speed);
+            int t = retro_tick(v->core, v->isRip ? dt : (dt * v->speed));
             if (t) {
                 buildRaster(hwnd, v);
                 /* Invalidate only the content area (below the toolbar).
@@ -961,6 +993,19 @@ static LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPara
                 else startAnimation(hwnd, v);
                 return 0;
             case IDC_SPEED: {
+                if (v->isRip) {
+                    static const int bauds[] = {
+                        9600, 14400, 19200, 28800, 38400, 57600, 115200, 230400, 460800
+                    };
+                    const int n = (int)(sizeof(bauds) / sizeof(bauds[0]));
+                    int idx = 0;
+                    for (int i = 0; i < n; i++) if (v->baudRate >= bauds[i]) idx = i;
+                    idx = (idx + 1) % n;
+                    v->baudRate = bauds[idx];
+                    if (v->core) retro_set_baud_rate(v->core, v->baudRate);
+                    updateToolbar(v);
+                    return 0;
+                }
                 static const double speeds[] = {0.5, 1.0, 2.0, 4.0};
                 int idx = 0;
                 for (int i = 0; i < 4; i++) if (v->speed >= speeds[i] - 0.01) idx = i;
@@ -1002,12 +1047,20 @@ static LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPara
         if (v->seekbar && (HWND)lParam == v->seekbar) {
             int code = LOWORD(wParam);
             if (code == TB_THUMBTRACK || code == TB_THUMBPOSITION ||
-                code == TB_LINEUP || code == TB_LINEDOWN || code == TB_TOP || code == TB_BOTTOM) {
+                code == TB_LINEUP || code == TB_LINEDOWN ||
+                code == TB_PAGEUP || code == TB_PAGEDOWN ||
+                code == TB_TOP || code == TB_BOTTOM) {
+                /* Pause on drag start so the preview stays on the exact scrubbed frame. */
+                if (v->isRip && code == TB_THUMBTRACK && v->animating)
+                    stopAnimation(hwnd, v);
                 int pos = (int)SendMessageW(v->seekbar, TBM_GETPOS, 0, 0);
                 if (v->core && retro_is_animated(v->core)) {
                     retro_seek_percent(v->core, pos / 1000.0);
+                    v->lastSeekPos = pos;
                     buildRaster(hwnd, v);
-                    InvalidateRect(hwnd, NULL, TRUE);
+                    RECT rr; GetClientRect(hwnd, &rr);
+                    if (rr.bottom > TOOLBAR_H) rr.top = TOOLBAR_H;
+                    InvalidateRect(hwnd, &rr, FALSE);
                 }
             }
             return 0;
@@ -1154,6 +1207,8 @@ HWND __stdcall ListLoadW(HWND ParentWin, WCHAR* FileToLoad, int ShowFlags) {
     }
     /* Apply the true DEC double rendering option (default off). */
     retro_set_dec_double(v->core, v->cfg.decDouble ? 1 : 0);
+    v->isRip = (retro_get_format(v->core) == RETRO_FMT_RIP);
+    v->baudRate = v->isRip ? retro_get_baud_rate(v->core) : 14400;
     /* Rendering look (cell size, scan-line thickness/dash/align/jitter) is
        FIXED to the curated "golden" defaults compiled into retrocore.lib via
        retrocore\golden_defaults.bat (cell 8x16, thickness 2, dash 45%,
@@ -1175,7 +1230,9 @@ HWND __stdcall ListLoadW(HWND ParentWin, WCHAR* FileToLoad, int ShowFlags) {
     }
 
     rebuildView(hwnd, v);
-    startAnimation(hwnd, v);
+    updateSeek(v);
+    if (retro_is_animated(v->core) && retro_get_percent(v->core) < 1.0 - 1e-6)
+        startAnimation(hwnd, v);
     return hwnd;
 }
 

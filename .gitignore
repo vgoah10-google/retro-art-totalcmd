@@ -3,6 +3,9 @@ moebiusXBIN/
 riplib/
 theattyr/
 vtref/
+RIPtermJS/
+syncterm-windows/
+sbbs/
 
 # Automation/session artifacts (not repo content)
 .playwright-cli/
@@ -63,3 +66,6 @@ examples/out/
 /Ascii-Motion/
 /iNFekt-64bit-Portable/
 /durdraw/
+
+# GNU sed temp files
+sed*

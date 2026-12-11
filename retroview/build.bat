@@ -13,7 +13,11 @@ if not exist ..\retrocore\build\retrocore.lib (
     echo [ERROR] Build retrocore first: run retrocore\build.bat
     exit /b 1
 )
-cl /nologo /O2 /W3 /DUNICODE /D_UNICODE /D_CRT_SECURE_NO_WARNINGS /LD ^
+set "VER=1.6.0"
+if exist "..\VERSION" (
+    for /f "usebackq delims=" %%v in ("..\VERSION") do set "VER=%%v"
+)
+cl /nologo /O2 /W3 /DUNICODE /D_UNICODE /D_CRT_SECURE_NO_WARNINGS /DRAV_VER_STR=%VER% /LD ^
    retroview.c retroview.def ^
    /Fe:build\RetroArtView.wlx64 /Fo:build\^
    /I..\retrocore\include ^

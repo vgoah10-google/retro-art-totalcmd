@@ -1,0 +1,188 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>RIPtermJS browser probe</title>
+<style>
+  body { background:#222; color:#ddd; font-family: monospace; }
+  #status { white-space: pre; }
+</style>
+<!-- Reference RIPtermJS (real browser execution) -->
+<script src="../RIPtermJS/src/BGI.js"></script>
+<script src="../RIPtermJS/src/BGIpotrace.js"></script>
+<script src="../RIPtermJS/src/BGIsvg.js"></script>
+<script src="../RIPtermJS/src/ripterm.js"></script>
+<script src="../RIPtermJS/src/ansiterm.js"></script>
+<script src="../RIPtermJS/src/ansimusic.js"></script>
+</head>
+<body>
+<div id="rip-coords"></div>
+<div id="rip-diff-count"></div>
+<div id="rip-counter"></div>
+<canvas id="rip-canvas" width="640" height="350"></canvas>
+<svg id="rip-svg" width="640" height="350"></svg>
+<canvas id="rip-ss-canvas" width="640" height="350"></canvas>
+<canvas id="rip-diff-canvas" width="640" height="350"></canvas>
+<div id="rip-commands"></div>
+<div id="rip-log"></div>
+<pre id="status">booting...</pre>
+
+<script>
+// ---------------------------------------------------------------------------
+// Browser-side probe. Installs hooks on the REAL reference BGI.js, loads
+// BEAR.RIP through the REAL RIPterm, and captures:
+//   1. pre-fill color-8 barrier mask (right before F 341,152 border=8)
+//   2. which RIP command owns each color-8 pixel
+//   3. the post-fill result (cyan pixel count) the browser actually produces
+// Exposes window.__probeResult for the Playwright driver to read.
+// ---------------------------------------------------------------------------
+(function () {
+  const W = 640, H = 350;
+  const TARGET = { x: 341, y: 152, border: 8 };
+  let captured = false;
+  const ownerMap = new Map();
+  let curCmdIdx = 0;
+  let curCmdRaw = '';
+
+  // Which command is executing? RIPterm increments a counter per command.
+  // We wrap the command dispatch by monkey-patching after RIPterm constructs.
+
+  function installHooks(ripterm) {
+    const bgi = ripterm.bgi;
+
+    // Track color-8 writes and which command index produced them.
+    const origPutAbs = BGI.prototype._putpixel_abs;
+    BGI.prototype._putpixel_abs = function (x, y, color, wmode, buf) {
+      if (color === 8 && (!buf || buf === this.pixels)) {
+        const key = x + ',' + y;
+        if (!ownerMap.has(key)) ownerMap.set(key, { idx: curCmdIdx, cmd: curCmdRaw });
+      }
+      return origPutAbs.apply(this, arguments);
+    };
+
+    // Freeze at the target fill: capture pre-fill state, then continue.
+    const origFF = BGI.prototype._floodfill;
+    BGI.prototype._floodfill = function (x0, y0, border) {
+      if (!captured && x0 === TARGET.x && y0 === TARGET.y && border === TARGET.border) {
+        captured = true;
+        const snap = new Uint8Array(W * H);
+        for (let i = 0; i < W * H; i++) snap[i] = bgi.pixels[i] & 15;
+
+        // Build color-8 mask (only the barrier) as a compact string for the region.
+        const mask = [];
+        for (let y = 138; y <= 160; y++) {
+          let row = '';
+          for (let x = 328; x <= 358; x++) {
+            row += (snap[y * W + x] === 8) ? '#' : '.';
+          }
+          mask.push({ y, row });
+        }
+
+        // Owners of color-8 pixels near the muzzle top cap.
+        const owners = [];
+        for (let y = 190; y <= 205; y++) {
+          for (let x = 336; x <= 352; x++) {
+            if (snap[y * W + x] === 8) {
+              const o = ownerMap.get(x + ',' + y);
+              owners.push({ x, y, idx: o ? o.idx : -1, cmd: o ? o.cmd : '?', via: 'hook' });
+            }
+          }
+        }
+
+        window.__preFill = { captured: true, seed: TARGET, W, H, mask, owners };
+
+        // Also capture the FULL framebuffer (base64) for complete offline diff.
+        // Chunked to avoid call-stack overflow on String.fromCharCode.apply.
+        const bytes = new Uint8Array(W * H);
+        for (let i = 0; i < W * H; i++) bytes[i] = bgi.pixels[i] & 15;
+        let bin = '';
+        const CH = 8192;
+        for (let i = 0; i < bytes.length; i += CH) {
+          bin += String.fromCharCode.apply(null, bytes.subarray(i, i + CH));
+        }
+        window.__fullPreFillB64 = btoa(bin);
+
+        // Count barrier pixels total
+        let barrier = 0;
+        for (let i = 0; i < W * H; i++) if (snap[i] === 8) barrier++;
+        window.__barrierTotal = barrier;
+      }
+      return origFF.apply(this, arguments);
+    };
+
+    // Track current command index/raw by wrapping runRIPcmd (the real per-command
+    // executor, called once per RIP command from the stream state machine).
+    const origRun = ripterm.runRIPcmd.bind(ripterm);
+    ripterm.runRIPcmd = function (cmd0, args) {
+      curCmdIdx++;
+      curCmdRaw = cmd0 + args;
+      return origRun(cmd0, args);
+    };
+  }
+
+  async function run(fileBytes, name) {
+    const ripterm = new RIPterm({
+      canvasId: 'rip-canvas',
+      ssId: 'rip-ss-canvas',
+      diffId: 'rip-diff-canvas',
+      diffCountId: 'rip-diff-count',
+      svgId: 'rip-svg',
+      logId: 'rip-log',
+      commandsId: 'rip-commands',
+      counterId: 'rip-counter',
+      coordsId: 'rip-coords',
+      refreshInterval: 20,
+      fontsPath: '../RIPtermJS/fonts',
+      iconsPath: '../RIPtermJS/icons',
+      logQuiet: true,
+      // render as fast as possible
+      playLength: 0,
+      modemSpeed: 0,
+    });
+    installHooks(ripterm);
+    await ripterm.initFonts();
+
+    const u8 = new Uint8Array(fileBytes);
+    const file = new File([u8], name || 'BEAR.RIP');
+    await ripterm.openFile(file);
+    await ripterm.play();
+
+    // Wait for render to settle.
+    await new Promise(r => setTimeout(r, 3000));
+
+    // Capture the FINAL framebuffer (base64) for exact diff vs my engine.
+    {
+      const bytes = new Uint8Array(W * H);
+      for (let i = 0; i < W * H; i++) bytes[i] = ripterm.bgi.pixels[i] & 15;
+      let bin = '';
+      const CH = 8192;
+      for (let i = 0; i < bytes.length; i += CH) {
+        bin += String.fromCharCode.apply(null, bytes.subarray(i, i + CH));
+      }
+      window.__finalFbB64 = btoa(bin);
+    }
+
+    // Count cyan pixels in the final browser framebuffer.
+    const px = ripterm.bgi.pixels;
+    let cyan = 0;
+    for (let i = 0; i < W * H; i++) if ((px[i] & 15) === 11) cyan++;
+    let barrier = 0;
+    for (let i = 0; i < W * H; i++) if ((px[i] & 15) === 8) barrier++;
+
+    window.__probeResult = {
+      captured: captured,
+      barrierTotalPre: window.__barrierTotal,
+      cyanFinal: cyan,
+      barrierFinal: barrier,
+      preFill: window.__preFill || null,
+      fullPreFillB64: window.__fullPreFillB64 || null,
+    };
+    document.getElementById('status').textContent =
+      'done. captured=' + captured + ' cyanFinal=' + cyan + ' barrierPre=' + window.__barrierTotal;
+  }
+
+  window.__runProbe = run;
+})();
+</script>
+</body>
+</html>
