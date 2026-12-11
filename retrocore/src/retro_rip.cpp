@@ -1492,52 +1492,75 @@ void execCommand(RipEngine& e, const char* tok, size_t len) {
 }
 
 /* Process one full RIPscrip text buffer.
-   Faithful to RIPtermJS's '|'-delimiter state machine: a command begins with
-   '!|', tokens are separated by '|', and CR/LF are NOT terminators -- they are
-   ordinary bytes that may appear inside a command's argument (e.g. a button's
-   host command "C\r", or '@' text with embedded \r).  A CR/LF only separates
-   lines when it falls between commands (empty token), which we simply skip. */
+   Faithful port of RIPtermJS's RIP state machine (ripterm.js ST_*).  A command
+   is introduced by '!' (ST_BANG) followed by '|' (ST_RIPCMD); the command letter
+   then args are split by '|'.  CRITICAL: inside an argument (ST_RIPARG) a CR or
+   LF ALWAYS terminates the command (state -> ST_CR), and a '\' enters ST_BSLASH
+   which is the ONLY way a literal CR/LF is embedded in an argument.  A bare '!'
+   inside an argument goes to ST_RIPBANG: it is pushed, and a following '|' pops
+   it and dispatches (so '!' does NOT end a command, but CR/LF DOES).  The old
+   heuristic (embed CR/LF unless followed by CR/LF/'!') corrupted polygon/fill
+   commands that legitimately end with "\n!" and regressed LD-JIZZ1 90.2->80.8. */
+enum RipSt { ST_START, ST_BANG, ST_RIPCMD, ST_RIPARG, ST_RIPBANG, ST_BSLASH, ST_CR };
 void runRip(RipEngine& e, const uint8_t* data, size_t len) {
     e.reset();
-    bool inCmd = false;       /* seen leading '!' of a command line */
-    bool havePipe = false;    /* consumed the '|' after '!' (now in tokens) */
-    std::string tok;
+    RipSt st = ST_START;
+    std::string cmd, args;
+    /* sendToRIP: reference keeps cmdBuf ('!' + command letter) and argsBuf
+       (the rest) in TWO buffers, dispatched as separate cmd0/args.  Our
+       execCommand takes ONE concatenated token (command letter then args), so
+       re-join cmdBuf[1..] with argsBuf here, dropping the leading '!'. */
+    auto dispatch = [&]() {
+        if (cmd.size() >= 2) {
+            std::string tok;
+            tok.reserve((cmd.size() - 1) + args.size());
+            tok.append(cmd, 1, std::string::npos);   /* command letter, no '!' */
+            tok.append(args);
+            if (!tok.empty()) execCommand(e, tok.data(), tok.size());
+        }
+        cmd.clear(); args.clear();
+    };
     for (size_t i = 0; i < len; i++) {
         char c = (char)data[i];
-        if (!inCmd) {
-            if (c == '!') { inCmd = true; havePipe = false; tok.clear(); }
-            /* bytes outside a command (ANSI text, CR/LF) are ignored */
-            continue;
-        }
-        if (!havePipe) {
-            if (c == '|') { havePipe = true; tok.clear(); }
-            else { inCmd = false; }   /* '!' not followed by '|' -> not a cmd */
-            continue;
-        }
-        if (c == '|') {
-            if (!tok.empty()) execCommand(e, tok.data(), tok.size());
-            tok.clear();
-        } else if (c == '\r' || c == '\n' || c == '\0') {
-            /* A CR/LF is a LINE TERMINATOR (not embedded data) when it is
-               followed by another CR/LF or by a new '!' command.  This keeps a
-               button's host-command "C\r" (followed by more text/|) embedded,
-               while stripping the trailing "\r\n!" that ends a normal line. */
-            char n1 = (i + 1 < len) ? (char)data[i + 1] : '\0';
-            char n2 = (i + 2 < len) ? (char)data[i + 2] : '\0';
-            bool terminates = (n1 == '\r' || n1 == '\n' || n1 == '!' ||
-                               (n1 == '|' && n2 == '!'));
-            if (terminates) {
-                if (!tok.empty()) execCommand(e, tok.data(), tok.size());
-                tok.clear();
-                inCmd = false; havePipe = false;
+        switch (st) {
+        case ST_START:
+            if (c == '!') { cmd.clear(); cmd.push_back(c); st = ST_BANG; }
+            break;  /* ANSI text / CR/LF outside commands ignored */
+        case ST_BANG:
+            if (c == '|') { cmd.clear(); cmd.push_back('!'); st = ST_RIPCMD; }
+            else st = ST_START;   /* '!' not a RIP command -> back to text */
+            break;
+        case ST_RIPCMD:
+            cmd.push_back(c);
+            st = (c >= '0' && c <= '9') ? ST_RIPCMD : ST_RIPARG;
+            break;
+        case ST_RIPARG:
+            if (c == '|') { dispatch(); st = ST_RIPCMD; cmd.push_back('!'); }
+            else if (c == '\r' || c == '\n') { dispatch(); st = ST_CR; }
+            else if (c == '!') { args.push_back(c); st = ST_RIPBANG; }
+            else if (c == '\\') { st = ST_BSLASH; }
+            else args.push_back(c);
+            break;
+        case ST_RIPBANG:
+            /* '!' seen in ST_RIPARG (not properly escaped). */
+            if (c == '|') {
+                if (!args.empty() && args.back() == '!') args.pop_back();
+                dispatch(); st = ST_RIPCMD; cmd.push_back('!');
             } else {
-                tok.push_back(c);   /* embedded CR/LF inside an argument */
+                args.push_back(c); st = ST_RIPARG;   /* continue the arg */
             }
-        } else {
-            tok.push_back(c);
+            break;
+        case ST_BSLASH:
+            if (c != '\r' && c != '\n') { args.push_back(c); st = ST_RIPARG; }
+            /* CR/LF after '\' are dropped (the escape consumed them) */
+            break;
+        case ST_CR:
+            /* swallow the LF of a CR/LF pair, then return to text scanning */
+            if (c != '\n') { st = ST_START; i--; }
+            break;
         }
     }
-    if (havePipe && !tok.empty()) execCommand(e, tok.data(), tok.size());
+    if (st == ST_RIPARG || st == ST_RIPBANG || st == ST_RIPCMD) dispatch();
 }
 
 } /* namespace */
