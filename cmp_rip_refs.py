@@ -69,19 +69,21 @@ def render(rip):
     return out
 
 
-def score(rip, ref):
-    # My engine outputs 640x400 (stretched). Reference is 640x350.
-    # Compare the native region: render stretched maps y'=y*8/7. Instead,
-    # re-render reference down isn't easy; compare by sampling ref rows.
-    # Simplest: compare my 640x400 against ref 640x350 by mapping my y -> ref y.
+def score(rip, ref, legacy_row_map=False):
+    # My engine outputs 640x400 (stretched via sy = myy * 350 // 400).
+    # Reference is 640x350.  The exact inverse of floor(myy * rh / mh) == y is
+    # ceil(y * mh / rh) = (y * mh + rh - 1) // rh (0/350 row mismatches, vs
+    # 300/350 rows shifted by -1 under floor(y * mh / rh)).
     my = render(rip)
     if not my: return None, 'render failed'
     mw, mh, mp = read_png(my)
     rw, rh, rp = read_png(ref)
     total = 0; diff = 0
     for y in range(rh):
-        # map ref y (0..349) to my stretched y (0..399)
-        myy = min(mh-1, y * (mh) // rh)
+        if legacy_row_map:
+            myy = min(mh - 1, y * mh // rh)
+        else:
+            myy = min(mh - 1, (y * mh + rh - 1) // rh)
         for x in range(0, rw, 2):  # sample every 2nd px for speed
             a = rp(x, y); b = mp(x, myy)
             d = abs(a[0]-b[0]) + abs(a[1]-b[1]) + abs(a[2]-b[2])
@@ -92,6 +94,7 @@ def score(rip, ref):
 
 def main():
     import glob
+    legacy_row_map = ('--legacy-row-map' in sys.argv[1:])
     dirs = ['set1','set2','set3','bugs','test']
     results = []
     for dname in dirs:
@@ -101,7 +104,7 @@ def main():
             base = os.path.splitext(rip)[0]
             ref = base + '.png'
             if not os.path.exists(ref): continue
-            s, err = score(rip, ref)
+            s, err = score(rip, ref, legacy_row_map=legacy_row_map)
             name = os.path.basename(rip)
             if s is None:
                 results.append((name, -1, err))
