@@ -93,10 +93,10 @@ static uint32_t dec_graphics(uint8_t c) {
         case 0x76: return 0xC1; /* tee right */
         case 0x77: return 0xC2; /* tee left */
         case 0x78: return 0xB3; /* vertical line */
-        case 0x79: return 0xEC; /* <= */
-        case 0x7A: return 0xED; /* >= */
+        case 0x79: return 0xF3; /* <= (CP437 0xF3, was wrongly 0xEC infinity) */
+        case 0x7A: return 0xF2; /* >= (CP437 0xF2, was wrongly 0xED phi) */
         case 0x7B: return 0xE3; /* pi */
-        case 0x7C: return 0xE2; /* != */
+        case 0x7C: return 0xD8; /* != (closest CP437 crossed-equals / tie, was wrongly 0xE2 Gamma) */
         case 0x7D: return 0x9C; /* pound */
         case 0x7E: return 0xFA; /* middle dot */
         default: return c;
@@ -105,7 +105,8 @@ static uint32_t dec_graphics(uint8_t c) {
 
 static void put_cell(RetroTerm* t, std::vector<RetroCell>& grid,
                      int* cols, int* rows, int x, int y, uint32_t code) {
-    if (t->charset == 1) code = dec_graphics(code);
+    uint8_t activeCharset = t->gl ? t->g1 : t->g0;
+    if (activeCharset == 1) code = dec_graphics(code);
     if (x < 0 || y < 0) return;
     if (t->fixed) {
         /* Fixed VT screen: the canvas is a terminal viewport that scrolls;
@@ -223,27 +224,28 @@ static void term_linefeed(RetroTerm* t, std::vector<RetroCell>& grid,
         t->cy++;
         return;
     }
-    /* Fixed VT screen: the viewport has a fixed height, so linefeed past the
-       region bottom scrolls the region up instead of growing. */
+    /* Fixed VT screen: only scroll the scroll region when the cursor is ON its
+       bottom margin (cy == bot). When cy is outside/below the scroll region
+       (e.g. drawing row 14 champagne bubbles while DECSTBM is 1..10 in
+       xmas.vt), LF simply moves cy down within the screen without scrolling
+       the scroll region. */
     int bot = t->scrollBot < rows ? t->scrollBot : rows - 1;
-    if (t->cy >= bot) {
+    if (t->cy == bot) {
         scroll_region_up(t, grid, cols, t->scrollTop, bot);
-        t->cy = bot;
     } else if (t->cy + 1 < rows) {
         t->cy++;
     }
 }
 
-/* Reverse linefeed (RI, ESC M): move up, scrolling the region down at the
-   region top. */
+/* Reverse linefeed (RI, ESC M): move up, scrolling the region down ONLY when
+   cursor is on the region's top margin (cy == top). */
 static void term_reverse_lf(RetroTerm* t, std::vector<RetroCell>& grid,
                             int cols, int rows) {
     int top = t->scrollTop < 0 ? 0 : t->scrollTop;
-    if (t->cy <= top) {
+    if (t->cy == top) {
         if (t->fixed) scroll_region_down(t, grid, cols, top,
                                          t->scrollBot < rows ? t->scrollBot : rows - 1);
-        t->cy = top;
-    } else {
+    } else if (t->cy > 0) {
         t->cy--;
     }
 }
@@ -273,11 +275,19 @@ int retro_ansi_feed(RetroTerm* t, std::vector<RetroCell>& grid,
     while (i < n) {
         uint8_t b = p[i];
 
-        /* CSI: ESC [ ... */
+        /* CSI: ESC [ [private prefix] [params] [intermediates] final */
         if (b == 0x1B && i + 1 < n && p[i + 1] == '[') {
             int params[16];
             int np = 0, pv = 0, any = 0;
+            int priv = 0;
             size_t j = i + 2;
+            /* Private parameter prefix (?, >, =, <) precedes digits in ECMA-48
+               (e.g. ESC[?4h, ESC[?5l, ESC[?6h, ESC[?25l). Parsing it before
+               digits prevents leaking trailing 'l'/'h' onto the screen. */
+            while (j < n && (p[j] == '?' || p[j] == '>' || p[j] == '=' || p[j] == '<')) {
+                if (p[j] == '?') priv = 1;
+                j++;
+            }
             while (j < n && p[j] >= '0' && p[j] <= '9') {
                 pv = pv * 10 + (p[j] - '0'); any = 1; j++;
             }
@@ -288,11 +298,8 @@ int retro_ansi_feed(RetroTerm* t, std::vector<RetroCell>& grid,
                     pv = pv * 10 + (p[j] - '0'); any = 1; j++;
                 }
             }
-            int priv = 0;
-            while (j < n && (p[j] == '?' || p[j] == '>' || p[j] == '=')) {
-                if (p[j] == '?') priv = 1;
-                j++;
-            }
+            /* Skip optional intermediate bytes (0x20..0x2F) before final byte. */
+            while (j < n && p[j] >= 0x20 && p[j] <= 0x2F) j++;
             if (j >= n) { t->pending.assign(p + i, p + n); break; }
             uint8_t fin = p[j];
 
@@ -363,16 +370,20 @@ int retro_ansi_feed(RetroTerm* t, std::vector<RetroCell>& grid,
             continue;
         }
 
-        /* Charset designators: ESC ( 0 = DEC special graphics, others = ASCII. */
+        /* Charset designators: ESC ( X designates G0, ESC ) X designates G1
+           ('0' = DEC special graphics, 'B'/'A'/... = ASCII). Active slot is
+           selected by SI (0x0F -> G0) and SO (0x0E -> G1). */
         if (b == 0x1B) {
             size_t start = i;
             i++;
             if (i < n) {
                 uint8_t nx = p[i];
-                if (nx == '(' || nx == ')') {
+                if (nx == '(' || nx == ')' || nx == '*' || nx == '+') {
                     i++;
                     if (i < n) {
-                        t->charset = (p[i] == '0') ? 1 : 0;
+                        uint8_t cs = (p[i] == '0') ? 1 : 0;
+                        if (nx == '(') t->g0 = cs;
+                        else if (nx == ')') t->g1 = cs;
                         i++;   /* consume the charset byte (B/0/A/...) */
                     } else {
                         t->pending.assign(p + start, p + n); /* ESC(x at end: carry */
@@ -390,6 +401,12 @@ int retro_ansi_feed(RetroTerm* t, std::vector<RetroCell>& grid,
                         /* NEL - next line (CR + LF). */
                         t->cx = 0;
                         term_linefeed(t, grid, *gridCols, *gridRows);
+                    } else if (nx == '7') {
+                        /* DECSC - save cursor. */
+                        t->saveCx = t->cx; t->saveCy = t->cy;
+                    } else if (nx == '8') {
+                        /* DECRC - restore cursor. */
+                        t->cx = t->saveCx; t->cy = t->saveCy;
                     } else if (nx == '#') {
                         /* DEC line attributes: ESC # <n> (3-byte sequence).
                            3=top half double-height, 4=bottom half double-height,
@@ -407,6 +424,9 @@ int retro_ansi_feed(RetroTerm* t, std::vector<RetroCell>& grid,
                             if (t->cy >= 0)
                                 t->lineAttr[t->cy] = mode;
                             i++; /* consume the attribute byte */
+                        } else {
+                            t->pending.assign(p + start, p + n);
+                            break;
                         }
                     }
                     i++; /* consume the sequence byte */
@@ -419,7 +439,9 @@ int retro_ansi_feed(RetroTerm* t, std::vector<RetroCell>& grid,
         }
 
         if (b == 0x0D) { t->cx = 0; i++; continue; }
-        if (b == 0x0A) { term_linefeed(t, grid, *gridCols, *gridRows); if (!hasCR) t->cx = 0; i++; continue; }
+        if (b == 0x0A || b == 0x0B || b == 0x0C) { term_linefeed(t, grid, *gridCols, *gridRows); if (!hasCR) t->cx = 0; i++; continue; }
+        if (b == 0x0E) { t->gl = 1; i++; continue; } /* SO: activate G1 */
+        if (b == 0x0F) { t->gl = 0; i++; continue; } /* SI: activate G0 */
         if (b == 0x08) { if (t->cx > 0) t->cx--; i++; continue; }
         if (b == 0x09) { t->cx = (t->cx / 8 + 1) * 8; i++; continue; }
         if (b < 0x20) { i++; continue; }

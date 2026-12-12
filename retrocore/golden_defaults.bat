@@ -21,14 +21,14 @@ REM Character-cell width in px (8 = native CP437 font width, VT100 8x16 cell).
 if not defined RETRO_CELL_WIDTH     set "RETRO_CELL_WIDTH=8"
 REM Character-cell height in px (16 = native font height, VT100 1:2 aspect).
 if not defined RETRO_CELL_HEIGHT    set "RETRO_CELL_HEIGHT=16"
-REM DEC scan-line band thickness in px (2 = faithful normal).
-if not defined RETRO_SCAN_THICKNESS set "RETRO_SCAN_THICKNESS=2"
-REM DEC scan-line dash length as %% of cell width (45 = Linux dashed look).
+REM DEC scan-line band thickness in px (1 = crisp terminal hairline at 8x16).
+if not defined RETRO_SCAN_THICKNESS set "RETRO_SCAN_THICKNESS=1"
+REM DEC scan-line dash length as %% of cell width (45 = ~5px/11px terminal dash).
 if not defined RETRO_SCAN_DASH      set "RETRO_SCAN_DASH=45"
-REM DEC scan-line dash alignment (1 = flush-left/Linux, 0 = centred).
+REM DEC scan-line dash alignment (1 = flush-left matching Windows Terminal, 0 = centred).
 if not defined RETRO_SCAN_ALIGN     set "RETRO_SCAN_ALIGN=1"
-REM DEC scan-line per-char jitter %% (50 = ragged CRT texture; staircase-only).
-if not defined RETRO_SCAN_JITTER    set "RETRO_SCAN_JITTER=50"
+REM DEC scan-line per-char jitter %% (0 = off; real terminal dashes have 0px jitter).
+if not defined RETRO_SCAN_JITTER    set "RETRO_SCAN_JITTER=0"
 REM True DEC double-width/height rendering (0 = off, faithful default).
 if not defined RETRO_DEC_DOUBLE     set "RETRO_DEC_DOUBLE=0"
 

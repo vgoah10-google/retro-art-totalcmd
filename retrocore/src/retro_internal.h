@@ -47,7 +47,9 @@ struct RetroTerm {
     int bold = 0;
     uint8_t attr = 0;            /* current RETRO_ATTR_* from SGR */
     int wrapCols = 80;           /* terminal width used for autowrap */
-    int charset = 0;             /* G0 charset: 0=ASCII, 1=DEC special graphics */
+    uint8_t g0 = 0;              /* G0 charset: 0=ASCII, 1=DEC special graphics */
+    uint8_t g1 = 0;              /* G1 charset: 0=ASCII, 1=DEC special graphics */
+    uint8_t gl = 0;              /* active GL slot: 0=G0 (SI 0x0F), 1=G1 (SO 0x0E) */
     /* True DEC double rendering: when on, the cursor advances 2 cells per
        character on double-width / double-height rows (so scaled glyphs don't
        overlap). Mirrors RetroContext::decDouble; propagated on term reset. */
