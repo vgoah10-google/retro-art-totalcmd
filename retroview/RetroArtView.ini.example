@@ -36,30 +36,17 @@ DecDouble=0
 ; ------------------------------------------------------------------
 ; RENDERING LOOK -- fixed "golden" defaults (NOT user-configurable)
 ; ------------------------------------------------------------------
-; The DEC scan-line / cell-geometry knobs are intentionally NOT exposed as ini
-; keys. They are hardcoded in the core (retro_core.cpp) so the VT100 scan-line
-; bullet trail renders smoothly with zero user setup. The curated values are:
+; DEC scan-line styling is intentionally NOT exposed as ini keys. It is
+; compiled into retrocore.lib via retrocore\golden_defaults.bat so VT100
+; scan-line art matches a real terminal out of the box:
 ;
-;   CellWidth       = 11     wider-than-font cell ~ a Linux terminal font cell
-;   CellHeight      = 24     tall cell -> real line spacing + room for the 9
-;                            scan-line heights to be clearly separated
-;   ScanLineScale   = 2      normal scan-line band thickness (faithful)
-;   ScanLineDash    = 45     short dash (~44% duty cycle) = Linux dashed look
-;   ScanLineAlign   = 1      flush-left dash (ragged right edge), like real fonts
-;   ScanLineJitter  = 50     per-char ragged dash length/offset (CRT texture)
+;   RETRO_SCAN_THICKNESS = 1     crisp 1px hairline at 8x16 cell size
+;   RETRO_SCAN_DASH      = 45    U+23BA-23BD dash width (~5px/11px Windows Terminal)
+;   RETRO_SCAN_ALIGN     = 1     flush-left dash (matches Windows Terminal q+p bridge)
 ;
-; These apply ONLY inside a "staircase run" -- >= 3 consecutive scan-line chars
-; spanning >= 2 distinct heights (i.e. the bullet-head / curve shape). Isolated
-; scan-line chars, flat single-height trail segments ("-----"), and ORDINARY
-; horizontal rules (--- / === / the U+2500 connector) are always drawn SOLID,
-; centred and un-jittered, so straight lines stay crisp.
-;
-; Rationale: these knobs interact (dash x align x jitter x cell size all shape
-; the trail), so exposing them separately invited mismatched combinations that
-; looked worse than any single default. Curating one tested set and gating the
-; effects to true staircases gives the best result with no configuration. The
-; retro_render CLI still accepts --cell-width/--cell-height/--scan-scale/
-; --scan-dash/--scan-align/--scan-jitter for development experimentation.
+; U+2500 (box-drawing horizontal 'q') is always drawn 100% full cell width.
+; The retro_render CLI still accepts --scan-scale/--scan-dash/--scan-align and
+; --cell-width/--cell-height for development experimentation.
 
 ; ------------------------------------------------------------------
 ; Animation playback (only relevant for animated .ans / .cast / .vt files)

@@ -148,7 +148,6 @@ int main(int argc, char** argv) {
     int scanScale = -1;  /* -1 = keep retrocore compiled golden default */
     int scanDash = -1;
     int scanAlign = -1;
-    int scanJitter = -1;
     int cellWidth = 0;   /* cell width px override (0=auto=8; >0 stretches glyphs/dashes) */
     int cellHeight = 0;  /* cell height px override (0=auto=16; >0 stretches glyphs taller) */
     const char* outPath = NULL;
@@ -167,7 +166,6 @@ int main(int argc, char** argv) {
         else if (!strcmp(argv[i], "--scan-scale") && i + 1 < argc) scanScale = atoi(argv[++i]);
         else if (!strcmp(argv[i], "--scan-dash") && i + 1 < argc) scanDash = atoi(argv[++i]);
         else if (!strcmp(argv[i], "--scan-align") && i + 1 < argc) scanAlign = atoi(argv[++i]);
-        else if (!strcmp(argv[i], "--scan-jitter") && i + 1 < argc) scanJitter = atoi(argv[++i]);
         else if (!strcmp(argv[i], "--cell-width") && i + 1 < argc) cellWidth = atoi(argv[++i]);
         else if (!strcmp(argv[i], "--cell-height") && i + 1 < argc) cellHeight = atoi(argv[++i]);
     }
@@ -183,7 +181,6 @@ int main(int argc, char** argv) {
     if (scanScale >= 0) retro_set_scan_line_scale(ctx, scanScale);
     if (scanDash >= 0) retro_set_scan_line_dash(ctx, scanDash);
     if (scanAlign >= 0) retro_set_scan_line_align(ctx, scanAlign);
-    if (scanJitter >= 0) retro_set_scan_line_jitter(ctx, scanJitter);
     if (cellWidth > 0) retro_set_cell_width(ctx, cellWidth);
     if (cellHeight > 0) retro_set_cell_height(ctx, cellHeight);
 

@@ -85,39 +85,34 @@ s r q p o p q r r    ← 就是这几个普通 ASCII 字母！
 - **厚度**：`scanLineThickness` 默认 **1px**（`8×16` 格下对应终端的纤细线条）。
 - **长度与对齐（严格按两类字符区分，取消失效的阶梯门控与伪随机抖动）**：
   - `U+2500`（`q`）→ **永远 100% 满格宽实心**（桥接相邻扫描线）。
-  - `U+23BA-23BD`（`o/p/r/s`）→ **全局恒为 `scanLineDash=45%` 短横 + 靠左对齐 `scanLineAlign=1` + 零抖动 `scanLineJitter=0`**，不论弧线还是直轨（`rrrrr`/`ppppp`）与终端像素坐标完全一致；普通 ASCII `-`/`=` 走 CP437 字体分支，完全不受影响。
+  - `U+23BA-23BD`（`o/p/r/s`）→ **全局恒为 `scanLineDash=45%` 短横 + 靠左对齐 `scanLineAlign=1`**（已彻底删除此前错误引入的 `scanLineJitter`），不论弧线还是直轨（`rrrrr`/`ppppp`）与终端像素坐标完全一致；普通 ASCII `-`/`=` 走 CP437 字体分支，完全不受影响。
 
-## 开发选型（golden defaults，写死不暴露给用户）
+## VT 编译期选项审计与精简（`retrocore/golden_defaults.bat`）
 
-参数集中在 `retrocore/golden_defaults.bat`，编译期锁定以保证 `RetroArtView.wlx64` 与 `retro_render`（CLI/Yazi）开箱呈现一致的终端级效果：
+经源码审计，原 `golden_defaults.bat` 中的 7 个编译选项里有 **4 个无效/错误/冗余选项已彻底清理**，仅保留 **3 个真实生效且有存在价值的 DEC 扫描线编译选项**（且仅注入唯一消费它们的 `retro_core.cpp`）：
 
-| 参数 | 黄金值 | 含义与选择原因 |
-|------|-------|--------|
-| `CellWidth` | **8** | 原生 8px 宽 CP437 字体格 → 忠实 VT100 8×16 单元（1:2 纵横比） |
-| `CellHeight` | **16** | 原生 16px 高字体格 → 忠实 VT100 8×16 单元 |
-| `ScanLineScale` | **1** | `8×16` 下的纤细扫描线厚度（1=终端发丝线 2=粗 4=特粗） |
-| `ScanLineDash` | **45** | 短虚线（实测 Windows Terminal `5px / 11px = 45.5%` 占空比） |
-| `ScanLineAlign` | **1** | 靠左对齐（`x0 = cell_x0`，复刻 Windows Terminal `q+p` 自然桥接；`0`=居中） |
-| `ScanLineJitter` | **0** | 关闭伪随机抖动（实测终端误差 0px，无随机抖动） |
-| `DecDouble` | **false** | DEC 双宽/双高仅存储不缩放，匹配 theattyr/vt100 crate |
+### 已保留的 3 个编译选项（均为有效且有实际场景）
 
-**这些值怎么传进去（编译选项）**：由 `retrocore/golden_defaults.bat` 转成 `/D` 预处理宏注入 `retro_core.cpp`；`retro_render` 仅在显式传入 `--scan-*` 参数时覆盖（默认直接沿用编译期黄金值）。
+| 环境变量 | 宏 | 默认 | 运行时 API / CLI | 存在必要性说明 |
+|---------|-----|------|-----------------|--------------|
+| `RETRO_SCAN_THICKNESS` | `RETRO_GOLDEN_SCAN_THICKNESS` | `1` | `retro_set_scan_line_scale` / `--scan-scale` | 控制扫描线像素厚度。`8×16` 下 `1px` 复刻终端发丝线；高 DPI 2× 或偏好粗线条时可编为 `2` |
+| `RETRO_SCAN_DASH` | `RETRO_GOLDEN_SCAN_DASH` | `45` | `retro_set_scan_line_dash` / `--scan-dash` | 控制 `U+23BA-23BD` 占空比。`45%` 对应 Windows Terminal 实测 `5px/11px` 短虚线；若想复古早期 VT100 实心连线可编为 `100` |
+| `RETRO_SCAN_ALIGN` | `RETRO_GOLDEN_SCAN_ALIGN` | `1` | `retro_set_scan_line_align` / `--scan-align` | 控制 `U+23BA-23BD` 格内对齐。`1`（靠左）1:1 复刻 Windows Terminal `q+p` 自然桥接；`0`（居中）提供几何左右对称风格 |
+
+### 已清理的 4 个编译选项（及原因）
+
+| 原选项 | 清理原因 |
+|---|---|
+| `RETRO_SCAN_JITTER`（及 `scanLineJitter` / `retro_set_scan_line_jitter` / `--scan-jitter`） | **彻底删除**：实测 `dont-worry-by-term.jpg` 所有短横宽度恒为 `5px`、水平偏移误差 `0px`，此前把 `q(11px)+p(5px)` 桥接误判成随机毛边，属错误设计 |
+| `RETRO_CELL_WIDTH` / `RETRO_CELL_HEIGHT` | **删除死编译选项**：源码中仅给 `fontW`/`fontH` 赋初值，随后被全部 6 个格式加载器无条件覆写（`8×16`/XBin `data[9]`/RIP `1×1`），编译时改值根本不生效（改错 `fontH` 还会导致 CP437 字模步长越界）；保留运行时 `retro_set_cell_width/height` 与 CLI `--cell-width/--cell-height` 供实验 |
+| `RETRO_DEC_DOUBLE` | **删除冗余编译选项**：规范默认恒为 `0`（匹配 `theattyr/vt100`），且 `retroview` 已有运行时 Settings 复选框 + `RetroArtView.ini` 的 `DecDouble=0/1`（加载时直接覆写），CLI 也有 `--dec-double`；保留运行时开关供 `xmas.vt`/`xmas.large`/`firework.vt` 按需启用 |
+
+**使用方式（按需覆盖编译默认值）**：
 
 ```bat
-set RETRO_CELL_WIDTH=11
-set RETRO_CELL_HEIGHT=24
-retrocore\build.bat & retrobin\build.bat   REM 重编 core + CLI（插件重开即生效）
+set RETRO_SCAN_ALIGN=0
+retrocore\build.bat
 ```
-
-| 环境变量 | 宏 | 默认 | 对应运行时旋钮 |
-|---------|-----|------|--------------|
-| `RETRO_CELL_WIDTH` | `RETRO_GOLDEN_CELL_WIDTH` | 8 | `cellWidth` |
-| `RETRO_CELL_HEIGHT` | `RETRO_GOLDEN_CELL_HEIGHT` | 16 | `cellHeight` |
-| `RETRO_SCAN_THICKNESS` | `RETRO_GOLDEN_SCAN_THICKNESS` | 1 | `scanLineThickness` |
-| `RETRO_SCAN_DASH` | `RETRO_GOLDEN_SCAN_DASH` | 45 | `scanLineDash` |
-| `RETRO_SCAN_ALIGN` | `RETRO_GOLDEN_SCAN_ALIGN` | 1 | `scanLineAlign` |
-| `RETRO_SCAN_JITTER` | `RETRO_GOLDEN_SCAN_JITTER` | 0 | `scanLineJitter` |
-| `RETRO_DEC_DOUBLE` | `RETRO_GOLDEN_DEC_DOUBLE` | 0 | `decDouble` |
 
 ## 一句话
 

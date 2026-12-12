@@ -18,19 +18,12 @@
 #include <map>
 
 /* ------------------------------------------------------------------
-   Golden rendering defaults (compile-time overridable).
-   These set the curated DEC scan-line / cell-geometry look. The build
-   script retrocore\golden_defaults.bat passes them as /D macros (itself
-   overridable via RETRO_* env vars); the #ifndef guards below are the
-   fallback when compiling without the build script. See
-   docs/VT100 扫描线平滑原理（pv 子弹轨迹）.md for the rationale.
+   Golden VT100 DEC scan-line defaults (compile-time overridable).
+   retrocore\golden_defaults.bat passes these as /D macros (overridable
+   via RETRO_SCAN_* env vars); the #ifndef guards below are the fallback
+   when compiling without the build script. See
+   docs/VT100 扫描线平滑原理（pv 子弹轨迹）.md for rationale.
    ------------------------------------------------------------------ */
-#ifndef RETRO_GOLDEN_CELL_WIDTH
-#  define RETRO_GOLDEN_CELL_WIDTH 8
-#endif
-#ifndef RETRO_GOLDEN_CELL_HEIGHT
-#  define RETRO_GOLDEN_CELL_HEIGHT 16
-#endif
 #ifndef RETRO_GOLDEN_SCAN_THICKNESS
 #  define RETRO_GOLDEN_SCAN_THICKNESS 1
 #endif
@@ -39,12 +32,6 @@
 #endif
 #ifndef RETRO_GOLDEN_SCAN_ALIGN
 #  define RETRO_GOLDEN_SCAN_ALIGN 1
-#endif
-#ifndef RETRO_GOLDEN_SCAN_JITTER
-#  define RETRO_GOLDEN_SCAN_JITTER 0
-#endif
-#ifndef RETRO_GOLDEN_DEC_DOUBLE
-#  define RETRO_GOLDEN_DEC_DOUBLE 0
 #endif
 
 #ifdef _WIN32
@@ -80,42 +67,21 @@ struct RetroContext {
        as real scaled glyphs (2x wide, and 2x tall split across the top/bottom
        row pair). When false (default) they are ignored and each char is drawn
        in a single cell, matching theattyr's vt100 crate. */
-    bool decDouble = (RETRO_GOLDEN_DEC_DOUBLE != 0);
+    bool decDouble = false;
     /* DEC horizontal scan-line (U+23BA-23BD / U+2500) band height in pixels.
-       Each scan-line char marks one of 9 vertical positions in the cell; this
-       controls how many px tall the drawn line is. 1 = hairline, 2 = normal
-       (default, faithful to a real terminal font), 4 = thick, 8 = very thick.
-       Purely a rendering/aesthetics knob -- it does not affect the grid. */
+       1 = crisp terminal hairline at 8x16 (default), 2 = bold, 4 = thick. */
     int scanLineThickness = RETRO_GOLDEN_SCAN_THICKNESS;
-    /* DEC horizontal scan-line dash length as a percentage of the cell width.
-       GOLDEN DEFAULT 45: draws a short flush dash leaving gaps between
-       neighbours -- the DASHED look a Linux terminal's font gives these chars
-       (measured ~44% duty cycle: ~5px dash / ~6px gap per cell).
-       Compile-time overridable (see top of file). */
+    /* DEC U+23BA-23BD dash width as a percentage of cell width. Default 45
+       matches Windows Terminal (~5px/11px); U+2500 is always 100% full width. */
     int scanLineDash = RETRO_GOLDEN_SCAN_DASH;
-    /* Horizontal alignment of the drawn scan-line dash inside its cell.
-       GOLDEN DEFAULT 1 = flush-left (the dash starts at the cell's left
-       boundary, ragged right edge), which is how real terminal fonts (and the
-       Linux reference) render these characters. */
+    /* Horizontal alignment of U+23BA-23BD dashes inside the cell.
+       1 = flush-left (Windows Terminal, default), 0 = centred. */
     int scanLineAlign = RETRO_GOLDEN_SCAN_ALIGN;
-    /* Per-character jitter of the scan-line dash. GOLDEN DEFAULT 50: adds a
-       deterministic, position-seeded variation to each dash's length and
-       horizontal offset, mimicking the ragged uneven dash lengths a real
-       CRT/terminal font shows. STABLE across animation frames (no flicker).
-       RESTRICTED: jitter is applied ONLY inside a "staircase" run (see
-       rasterize) -- never on an isolated scan-line char and never on ordinary
-       horizontal rules. */
-    int scanLineJitter = RETRO_GOLDEN_SCAN_JITTER;
-    /* Effective character-cell width/height OVERRIDES. 0 = auto: the cell
-       follows the format's native fontW/fontH (set by each loader). The GOLDEN
-       DEFAULT (8x16) lives in fontW/fontH below, so formats that don't set an
-       explicit height (NFO/ANS/XB) inherit the faithful VT100 8x16 cell, while
-       formats with their own native height (RIP = fontH 14) are respected.
-       These fields are for explicit user overrides only -- initialising them
-       to the golden value would clobber per-format heights (RIP regression). */
+    /* Effective character-cell width/height OVERRIDES (0 = auto: use the
+       format's native fontW/fontH set by each loader, 8x16 for CP437). */
     int cellWidth = 0;
     int cellHeight = 0;
-    int fontW = RETRO_GOLDEN_CELL_WIDTH, fontH = RETRO_GOLDEN_CELL_HEIGHT;
+    int fontW = 8, fontH = 16;
     bool iceColors = false;
     bool ninePixel = false;
     bool animated = false;
@@ -790,22 +756,6 @@ static void rasterize(RetroContext* c) {
                     x0 = px;                        /* flush-left (Windows Terminal) */
                 else
                     x0 = px + (cellW - dashW) / 2;  /* centred */
-                /* Optional CRT jitter (off by default: scanLineJitter == 0). */
-                if (cell.code != 0x2500 && c->scanLineJitter > 0 && cellW > 2) {
-                    int j = c->scanLineJitter;
-                    if (j > 100) j = 100;
-                    unsigned h = (unsigned)(py * 73856093) ^ (unsigned)(px * 19349663);
-                    h ^= h >> 13; h *= 0x5bd1e995u; h ^= h >> 15;
-                    int range = (cellW * 30 * j) / 100 / 100;
-                    if (range < 1) range = 1;
-                    int off = (int)(h % (unsigned)(2 * range + 1)) - range;
-                    int dwj = (int)(((h >> 8) % (unsigned)(2 * range + 1)) - range);
-                    x0 += off;
-                    dashW += dwj;
-                    if (dashW < 1) dashW = 1;
-                    if (dashW > cellW) dashW = cellW;
-                    if (x0 < px - range) x0 = px - range;
-                }
                 for (int yy = y0; yy <= y1; yy++) {
                     uint8_t* prow = &c->pixels[(size_t)(py + yy) * w * 4];
                     for (int xx = 0; xx < dashW; xx++) {
@@ -1604,15 +1554,13 @@ void retro_set_scan_line_scale(RetroContext* c, int scale) {
 }
 
 int retro_get_scan_line_scale(const RetroContext* c) {
-    return c ? c->scanLineThickness : 2;
+    return c ? c->scanLineThickness : RETRO_GOLDEN_SCAN_THICKNESS;
 }
 
 void retro_set_scan_line_dash(RetroContext* c, int pct) {
     if (!c) return;
-    /* pct = scan-line dash length as a percent of the cell width, centred.
-       100 = full width (solid line, default); ~45 = dashed (Linux-terminal
-       look). Purely cosmetic: only changes the drawn dash width, not the grid,
-       so mark dirty (no buffer resize). */
+    /* pct = scan-line dash width as a percent of cell width for U+23BA-23BD
+       (default 45 = Windows Terminal look; 100 = solid). Purely cosmetic. */
     if (pct < 5) pct = 5;
     if (pct > 100) pct = 100;
     if (c->scanLineDash != pct) {
@@ -1622,12 +1570,11 @@ void retro_set_scan_line_dash(RetroContext* c, int pct) {
 }
 
 int retro_get_scan_line_dash(const RetroContext* c) {
-    return c ? c->scanLineDash : 100;
+    return c ? c->scanLineDash : RETRO_GOLDEN_SCAN_DASH;
 }
 
 void retro_set_scan_line_align(RetroContext* c, int mode) {
-    /* 0 = centred dash (default), 1 = flush-left (Linux terminal look).
-       Purely cosmetic: only moves the dash inside its cell, no resize. */
+    /* 1 = flush-left (Windows Terminal, default), 0 = centred. Cosmetic. */
     if (mode != 0) mode = 1;
     if (!c || c->scanLineAlign == mode) return;
     c->scanLineAlign = mode;
@@ -1635,19 +1582,5 @@ void retro_set_scan_line_align(RetroContext* c, int mode) {
 }
 
 int retro_get_scan_line_align(const RetroContext* c) {
-    return c ? c->scanLineAlign : 0;
-}
-
-void retro_set_scan_line_jitter(RetroContext* ctx, int pct) {
-    /* pct = per-character scan-line dash jitter (0=off, 1-100). Purely
-       cosmetic: only varies each dash's length/offset, no buffer resize. */
-    if (pct < 0) pct = 0;
-    if (pct > 100) pct = 100;
-    if (!ctx || ctx->scanLineJitter == pct) return;
-    ctx->scanLineJitter = pct;
-    ctx->dirty = true;
-}
-
-int retro_get_scan_line_jitter(const RetroContext* c) {
-    return c ? c->scanLineJitter : 0;
+    return c ? c->scanLineAlign : RETRO_GOLDEN_SCAN_ALIGN;
 }
