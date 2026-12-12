@@ -58,62 +58,50 @@ ESC [ 6 ; 10 H       ← 光标定位到 第6行第10列
 s r q p o p q r r    ← 就是这几个普通 ASCII 字母！
 ```
 
-在 DEC 特殊图形集里，5 个 ASCII 字节精确映射到 5 个扫描线高度：
+在 DEC 特殊图形集里，5 个 ASCII 字节精确映射到 5 个扫描线高度（注意与 `retro_ansi.cpp` 及 VT100 规范一致：`o=1, p=3, q=5, r=7, s=9`）：
 
-| ASCII 字节 | 渲染成 | 九分位高度 |
-|:---:|:---:|:---:|
-| `p` (0x70) | `⎺` U+23BA | 1（顶） |
-| `o` (0x6F) | `⎻` U+23BB | 3 |
-| `q` (0x71) | `─` U+2500 | 5（中） |
-| `s` (0x73) | `⎼` U+23BC | 7 |
-| `r` (0x72) | `⎽` U+23BD | 9（底） |
+| ASCII 字节 | 渲染成 | 档位 | 字形本体内相对高度（对照 Windows Terminal 实测） |
+|:---:|:---:|:---:|:---:|
+| `o` (0x6F) | `⎺` U+23BA | 1（顶） | ~22%（实测 23%） |
+| `p` (0x70) | `⎻` U+23BB | 3（中上） | ~37%（实测 40%） |
+| `q` (0x71) | `─` U+2500 | 5（正中连线） | ~47%（实测 44%，满格宽 100%） |
+| `r` (0x72) | `⎼` U+23BC | 7（中下） | ~58%（实测 54%） |
+| `s` (0x73) | `⎽` U+23BD | 9（底） | ~74%（实测 71%） |
 
 实测 `dont-worry.vt` 弹头弧线的真实字节序列：
 
-- **row6** = `s r q p o p q r r` → 九分位 `7 9 5 1 3 5 9 9 9`
-- **row7** = `o p q r s r q p p` → 九分位 `3 1 5 9 7 9 5 1 1`
+- **row6** = `s r q p o p q r r...` → 高度档位 `9 7 5 3 1 3 5 7 7...`（对称上拱）
+- **row7** = `o p q r s r q p p...` → 高度档位 `1 3 5 7 9 7 5 3 3...`（镜像下拱）
 
 所以平滑的**根本来源**就是 `.vt` 作者用 `ESC [ 行 ; 列 H` 逐字符精确摆放这 5 个
-不同高度的字节 `p o q s r`，形成 `9→7→5→3→1→3→5→7→9` 的高度阶梯。终端和我们的
-渲染器只是忠实地把这 5 个字符按各自的高度/宽度画出来而已。
-
-**注意 `q`（`─` U+2500）的双重身份**：在弹头里它是"扫描线中位"，要满格连线；
-但它同时也是**普通横线**（表格线、分隔线 `──`、`===` 旁边那些）。所以任何
-"只在弹头上做的特殊处理"（比如抖动）都必须**排除 U+2500**，否则会误伤普通横线。
+不同高度的字节 `o p q r s`，形成 `9→7→5→3→1→3→5→7` 的对称高度阶梯。终端和我们的
+渲染器只是忠实地把这 5 个字符按各自在字形本体内的高度与宽度（`U+2500` 满格、`U+23BA-23BD` 固定短横）画出来即可。
 
 ## 我们渲染器的实现（对应关系）
 
-在 `retrocore/src/retro_core.cpp` 的 `rasterize()` 扫描线分支里：
+在 `retrocore/src/retro_core.cpp` 的 `rasterize()` 扫描线分支里（已在 `feat/vt-render-opt` 对齐实测终端）：
 
-- **高度**：每个字符按九分位 `center = (2*ninth-1)*ch/18` 精确落位（`ch` = 有效格高）。
-- **厚度**：`scanLineThickness`（2px）控制横杠多高。
-- **长度/对齐/抖动（按字符分类，且只在“阶梯 run”里生效）**：
-  - `U+2500`（MID）→ **永远满格宽实心**（要连线，不抖动、不虚线）。
-  - `U+23BA-23BD`（SL）→ **只有当它属于一个“阶梯 run”时**才画成
-    `dash 45%` + 左对齐 + 抖动 50；"阶梯 run" = 同一行里 **≥3 个连续 SL 字符**
-    且**跨 ≥2 个不同高度**（正是弹头/曲线形状）。
-  - 孤立 SL 字符、**平直单高度 run**（直轨 `-----`）、以及**普通横线**
-    （`---`/`===`/分隔线）→ 一律**实心、居中、不抖动**，保持清晰锐利。
+- **高度**：5 档扫描线落在字形本体区间（格高 `22% / 37% / 47% / 58% / 74%`，取代贴死 `0%/100%` 顶底边缘的旧公式），使弹尖保留约 50% 行高开口、弹头鼓肚与双轨间距比达到 `1.85:1`（终端实测 `1.73:1`）。
+- **厚度**：`scanLineThickness` 默认 **1px**（`8×16` 格下对应终端的纤细线条）。
+- **长度与对齐（严格按两类字符区分，取消失效的阶梯门控与伪随机抖动）**：
+  - `U+2500`（`q`）→ **永远 100% 满格宽实心**（桥接相邻扫描线）。
+  - `U+23BA-23BD`（`o/p/r/s`）→ **全局恒为 `scanLineDash=45%` 短横 + 靠左对齐 `scanLineAlign=1` + 零抖动 `scanLineJitter=0`**，不论弧线还是直轨（`rrrrr`/`ppppp`）与终端像素坐标完全一致；普通 ASCII `-`/`=` 走 CP437 字体分支，完全不受影响。
 
 ## 开发选型（golden defaults，写死不暴露给用户）
 
-这些旋钮**相互耦合**（dash × align × jitter × cell 尺寸共同塑造弹道），单独暴露
-很容易调出"比任何单一默认都差"的组合。所以我们**策划一组实测过的黄金参数写死**，
-并把效果**门控到真阶梯**，零配置就得到最佳观感：
+参数集中在 `retrocore/golden_defaults.bat`，编译期锁定以保证 `RetroArtView.wlx64` 与 `retro_render`（CLI/Yazi）开箱呈现一致的终端级效果：
 
 | 参数 | 黄金值 | 含义与选择原因 |
 |------|-------|--------|
-| `CellWidth` | **8** | 原生 8px 宽 CP437 字体格 → 忠实 VT100 8×16 单元（1:2 纵横比）。不拉宽，保留字符原貌 |
-| `CellHeight` | **16** | 原生 16px 高字体格 → 忠实 VT100 8×16 单元。九分位落位 `center=(2n-1)*16/18` 自动适配 |
-| `ScanLineScale` | **2** | 正常扫描线厚度（忠实真终端字体；1=发丝 4=粗 8=特粗） |
-| `ScanLineDash` | **45** | 短虚线（~44% 占空比 ≈ 5px 杠 / 6px 隙）= Linux 终端字体的虚线观感 |
-| `ScanLineAlign` | **1** | 左对齐（虚线从格左边界起、右边参差），像真实终端字体；0=居中 |
-| `ScanLineJitter` | **50** | 逐字符参差长度/偏移（CRT 纹理），确定性哈希、逐帧稳定不闪；仅阶梯内生效 |
+| `CellWidth` | **8** | 原生 8px 宽 CP437 字体格 → 忠实 VT100 8×16 单元（1:2 纵横比） |
+| `CellHeight` | **16** | 原生 16px 高字体格 → 忠实 VT100 8×16 单元 |
+| `ScanLineScale` | **1** | `8×16` 下的纤细扫描线厚度（1=终端发丝线 2=粗 4=特粗） |
+| `ScanLineDash` | **45** | 短虚线（实测 Windows Terminal `5px / 11px = 45.5%` 占空比） |
+| `ScanLineAlign` | **1** | 靠左对齐（`x0 = cell_x0`，复刻 Windows Terminal `q+p` 自然桥接；`0`=居中） |
+| `ScanLineJitter` | **0** | 关闭伪随机抖动（实测终端误差 0px，无随机抖动） |
 | `DecDouble` | **false** | DEC 双宽/双高仅存储不缩放，匹配 theattyr/vt100 crate |
 
-**这些值怎么传进去（编译选项）**：黄金默认值不是散落在代码里的魔数，而是集中在
-`retrocore/golden_defaults.bat`，由构建脚本转成 `/D` 预处理宏、再由 `retro_core.cpp`
-顶部的 `#ifndef RETRO_GOLDEN_*` 守卫消费。默认编译即得上表；要试别的值，设环境变量后重编即可：
+**这些值怎么传进去（编译选项）**：由 `retrocore/golden_defaults.bat` 转成 `/D` 预处理宏注入 `retro_core.cpp`；`retro_render` 仅在显式传入 `--scan-*` 参数时覆盖（默认直接沿用编译期黄金值）。
 
 ```bat
 set RETRO_CELL_WIDTH=11
@@ -125,22 +113,11 @@ retrocore\build.bat & retrobin\build.bat   REM 重编 core + CLI（插件重开�
 |---------|-----|------|--------------|
 | `RETRO_CELL_WIDTH` | `RETRO_GOLDEN_CELL_WIDTH` | 8 | `cellWidth` |
 | `RETRO_CELL_HEIGHT` | `RETRO_GOLDEN_CELL_HEIGHT` | 16 | `cellHeight` |
-| `RETRO_SCAN_THICKNESS` | `RETRO_GOLDEN_SCAN_THICKNESS` | 2 | `scanLineThickness` |
+| `RETRO_SCAN_THICKNESS` | `RETRO_GOLDEN_SCAN_THICKNESS` | 1 | `scanLineThickness` |
 | `RETRO_SCAN_DASH` | `RETRO_GOLDEN_SCAN_DASH` | 45 | `scanLineDash` |
 | `RETRO_SCAN_ALIGN` | `RETRO_GOLDEN_SCAN_ALIGN` | 1 | `scanLineAlign` |
-| `RETRO_SCAN_JITTER` | `RETRO_GOLDEN_SCAN_JITTER` | 50 | `scanLineJitter` |
+| `RETRO_SCAN_JITTER` | `RETRO_GOLDEN_SCAN_JITTER` | 0 | `scanLineJitter` |
 | `RETRO_DEC_DOUBLE` | `RETRO_GOLDEN_DEC_DOUBLE` | 0 | `decDouble` |
-
-**为什么严格限制抖动范围**：抖动是为了让弹头**弧线**有真实 CRT 的毛边感。若不限制，
-会误伤：① 普通横线（分隔线、表格线）；② 弹头的**直轨**段（`-----`，本该是干净直线）。
-于是用"≥3 连续 SL 且跨 ≥2 高度"的阶梯判据把抖动/虚线/左对齐**只作用在真曲线上**，
-直线和装饰线保持实心锐利。
-
-**为什么不暴露成设置项**：目标是"开箱即用"，用户不应需要理解 6 个耦合旋钮。改动
-黄金默认值走**编译选项**（上表环境变量）而非运行时 INI——参数是策划决策而非用户偏好，
-编译期锁定既防止误调又能按需重编。`retro_render` CLI 另保留 `--cell-width/--cell-height/
---scan-scale/--scan-dash/--scan-align/--scan-jitter` 供**开发实验**用（本参数表的依据
-即由此测得），但插件渲染一律按编译进 core 的黄金值。
 
 ## 一句话
 
