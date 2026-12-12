@@ -18,33 +18,20 @@
 #include <map>
 
 /* ------------------------------------------------------------------
-   Golden rendering defaults (compile-time overridable).
-   These set the curated DEC scan-line / cell-geometry look. The build
-   script retrocore\golden_defaults.bat passes them as /D macros (itself
-   overridable via RETRO_* env vars); the #ifndef guards below are the
-   fallback when compiling without the build script. See
-   docs/VT100 扫描线平滑原理（pv 子弹轨迹）.md for the rationale.
+   Golden VT100 DEC scan-line defaults (compile-time overridable).
+   retrocore\golden_defaults.bat passes these as /D macros (overridable
+   via RETRO_SCAN_* env vars); the #ifndef guards below are the fallback
+   when compiling without the build script. See
+   docs/VT100 扫描线平滑原理（pv 子弹轨迹）.md for rationale.
    ------------------------------------------------------------------ */
-#ifndef RETRO_GOLDEN_CELL_WIDTH
-#  define RETRO_GOLDEN_CELL_WIDTH 8
-#endif
-#ifndef RETRO_GOLDEN_CELL_HEIGHT
-#  define RETRO_GOLDEN_CELL_HEIGHT 16
-#endif
 #ifndef RETRO_GOLDEN_SCAN_THICKNESS
-#  define RETRO_GOLDEN_SCAN_THICKNESS 2
+#  define RETRO_GOLDEN_SCAN_THICKNESS 1
 #endif
 #ifndef RETRO_GOLDEN_SCAN_DASH
 #  define RETRO_GOLDEN_SCAN_DASH 45
 #endif
 #ifndef RETRO_GOLDEN_SCAN_ALIGN
 #  define RETRO_GOLDEN_SCAN_ALIGN 1
-#endif
-#ifndef RETRO_GOLDEN_SCAN_JITTER
-#  define RETRO_GOLDEN_SCAN_JITTER 50
-#endif
-#ifndef RETRO_GOLDEN_DEC_DOUBLE
-#  define RETRO_GOLDEN_DEC_DOUBLE 0
 #endif
 
 #ifdef _WIN32
@@ -80,42 +67,21 @@ struct RetroContext {
        as real scaled glyphs (2x wide, and 2x tall split across the top/bottom
        row pair). When false (default) they are ignored and each char is drawn
        in a single cell, matching theattyr's vt100 crate. */
-    bool decDouble = (RETRO_GOLDEN_DEC_DOUBLE != 0);
+    bool decDouble = false;
     /* DEC horizontal scan-line (U+23BA-23BD / U+2500) band height in pixels.
-       Each scan-line char marks one of 9 vertical positions in the cell; this
-       controls how many px tall the drawn line is. 1 = hairline, 2 = normal
-       (default, faithful to a real terminal font), 4 = thick, 8 = very thick.
-       Purely a rendering/aesthetics knob -- it does not affect the grid. */
+       1 = crisp terminal hairline at 8x16 (default), 2 = bold, 4 = thick. */
     int scanLineThickness = RETRO_GOLDEN_SCAN_THICKNESS;
-    /* DEC horizontal scan-line dash length as a percentage of the cell width.
-       GOLDEN DEFAULT 45: draws a short flush dash leaving gaps between
-       neighbours -- the DASHED look a Linux terminal's font gives these chars
-       (measured ~44% duty cycle: ~5px dash / ~6px gap per cell).
-       Compile-time overridable (see top of file). */
+    /* DEC U+23BA-23BD dash width as a percentage of cell width. Default 45
+       matches Windows Terminal (~5px/11px); U+2500 is always 100% full width. */
     int scanLineDash = RETRO_GOLDEN_SCAN_DASH;
-    /* Horizontal alignment of the drawn scan-line dash inside its cell.
-       GOLDEN DEFAULT 1 = flush-left (the dash starts at the cell's left
-       boundary, ragged right edge), which is how real terminal fonts (and the
-       Linux reference) render these characters. */
+    /* Horizontal alignment of U+23BA-23BD dashes inside the cell.
+       1 = flush-left (Windows Terminal, default), 0 = centred. */
     int scanLineAlign = RETRO_GOLDEN_SCAN_ALIGN;
-    /* Per-character jitter of the scan-line dash. GOLDEN DEFAULT 50: adds a
-       deterministic, position-seeded variation to each dash's length and
-       horizontal offset, mimicking the ragged uneven dash lengths a real
-       CRT/terminal font shows. STABLE across animation frames (no flicker).
-       RESTRICTED: jitter is applied ONLY inside a "staircase" run (see
-       rasterize) -- never on an isolated scan-line char and never on ordinary
-       horizontal rules. */
-    int scanLineJitter = RETRO_GOLDEN_SCAN_JITTER;
-    /* Effective character-cell width/height OVERRIDES. 0 = auto: the cell
-       follows the format's native fontW/fontH (set by each loader). The GOLDEN
-       DEFAULT (8x16) lives in fontW/fontH below, so formats that don't set an
-       explicit height (NFO/ANS/XB) inherit the faithful VT100 8x16 cell, while
-       formats with their own native height (RIP = fontH 14) are respected.
-       These fields are for explicit user overrides only -- initialising them
-       to the golden value would clobber per-format heights (RIP regression). */
+    /* Effective character-cell width/height OVERRIDES (0 = auto: use the
+       format's native fontW/fontH set by each loader, 8x16 for CP437). */
     int cellWidth = 0;
     int cellHeight = 0;
-    int fontW = RETRO_GOLDEN_CELL_WIDTH, fontH = RETRO_GOLDEN_CELL_HEIGHT;
+    int fontW = 8, fontH = 16;
     bool iceColors = false;
     bool ninePixel = false;
     bool animated = false;
@@ -130,6 +96,7 @@ struct RetroContext {
     size_t streamPos = 0;          /* bytes consumed so far */
     double streamByteFrac = 0.0;   /* fractional byte accumulator for tick */
     int baudRate = 14400;          /* virtual baud for ANSImation / RIP */
+    uint8_t animDefFg = 15;        /* default fg for animated ANSI (7 for VT, 15 for ANS) */
     RetroTerm term;                /* live ANSI terminal for animation */
     double streamT = 0.0, streamDur = 0.0;
     bool dirty = true;
@@ -531,34 +498,44 @@ static int parse_ans_static(RetroContext* c, const uint8_t* data, size_t len,
 /* ANSI animation setup                                                */
 /* ------------------------------------------------------------------ */
 static int parse_ans_anim(RetroContext* c, const uint8_t* data, size_t len,
-                          const RetroSauce* sauce) {
+                          const RetroSauce* sauce, bool isVt) {
     c->cols = sauce && sauce->columns > 0 ? sauce->columns : 80;
     c->rows = sauce && sauce->rows > 0 ? sauce->rows : 25;
     c->fontW = 8; c->fontH = 16;
     c->iceColors = sauce ? sauce->iceColors : false;
     c->ninePixel = sauce ? sauce->ninePixel : false;
     init_palette(c);
+    /* For VT100 streams, use normal gray (index 7, tuned to Windows Terminal
+       #CCCCCC) as default fg so ESC[1m bold (index 15, #FFFFFF) preserves the
+       foreground/background brightness contrast of the original terminal. */
+    c->animDefFg = isVt ? 7 : 15;
+    if (isVt) {
+        c->palette[7] = {0xCC, 0xCC, 0xCC};
+    }
     c->stream.assign(data, data + len);
     c->streamPos = 0;
+    c->streamByteFrac = 0.0;
     c->term = RetroTerm();
     c->term.decDouble = c->decDouble ? 1 : 0;
-    c->term.defFg = 15; c->term.defBg = 0;
+    c->term.defFg = c->animDefFg; c->term.defBg = 0;
     c->term.fg = c->term.defFg; c->term.bg = c->term.defBg;
     c->animated = true;
     c->kind = RetroKind::Ans;
+    if (isVt) c->format = RETRO_FMT_VT;
     return 1;
 }
 
 /* Lock the animation canvas to its final (max) size so the viewport does not
-   resize while the stream is being played back. A raw VT stream draws content
-   incrementally (cursor moves + overwrites) and may grow the terminal past the
-   initial 25x80; we dry-run the whole stream once to find the final size and
-   keep it fixed from then on, and pre-size the grid so feeding never re-grows
-   it (which is what made the canvas change during playback).
+   resize while the stream is being played back.
 
-   Streams that use DECSTBM scroll regions / RI are instead a FIXED terminal
-   viewport (default 80x24) that scrolls: the canvas is the screen, not the
-   full extents the cursor ever touched. */
+   - Streams that use DECSTBM scroll regions / RI are fixed 80x24 scrolling
+     terminal viewports (bambi.vt, xmas.vt, xmas.large).
+   - Non-scrolling VT streams (dont-worry.vt, july.4.vt, firework.vt) are
+     dry-run to find their tight non-blank bounding box instead of keeping
+     grid_grow's power-of-2 size (128x32 -> 80x25, eliminating 48 empty cols
+     of black padding). If a VT stream overflows >40 visible rows (e.g.
+     firework.vt relying on terminal scroll), lock to a fixed 80x24 scrolling
+     viewport. */
 static void fix_anim_canvas(RetroContext* c) {
     if (c->stream.empty()) return;
 
@@ -571,18 +548,45 @@ static void fix_anim_canvas(RetroContext* c) {
         c->cols = fc; c->rows = fr;
         c->term.fixed = 1;
         c->isFixedScreen = true;
-        c->grid.assign((size_t)fc * fr, RetroCell{32, 15, 0, 0});
+        c->grid.assign((size_t)fc * fr, RetroCell{32, c->animDefFg, 0, 0});
         return;
     }
 
     std::vector<RetroCell> g;
     int gc = 0, gr = 0;
     RetroTerm t;
-    t.defFg = 15; t.defBg = 0;
-    t.fg = 15; t.bg = 0;
+    t.defFg = c->animDefFg; t.defBg = 0;
+    t.fg = t.defFg; t.bg = 0;
     retro_ansi_feed(&t, g, &gc, &gr, c->stream.data(), c->stream.size());
+
     int fc = gc > 0 ? gc : 80;
     int fr = gr > 0 ? gr : 25;
+    if (c->format == RETRO_FMT_VT) {
+        int maxCol = -1, maxRow = -1;
+        for (int r = 0; r < gr; r++) {
+            for (int x = 0; x < gc; x++) {
+                const RetroCell& cell = g[(size_t)r * gc + x];
+                if (cell.code != ' ' && cell.code != 0) {
+                    if (x > maxCol) maxCol = x;
+                    if (r > maxRow) maxRow = r;
+                }
+            }
+        }
+        /* Streams that scroll far past a screen via repeated LF (firework.vt)
+           grow the dry-run grid past 40 rows even if a later ESC[2J clears
+           them; treat those as standard 80x24 scrolling VT terminals. */
+        if (gr >= 40 || maxRow >= 40) {
+            fc = 80; fr = 24;
+            c->fixedCols = fc; c->fixedRows = fr;
+            c->cols = fc; c->rows = fr;
+            c->term.fixed = 1;
+            c->isFixedScreen = true;
+            c->grid.assign((size_t)fc * fr, RetroCell{32, c->animDefFg, 0, 0});
+            return;
+        }
+        fc = (maxCol >= 0 && maxCol + 1 > 80) ? (maxCol + 1) : 80;
+        fr = (maxRow >= 0 && maxRow + 1 > 24) ? (maxRow + 1) : 24;
+    }
     if (fc > 4096) fc = 4096;
     if (fr > 32768) fr = 32768;
     if (fc < 1) fc = 1;
@@ -593,7 +597,7 @@ static void fix_anim_canvas(RetroContext* c) {
     c->rows = fr;
     /* Pre-size the grid so feeding never triggers grid_grow (which would
        change cols/rows and hence the canvas size mid-playback). */
-    c->grid.assign((size_t)fc * fr, RetroCell{32, 15, 0, 0});
+    c->grid.assign((size_t)fc * fr, RetroCell{32, c->animDefFg, 0, 0});
 }
 
 /* ------------------------------------------------------------------ */
@@ -685,9 +689,23 @@ static void rasterize(RetroContext* c) {
         int rx = (rl == RETRO_LINE_DH_TOP || rl == RETRO_LINE_DH_BOT || rl == RETRO_LINE_DW) ? 2 : 1;
         for (int cx = 0; cx < c->cols; cx++) {
             const RetroCell& cell = c->grid[(size_t)ry * c->cols + cx];
-            if (cell.code == ' ' || cell.code == 0) continue;
             RetroRGB fgc, bgc; cell_colors(cell, fgc, bgc);
             int px = cx * cw * rx, py = ry * ch;
+
+            /* Underline (SGR 4): draw across the bottom of the cell for ALL
+               cells, including spaces (e.g. champagne glass base in xmas.vt)
+               and DEC scan-line characters (e.g. underlined eyes). */
+            if (cell.attr & RETRO_ATTR_UNDERLINE) {
+                uint8_t* prow = &c->pixels[(size_t)(py + ch - 1) * w * 4];
+                for (int xx = 0; xx < cw * rx; xx++) {
+                    int dx = px + xx;
+                    if (dx < 0 || dx >= w) continue;
+                    size_t idx = (size_t)dx * 4;
+                    prow[idx + 0] = fgc.b; prow[idx + 1] = fgc.g;
+                    prow[idx + 2] = fgc.r; prow[idx + 3] = 255;
+                }
+            }
+            if (cell.code == ' ' || cell.code == 0) continue;
 
             /* Codepoints >= 0x100 are direct Unicode (DEC scan lines
                U+23BA-23BD, U+2500 box); 0x00-0xFF index the CP437 font.
@@ -695,146 +713,49 @@ static void rasterize(RetroContext* c) {
                the threshold must be 0x100, not 0x2500, or they fall into the
                font branch and index far past the 256-entry font (segfault). */
             if (cell.code >= 0x100) {
-                /* DEC horizontal scan lines. Each char marks one of 9 vertical
-                   positions (ninths) in the cell; scanLineThickness controls
-                   how many px tall the drawn band is (1=hairline, 2=normal
-                   default, 4=thick, 8=very thick). The band is centred on the
-                   char's default 2px position (stored as cy2 = 2*centre so the
-                   .5 offsets stay integer), so thickness 2 reproduces the
-                   original positions exactly. Position is fixed by the char;
-                   only the band height varies. */
-                int ninth;
+                /* DEC horizontal scan lines (ESC ( 0 bytes o/p/q/r/s ->
+                   U+23BA, U+23BB, U+2500, U+23BC, U+23BD).
+                   Real terminal fonts place the 5 scan levels inside the
+                   glyph body band (~22%..74% of cell height, matching the
+                   measured Windows Terminal positions 23/40/44/54/71%) rather
+                   than flush against cell edges 0%/100%. This preserves the
+                   open bullet-nose gap and sleek ~1.8:1 arch-to-shaft ratio. */
+                int pctY;
                 switch (cell.code) {
-                    case 0x23BA: ninth = 1; break;    /* scan line 1 */
-                    case 0x23BB: ninth = 3; break;    /* scan line 3 */
-                    case 0x2500: ninth = 5; break;    /* middle     */
-                    case 0x23BC: ninth = 7; break;    /* scan line 7 */
-                    case 0x23BD: ninth = 9; break;    /* scan line 9 */
-                    default:     ninth = 5; break;
+                    case 0x23BA: pctY = 22; break;    /* o: scan line 1 (top) */
+                    case 0x23BB: pctY = 37; break;    /* p: scan line 3 (upper) */
+                    case 0x2500: pctY = 47; break;    /* q: scan line 5 (middle) */
+                    case 0x23BC: pctY = 58; break;    /* r: scan line 7 (lower) */
+                    case 0x23BD: pctY = 74; break;    /* s: scan line 9 (bottom) */
+                    default:     pctY = 47; break;
                 }
                 int T = c->scanLineThickness;
                 if (T < 1) T = 1;
                 if (T > ch) T = ch;
-                /* Precise DEC VT100 ninth position: the VT100 character cell has
-                   9 scan rows and line-drawing char n occupies the nth. So line
-                   n is centred at (n-0.5)*ch/9 of the cell height. Computed from
-                   ch (the effective cell height) so it stays correct for any cell
-                   height and matches the glyph rows that share the same cell.
-                   The band of thickness T is centred on that row. */
-                int center = ((2 * ninth - 1) * ch + 9) / 18;   /* round-to-nearest (n-0.5)*ch/9 */
+                int center = (pctY * (ch - 1) + 50) / 100;
                 int y0 = center - (T - 1) / 2;
                 if (y0 < 0) y0 = 0;
                 int y1 = y0 + T - 1;
                 if (y1 > ch - 1) { y1 = ch - 1; y0 = y1 - T + 1; if (y0 < 0) y0 = 0; }
-                /* Horizontal dash length. Two character classes, matching how a real
-   terminal font renders them:
-   * U+2500 (box-drawing light horizontal, the middle) is designed to CONNECT
-     with its neighbours, so it is always drawn FULL cell width. This is the
-     "2-3x longer" bar the user sees among the shorter scan-line dashes.
-   * U+23BA-23BD (scan lines 1/3/7/9) are graphics texture chars: scanLineDash
-     percent of the cell width. ~45 gives the dashed look a Linux terminal
-     font gives them (measured ~44% duty cycle). Combining the full-width
-     middle with shorter scan-line dashes at 9 different heights is what makes
-     the VT100 diagonal/curve staircases look smooth.
-
-   All three cosmetic effects below (dashed + flush-left + jitter) are
-   GATED on the cell being part of a "staircase run": >= SL_STAIR_MIN
-   consecutive scan-line chars in the same row spanning >= 2 distinct
-   heights. This is exactly the bullet-head / curve shape. An ISOLATED scan-line
-   char, a FLAT single-height run (the straight trail segments "-----"), or an
-   ORDINARY horizontal rule never qualifies, so it is drawn SOLID, centred and
-   un-jittered -- ordinary lines stay clean, only true staircases get the
-   ragged CRT texture. */
+                /* Two distinct character classes matching real terminals:
+                   - U+2500 (box-drawing horizontal 'q'): ALWAYS 100% cell
+                     width so it bridges smoothly across neighbours.
+                   - U+23BA-23BD (scan lines o/p/r/s): ALWAYS short dashes
+                     (scanLineDash%, default 45% = ~5px/11px in Windows
+                     Terminal) on BOTH curves and straight rails. ASCII '-'
+                     and '=' take the CP437 glyph branch above and are never
+                     affected. */
                 int cellW = cw * rx;
-                /* Is this cell inside a multi-height staircase run?
-                   All grid accesses are bounds-guarded (defensive: a mismatch
-                   between c->cols/rows and grid.size() would otherwise read
-                   out of range and could crash the host, e.g. TC preview). */
-                bool staircase = false;
-                {
-                    const size_t gsz = c->grid.size();
-                    const int ncols = c->cols > 0 ? c->cols : 1;
-                    int runc = 1;
-                    for (int cc = cx - 1; cc >= 0; --cc) {
-                        size_t k = (size_t)ry * ncols + (size_t)cc;
-                        if (k >= gsz) break;
-                        if (c->grid[k].code >= 0x23BA && c->grid[k].code <= 0x23BD) runc++;
-                        else break;
-                    }
-                    for (int cc = cx + 1; cc < c->cols; ++cc) {
-                        size_t k = (size_t)ry * ncols + (size_t)cc;
-                        if (k >= gsz) break;
-                        if (c->grid[k].code >= 0x23BA && c->grid[k].code <= 0x23BD) runc++;
-                        else break;
-                    }
-                    if (runc >= 3) {
-                        /* count distinct heights among the SL chars in the run */
-                        int mask = 0;
-                        for (int cc = cx; cc < c->cols; ++cc) {
-                            size_t k = (size_t)ry * ncols + (size_t)cc;
-                            if (k >= gsz) break;
-                            if (c->grid[k].code < 0x23BA || c->grid[k].code > 0x23BD) break;
-                            switch (c->grid[k].code) {
-                                case 0x23BA: mask |= 1; break;
-                                case 0x23BB: mask |= 2; break;
-                                case 0x23BC: mask |= 4; break;
-                                case 0x23BD: mask |= 8; break;
-                            }
-                        }
-                        for (int cc = cx - 1; cc >= 0; --cc) {
-                            size_t k = (size_t)ry * ncols + (size_t)cc;
-                            if (k >= gsz) break;
-                            if (c->grid[k].code < 0x23BA || c->grid[k].code > 0x23BD) break;
-                            switch (c->grid[k].code) {
-                                case 0x23BA: mask |= 1; break;
-                                case 0x23BB: mask |= 2; break;
-                                case 0x23BC: mask |= 4; break;
-                                case 0x23BD: mask |= 8; break;
-                            }
-                        }
-                        int distinct = (mask & 1 ? 1 : 0) + (mask & 2 ? 1 : 0)
-                                     + (mask & 4 ? 1 : 0) + (mask & 8 ? 1 : 0);
-                        staircase = (distinct >= 2);
-                    }
-                }
-                int dashPct;
-                if (cell.code == 0x2500) {
-                    dashPct = 100;            /* box-drawing middle: connect */
-                } else {
-                    dashPct = staircase ? c->scanLineDash : 100;  /* solid unless staircase */
-                }
+                int dashPct = (cell.code == 0x2500) ? 100 : c->scanLineDash;
                 if (dashPct < 5) dashPct = 5;
                 if (dashPct > 100) dashPct = 100;
                 int dashW = (cellW * dashPct) / 100;
-                /* Horizontal alignment: flush-left only for staircase dashes
-                   (ragged right edge, Linux look); everything else centred. */
+                if (dashW < 1) dashW = 1;
                 int x0;
-                if (staircase && c->scanLineAlign == 1)
-                    x0 = px;                      /* flush-left in the cell */
+                if (cell.code != 0x2500 && c->scanLineAlign == 1)
+                    x0 = px;                        /* flush-left (Windows Terminal) */
                 else
                     x0 = px + (cellW - dashW) / 2;  /* centred */
-                /* Per-character jitter, ONLY inside a staircase run and NEVER on
-                   the connecting U+2500 bar. Varies this dash's length and
-                   horizontal offset deterministically from its grid position
-                   (stable across frames, differs char-to-char) for the ragged
-                   uneven-dash CRT texture. */
-                if (staircase && cell.code != 0x2500 && c->scanLineJitter > 0 && cellW > 2) {
-                    int j = c->scanLineJitter;
-                    if (j < 1) j = 1;
-                    if (j > 100) j = 100;
-                    /* cheap deterministic hash of (row, col) */
-                    unsigned h = (unsigned)(py * 73856093) ^ (unsigned)(px * 19349663);
-                    h ^= h >> 13; h *= 0x5bd1e995u; h ^= h >> 15;
-                    int range = (cellW * 30 * j) / 100 / 100;  /* max px deviation */
-                    if (range < 1) range = 1;
-                    int off = (int)(h % (unsigned)(2 * range + 1)) - range;  /* -range..+range */
-                    int dwj = (int)(((h >> 8) % (unsigned)(2 * range + 1)) - range); /* len var */
-                    x0 += off;
-                    dashW += dwj;
-                    if (dashW < 1) dashW = 1;
-                    if (dashW > cellW) dashW = cellW;
-                    if (x0 < px - range) x0 = px - range;   /* keep roughly in cell */
-                }
                 for (int yy = y0; yy <= y1; yy++) {
                     uint8_t* prow = &c->pixels[(size_t)(py + yy) * w * 4];
                     for (int xx = 0; xx < dashW; xx++) {
@@ -906,18 +827,6 @@ static void rasterize(RetroContext* c) {
                     int gx = px + dx;
                     if (gx < 0 || gx >= w) continue;
                     size_t idx = (size_t)gx * 4;
-                    prow[idx + 0] = fgc.b; prow[idx + 1] = fgc.g;
-                    prow[idx + 2] = fgc.r; prow[idx + 3] = 255;
-                }
-            }
-
-            /* Underline (SGR 4): a line across the bottom of the cell. */
-            if (cell.attr & RETRO_ATTR_UNDERLINE) {
-                uint8_t* prow = &c->pixels[(size_t)(py + ch - 1) * w * 4];
-                for (int xx = 0; xx < cw * rx; xx++) {
-                    int dx = px + xx;
-                    if (dx < 0 || dx >= w) continue;
-                    size_t idx = (size_t)dx * 4;
                     prow[idx + 0] = fgc.b; prow[idx + 1] = fgc.g;
                     prow[idx + 2] = fgc.r; prow[idx + 3] = 255;
                 }
@@ -1016,7 +925,11 @@ int retro_load_memory(RetroContext* c, const uint8_t* data, size_t len,
            even without a .vt extension (e.g. xmas.large). */
         if (!isAnim && stream_uses_scrolling(data, dataLen)) isAnim = true;
 
-        if (isAnim) { ok = parse_ans_anim(c, data, dataLen, &sauce); if (ok) fix_anim_canvas(c); }
+        if (isAnim) {
+            bool isVtStream = (hint == RETRO_FMT_VT) || stream_uses_scrolling(data, dataLen);
+            ok = parse_ans_anim(c, data, dataLen, &sauce, isVtStream);
+            if (ok) fix_anim_canvas(c);
+        }
         else ok = parse_ans_static(c, data, dataLen, &sauce, kind == RetroKind::Nfo);
         if (ok) {
             if (kind == RetroKind::Nfo) c->format = RETRO_FMT_NFO;
@@ -1269,11 +1182,13 @@ int retro_tick(RetroContext* c, double delta_seconds) {
     }
     if (c->stream.empty()) return 0;
 
-    /* Feed a chunk of the stream at the virtual baud rate. */
+    /* Feed a chunk of the stream at the virtual baud rate (8N1 = bps/10 B/s)
+       using fractional accumulation so low speeds and short ticks stay exact. */
     double bytesPerSec = (double)c->baudRate / 10.0;
-    double bytesNow = bytesPerSec * delta_seconds;
-    size_t chunk = (size_t)bytesNow;
-    if (chunk < 1) chunk = 1;
+    c->streamByteFrac += bytesPerSec * delta_seconds;
+    size_t chunk = (size_t)c->streamByteFrac;
+    if (chunk == 0) return 0;
+    c->streamByteFrac -= (double)chunk;
 
     size_t start = c->streamPos;
     size_t end = start + chunk;
@@ -1305,10 +1220,10 @@ static void build_vt_snapshots(RetroContext* c) {
     c->vtSnapshots.clear();
     c->cols = c->fixedCols > 0 ? c->fixedCols : 80;
     c->rows = c->fixedRows > 0 ? c->fixedRows : 24;
-    c->grid.assign((size_t)c->cols * c->rows, RetroCell{32, 15, 0, 0});
+    c->grid.assign((size_t)c->cols * c->rows, RetroCell{32, c->animDefFg, 0, 0});
     c->term = RetroTerm();
     c->term.decDouble = c->decDouble ? 1 : 0;
-    c->term.defFg = 15; c->term.defBg = 0;
+    c->term.defFg = c->animDefFg; c->term.defBg = 0;
     c->term.fg = c->term.defFg; c->term.bg = c->term.defBg;
     c->term.fixed = 1;
     size_t pos = 0;
@@ -1364,12 +1279,14 @@ void retro_seek_percent(RetroContext* c, double percent) {
         return;
     }
     size_t target = (size_t)(percent * c->stream.size());
+    bool isStartPreview = (target == 0);
     const uint8_t* sep = NULL;
+    c->streamByteFrac = 0.0;
     /* For the very start, feed at least through the first frame separator
        (0x1A) so the first frame is visible rather than a blank screen. For a
        raw VT stream (no separators) show the first drawn content (like
        theattyr's line-by-line playback) instead of a blank first frame. */
-    if (target == 0) {
+    if (isStartPreview) {
         sep = (const uint8_t*)memchr(c->stream.data(), 0x1A, c->stream.size());
         if (sep) target = (size_t)(sep - c->stream.data()) + 1;
         else target = (size_t)(c->stream.size() < 1024 ? c->stream.size() : 1024);
@@ -1395,11 +1312,10 @@ void retro_seek_percent(RetroContext* c, double percent) {
             c->grid = s.grid;
             c->term.cx = s.cx; c->term.cy = s.cy;
             if (s.pos < target) {
-                int gc = s.cx, gr = s.cy;
-                retro_ansi_feed(&c->term, c->grid, &gc, &gr,
+                retro_ansi_feed(&c->term, c->grid, &c->cols, &c->rows,
                                 c->stream.data() + s.pos, target - s.pos);
             }
-            c->streamPos = target;
+            c->streamPos = (isStartPreview && !sep) ? 0 : target;
             rasterize(c);
             c->dirty = true;
             return;
@@ -1409,7 +1325,7 @@ void retro_seek_percent(RetroContext* c, double percent) {
     c->streamPos = 0;
     c->term = RetroTerm();
     c->term.decDouble = c->decDouble ? 1 : 0;
-    c->term.defFg = 15; c->term.defBg = 0;
+    c->term.defFg = c->animDefFg; c->term.defBg = 0;
     c->term.fg = c->term.defFg; c->term.bg = c->term.defBg;
     if (c->isFixedScreen) c->term.fixed = 1;
     /* Keep the locked canvas size (from fix_anim_canvas) so the canvas does
@@ -1418,20 +1334,20 @@ void retro_seek_percent(RetroContext* c, double percent) {
     if (c->fixedCols > 0 && c->fixedRows > 0) {
         c->cols = c->fixedCols;
         c->rows = c->fixedRows;
-        c->grid.assign((size_t)c->cols * c->rows, RetroCell{32, 15, 0, 0});
+        c->grid.assign((size_t)c->cols * c->rows, RetroCell{32, c->animDefFg, 0, 0});
     }
-    int gc = 0, gr = 0;
+    int gc = c->cols, gr = c->rows;
     retro_ansi_feed(&c->term, c->grid, &gc, &gr,
                     c->stream.data(), target);
     c->cols = c->cols > 0 ? c->cols : (gc > 0 ? gc : 80);
     if (c->fixedRows <= 0) c->rows = gr > 0 ? gr : c->rows;
     if (c->grid.size() < (size_t)c->cols * c->rows)
-        c->grid.resize((size_t)c->cols * c->rows, RetroCell{32, 15, 0});
-    /* For a raw VT stream we pre-fed a small chunk so the first frame is
-       visible, but the playhead stays at 0 so playback starts from the very
-       beginning (matching theattyr). For framed streams the playhead is at
-       the end of the first frame. */
-    c->streamPos = sep ? target : 0;
+        c->grid.resize((size_t)c->cols * c->rows, RetroCell{32, c->animDefFg, 0});
+    /* For a raw VT stream at percent==0 we pre-fed a small chunk so the first
+       frame is visible while keeping the playhead at 0 (matching theattyr).
+       For any mid-stream seek (percent > 0) or framed stream, keep streamPos
+       at target so seeking actually stays at and resumes from the sought spot. */
+    c->streamPos = (isStartPreview && !sep) ? 0 : target;
     rasterize(c);
     c->dirty = true;
 }
@@ -1512,18 +1428,19 @@ void retro_seek_frame(RetroContext* c, int frame) {
     }
 
     c->streamPos = 0;
+    c->streamByteFrac = 0.0;
     c->term = RetroTerm();
     c->term.decDouble = c->decDouble ? 1 : 0;
-    c->term.defFg = 15; c->term.defBg = 0;
+    c->term.defFg = c->animDefFg; c->term.defBg = 0;
     c->term.fg = c->term.defFg; c->term.bg = c->term.defBg;
     if (c->isFixedScreen) c->term.fixed = 1;
     c->grid.clear();
     if (c->fixedCols > 0 && c->fixedRows > 0) {
         c->cols = c->fixedCols;
         c->rows = c->fixedRows;
-        c->grid.assign((size_t)c->cols * c->rows, RetroCell{32, 15, 0, 0});
+        c->grid.assign((size_t)c->cols * c->rows, RetroCell{32, c->animDefFg, 0, 0});
     }
-    int gc = 0, gr = 0;
+    int gc = c->cols, gr = c->rows;
     retro_ansi_feed(&c->term, c->grid, &gc, &gr,
                     c->stream.data(), target);
     c->cols = c->cols > 0 ? c->cols : (gc > 0 ? gc : 80);
@@ -1532,7 +1449,7 @@ void retro_seek_frame(RetroContext* c, int frame) {
     if (c->fixedRows <= 0 && gr > c->rows) c->rows = gr;
     if (c->rows < 1) c->rows = 1;
     if (c->grid.size() < (size_t)c->cols * c->rows)
-        c->grid.resize((size_t)c->cols * c->rows, RetroCell{32, 15, 0});
+        c->grid.resize((size_t)c->cols * c->rows, RetroCell{32, c->animDefFg, 0});
     c->streamPos = target;
     rasterize(c);
     c->dirty = true;
@@ -1637,15 +1554,13 @@ void retro_set_scan_line_scale(RetroContext* c, int scale) {
 }
 
 int retro_get_scan_line_scale(const RetroContext* c) {
-    return c ? c->scanLineThickness : 2;
+    return c ? c->scanLineThickness : RETRO_GOLDEN_SCAN_THICKNESS;
 }
 
 void retro_set_scan_line_dash(RetroContext* c, int pct) {
     if (!c) return;
-    /* pct = scan-line dash length as a percent of the cell width, centred.
-       100 = full width (solid line, default); ~45 = dashed (Linux-terminal
-       look). Purely cosmetic: only changes the drawn dash width, not the grid,
-       so mark dirty (no buffer resize). */
+    /* pct = scan-line dash width as a percent of cell width for U+23BA-23BD
+       (default 45 = Windows Terminal look; 100 = solid). Purely cosmetic. */
     if (pct < 5) pct = 5;
     if (pct > 100) pct = 100;
     if (c->scanLineDash != pct) {
@@ -1655,12 +1570,11 @@ void retro_set_scan_line_dash(RetroContext* c, int pct) {
 }
 
 int retro_get_scan_line_dash(const RetroContext* c) {
-    return c ? c->scanLineDash : 100;
+    return c ? c->scanLineDash : RETRO_GOLDEN_SCAN_DASH;
 }
 
 void retro_set_scan_line_align(RetroContext* c, int mode) {
-    /* 0 = centred dash (default), 1 = flush-left (Linux terminal look).
-       Purely cosmetic: only moves the dash inside its cell, no resize. */
+    /* 1 = flush-left (Windows Terminal, default), 0 = centred. Cosmetic. */
     if (mode != 0) mode = 1;
     if (!c || c->scanLineAlign == mode) return;
     c->scanLineAlign = mode;
@@ -1668,19 +1582,5 @@ void retro_set_scan_line_align(RetroContext* c, int mode) {
 }
 
 int retro_get_scan_line_align(const RetroContext* c) {
-    return c ? c->scanLineAlign : 0;
-}
-
-void retro_set_scan_line_jitter(RetroContext* ctx, int pct) {
-    /* pct = per-character scan-line dash jitter (0=off, 1-100). Purely
-       cosmetic: only varies each dash's length/offset, no buffer resize. */
-    if (pct < 0) pct = 0;
-    if (pct > 100) pct = 100;
-    if (!ctx || ctx->scanLineJitter == pct) return;
-    ctx->scanLineJitter = pct;
-    ctx->dirty = true;
-}
-
-int retro_get_scan_line_jitter(const RetroContext* c) {
-    return c ? c->scanLineJitter : 0;
+    return c ? c->scanLineAlign : RETRO_GOLDEN_SCAN_ALIGN;
 }

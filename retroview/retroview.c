@@ -137,9 +137,8 @@ static void resolveConfigIni(void) {
         WritePrivateProfileStringA("Settings", "Speed", "1", g_pluginIni);
         WritePrivateProfileStringA("Settings", "Background", "FFFFFF", g_pluginIni);
         WritePrivateProfileStringA("Settings", "Text", "C0C0C0", g_pluginIni);
-        /* NOTE: DEC rendering (cell size, scan-line thickness/dash/align/
-           jitter, DEC double) is fixed to compiled-in golden defaults and is
-           intentionally NOT configurable here. */
+        /* NOTE: DEC scan-line look (thickness/dash/align) is compiled into
+           retrocore.lib via golden_defaults.bat and intentionally not INI-configured. */
     }
     strncpy(g_configIni, use, MAX_PATH - 1);
     g_configIni[MAX_PATH - 1] = '\0';
@@ -176,11 +175,10 @@ static CONFIG loadConfig(void) {
        cell). When on, double-width/double-height rows are rendered with real
        scaled 2x glyphs. Read from [Settings] DecDouble=0/1. */
     c.decDouble = (GetPrivateProfileIntA("Settings", "DecDouble", 0, g_configIni) != 0);
-    /* NOTE: The rendering knobs (scan-line thickness/dash/align/jitter, cell
-       width/height) are intentionally NOT read from the ini. They are FIXED to
-       curated "golden" defaults in the core (retro_core.cpp) so the DEC
-       scan-line bullet trail always renders smoothly with no user setup. See
-       docs/VT100 扫描线平滑原理（pv 子弹轨迹）.md for the rationale and values. */
+    /* NOTE: DEC scan-line defaults (thickness/dash/align) are intentionally
+       NOT read from the ini; they are compiled into retrocore.lib via
+       retrocore\golden_defaults.bat (thickness 1, dash 45%, flush-left). See
+       docs/VT100 扫描线平滑原理（pv 子弹轨迹）.md for rationale. */
     /* Background / foreground: from the plugin ini only. If unset, the
        canvas outside the art is the default white window background (and the
        text default is black), so no Lister colour is read. */
@@ -799,9 +797,8 @@ static HGLOBAL buildSettingsTemplate(void) {
     ADDITEM(WS_CHILDVIS, 12, 82, 90, 12, 0, STC, L"Animation speed (0.5-4): [Speed]");
     ADDITEM(WS_CHILDVIS | WS_BORDER | WS_TABSTOP | ES_AUTOHSCROLL, 105, 80, 40, 14, IDC_S_SPEED,
             EDT, L"");
-    /* Rendering knobs (scan-line thickness/dash/align/jitter, cell width/height)
-       are FIXED to curated "golden" defaults in the core and are intentionally
-       NOT exposed here -- see docs/VT100 扫描线平滑原理 for the rationale. */
+    /* DEC scan-line knobs (thickness/dash/align) are compiled into retrocore
+       via golden_defaults.bat and are intentionally NOT exposed here. */
     ADDITEM(WS_CHILDVIS | WS_TABSTOP | BS_DEFPUSHBUTTON, 60, 108, 50, 16, IDOK,
             BTN, L"OK");
     ADDITEM(WS_CHILDVIS | WS_TABSTOP | BS_PUSHBUTTON, 120, 108, 50, 16, IDCANCEL,
@@ -824,9 +821,8 @@ static INT_PTR CALLBACK SettingsDlgProc(HWND dlg, UINT msg, WPARAM wp, LPARAM lp
         CheckDlgButton(dlg, IDC_S_FIT,    v->cfg.fitDefault ? BST_CHECKED : BST_UNCHECKED);
         wchar_t sb[16]; swprintf(sb, 16, L"%.4g", v->cfg.speed);
         SetDlgItemTextW(dlg, IDC_S_SPEED, sb);
-        /* Rendering knobs (scan-line thickness/dash/align/jitter, cell
-           width/height) are fixed golden defaults in the core and are
-           intentionally NOT shown as controls -- see the template comment. */
+        /* DEC scan-line knobs (thickness/dash/align) are compiled into
+           retrocore and intentionally not exposed in the Settings dialog. */
         return TRUE;
     }
     case WM_COMMAND:
@@ -1209,14 +1205,10 @@ HWND __stdcall ListLoadW(HWND ParentWin, WCHAR* FileToLoad, int ShowFlags) {
     retro_set_dec_double(v->core, v->cfg.decDouble ? 1 : 0);
     v->isRip = (retro_get_format(v->core) == RETRO_FMT_RIP);
     v->baudRate = v->isRip ? retro_get_baud_rate(v->core) : 14400;
-    /* Rendering look (cell size, scan-line thickness/dash/align/jitter) is
-       FIXED to the curated "golden" defaults compiled into retrocore.lib via
-       retrocore\golden_defaults.bat (cell 8x16, thickness 2, dash 45%,
-       flush-left, jitter 50) -- the core already applies them at context
-       creation, so we don't override them here. Jitter/dash/flush-left only
-       take effect inside a multi-height staircase run (the DEC bullet-head /
-       curve); ordinary horizontal rules and flat trail segments stay solid.
-       See docs/VT100 扫描线平滑原理 for rationale. */
+    /* DEC scan-line look is compiled into retrocore.lib via
+       retrocore\golden_defaults.bat (thickness 1, dash 45%, flush-left) --
+       the core already applies them at context creation, so we don't override
+       them here. See docs/VT100 扫描线平滑原理（pv 子弹轨迹）.md. */
 
     registerClass();
     HWND hwnd = CreateWindowExW(0, g_className, L"RetroArtView",

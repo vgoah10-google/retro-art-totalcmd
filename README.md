@@ -142,10 +142,10 @@ auto-created with defaults the first time the plugin loads, so you can find
 and edit it next to `RetroArtView.wlx64` (see
 `retroview/RetroArtView.ini.example`).
 
-Only the viewer/UI options above are configurable. The **DEC rendering look**
-(character-cell size, scan-line thickness/dash/alignment/jitter, DEC
-double-width) is fixed to curated compile-time golden defaults and is
-intentionally not exposed as ini keys — see
+Only the viewer/UI options above (plus `DecDouble=0/1`) are configurable.
+The **DEC scan-line look** (`RETRO_SCAN_THICKNESS=1`, `RETRO_SCAN_DASH=45`,
+`RETRO_SCAN_ALIGN=1`) is compiled into `retrocore.lib` via
+`retrocore/golden_defaults.bat` and intentionally not exposed as ini keys — see
 `docs/VT100 扫描线平滑原理（pv 子弹轨迹）.md` for the rationale and how to
 override them at build time.
 

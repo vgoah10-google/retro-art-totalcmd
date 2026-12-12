@@ -144,11 +144,10 @@ int main(int argc, char** argv) {
     double timeSec = -1.0;
     int advanceTicks = 0;
     bool modeText = false, probe = false;
-    int decDouble = 0;
-    int scanScale = 2;   /* DEC scan-line thickness px (1=thin 2=normal 4=thick 8=xthick) */
-    int scanDash = 100;  /* DEC scan-line dash length % of cell width (100=solid, ~45=dashed/Linux) */
-    int scanAlign = 0;   /* DEC scan-line dash alignment (0=centred, 1=flush-left/Linux) */
-    int scanJitter = 0;  /* DEC scan-line per-char jitter (0=off, 1-100=ragged lengths) */
+    int decDouble = -1;
+    int scanScale = -1;  /* -1 = keep retrocore compiled golden default */
+    int scanDash = -1;
+    int scanAlign = -1;
     int cellWidth = 0;   /* cell width px override (0=auto=8; >0 stretches glyphs/dashes) */
     int cellHeight = 0;  /* cell height px override (0=auto=16; >0 stretches glyphs taller) */
     const char* outPath = NULL;
@@ -167,7 +166,6 @@ int main(int argc, char** argv) {
         else if (!strcmp(argv[i], "--scan-scale") && i + 1 < argc) scanScale = atoi(argv[++i]);
         else if (!strcmp(argv[i], "--scan-dash") && i + 1 < argc) scanDash = atoi(argv[++i]);
         else if (!strcmp(argv[i], "--scan-align") && i + 1 < argc) scanAlign = atoi(argv[++i]);
-        else if (!strcmp(argv[i], "--scan-jitter") && i + 1 < argc) scanJitter = atoi(argv[++i]);
         else if (!strcmp(argv[i], "--cell-width") && i + 1 < argc) cellWidth = atoi(argv[++i]);
         else if (!strcmp(argv[i], "--cell-height") && i + 1 < argc) cellHeight = atoi(argv[++i]);
     }
@@ -179,11 +177,10 @@ int main(int argc, char** argv) {
         return 1;
     }
 
-    retro_set_dec_double(ctx, decDouble);
-    retro_set_scan_line_scale(ctx, scanScale);
-    retro_set_scan_line_dash(ctx, scanDash);
-    retro_set_scan_line_align(ctx, scanAlign);
-    retro_set_scan_line_jitter(ctx, scanJitter);
+    if (decDouble >= 0) retro_set_dec_double(ctx, decDouble);
+    if (scanScale >= 0) retro_set_scan_line_scale(ctx, scanScale);
+    if (scanDash >= 0) retro_set_scan_line_dash(ctx, scanDash);
+    if (scanAlign >= 0) retro_set_scan_line_align(ctx, scanAlign);
     if (cellWidth > 0) retro_set_cell_width(ctx, cellWidth);
     if (cellHeight > 0) retro_set_cell_height(ctx, cellHeight);
 

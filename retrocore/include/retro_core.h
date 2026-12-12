@@ -182,31 +182,23 @@ void retro_set_dec_double(RetroContext* ctx, int enable);
 /* Returns non-zero if true DEC double rendering is enabled. */
 int retro_get_dec_double(const RetroContext* ctx);
 
-/* DEC horizontal scan-line thickness (aesthetics knob, default 2px). Controls
-   how many pixels tall the U+23BA-23BD / U+2500 bands are drawn. 1 = hairline,
-   2 = normal (faithful to a real terminal font), 4 = thick, 8 = very thick.
+/* DEC horizontal scan-line thickness (aesthetics knob, default 1px at 8x16).
+   Controls how many pixels tall the U+23BA-23BD / U+2500 bands are drawn.
+   1 = crisp terminal hairline, 2 = bold, 4 = thick, 8 = very thick.
    Purely visual -- does not change the grid. Values are clamped to 1..8. */
 void retro_set_scan_line_scale(RetroContext* ctx, int scale);
 int retro_get_scan_line_scale(const RetroContext* ctx);
 
-/* DEC scan-line dash length as a percent of the cell width, centred. 100
-   (default) = full cell width, so horizontally-adjacent scan-line chars connect
-   into a solid line. A smaller value (e.g. 45) draws a shorter centred dash,
-   leaving gaps between neighbours -- the DASHED look a Linux terminal's font
-   gives these characters (measured ~44% duty cycle). Purely cosmetic. */
+/* DEC scan-line dash length as a percent of the cell width for U+23BA-23BD
+   (default 45, matching Windows Terminal's ~5px/11px dash). U+2500 is always
+   drawn 100% full width to connect seamlessly. Set 100 for solid CRT lines. */
 void retro_set_scan_line_dash(RetroContext* ctx, int pct);
 int retro_get_scan_line_dash(const RetroContext* ctx);
 
-/* Horizontal alignment of the DEC scan-line dash inside its cell.
-   0 = centred (default), 1 = flush-left (Linux-terminal look). Cosmetic. */
+/* Horizontal alignment of U+23BA-23BD dashes inside the cell.
+   1 = flush-left (default, matches Windows Terminal), 0 = centred. */
 void retro_set_scan_line_align(RetroContext* ctx, int mode);
 int retro_get_scan_line_align(const RetroContext* ctx);
-
-/* Per-character jitter of the DEC scan-line dash length/offset (0=off,
-   1-100). Deterministic per grid position (stable across frames), mimics
-   the ragged uneven dash lengths of a real terminal font. Cosmetic. */
-void retro_set_scan_line_jitter(RetroContext* ctx, int pct);
-int retro_get_scan_line_jitter(const RetroContext* ctx);
 
 #ifdef __cplusplus
 }
