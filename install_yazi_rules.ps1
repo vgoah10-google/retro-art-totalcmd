@@ -1,81 +1,113 @@
-# install_yazi_rules.ps1 - Merge retro-art previewer rules into yazi.toml.
+# install_yazi_rules.ps1 - Merge/upgrade retro-art rules in yazi.toml (Yazi 26.x).
 #
-# Usage: powershell -NoProfile -File install_yazi_rules.ps1 -Toml <path>
+# Usage: powershell -NoProfile -ExecutionPolicy Bypass -File install_yazi_rules.ps1 -Toml <path>
 #
-# Merges the retro-art previewers into the existing [plugin].prepend_previewers
-# array (inserting before its closing bracket) so we never create a duplicate
-# [plugin] table (which TOML forbids). If [plugin] is absent, appends one.
+# Updates [plugin].prepend_previewers and [plugin].prepend_preloaders with the
+# current Yazi 26.x `url =` glob covering all RetroArtCore formats. Any legacy
+# `run = "retro-art"` entries (including deprecated `name =` rules) are replaced
+# in-place without creating duplicate [plugin] tables or UTF-8 BOMs.
 param([Parameter(Mandatory=$true)][string]$Toml)
 
-$rules = @(
-  '  { name = "*.nfo", run = "retro-art" },'
-  '  { name = "*.ans", run = "retro-art" },'
-  '  { name = "*.xb",  run = "retro-art" },'
-  '  { name = "*.rip", run = "retro-art" },'
-  '  { name = "*.cast",run = "retro-art" },'
-)
+$ErrorActionPreference = 'Stop'
 
-if (-not (Test-Path $Toml)) {
-  Write-Error "yazi.toml not found: $Toml"
-  exit 1
-}
+$rule = '  { url = "*.{nfo,NFO,diz,DIZ,ans,ANS,xb,XB,xbin,XBIN,rip,RIP,cast,CAST,vt,VT,dur,DUR,large,LARGE}", run = "retro-art" },'
 
-$text = Get-Content -LiteralPath $Toml -Raw
-if ($text -match 'retro-art') {
-  Write-Output "already-configured"
+if (-not (Test-Path -LiteralPath $Toml)) {
+  $dir = Split-Path -Parent $Toml
+  if ($dir -and -not (Test-Path -LiteralPath $dir)) {
+    New-Item -ItemType Directory -Path $dir -Force | Out-Null
+  }
+  $fresh = @(
+    '# yazi.toml',
+    '[plugin]',
+    'prepend_preloaders = [',
+    $rule,
+    ']',
+    'prepend_previewers = [',
+    $rule,
+    ']'
+  )
+  [System.IO.File]::WriteAllLines($Toml, $fresh, (New-Object System.Text.UTF8Encoding($false)))
+  Write-Output "created"
   exit 0
 }
 
-$lines = Get-Content -LiteralPath $Toml
-$out = New-Object System.Collections.Generic.List[string]
-
-# Find the [plugin] table start.
-$pluginIdx = -1
-for ($i = 0; $i -lt $lines.Count; $i++) {
-  if ($lines[$i] -match '^\s*\[plugin\]\s*$') { $pluginIdx = $i; break }
+$rawLines = [System.IO.File]::ReadAllLines($Toml)
+$lines = New-Object System.Collections.Generic.List[string]
+foreach ($l in $rawLines) {
+  # Strip any existing retro-art rule line so upgrades are idempotent.
+  if ($l -match 'run\s*=\s*"retro-art"') {
+    continue
+  }
+  $lines.Add($l)
 }
 
-if ($pluginIdx -ge 0) {
-  # Find the closing ']' of prepend_previewers after [plugin].
-  $insertAt = -1
-  for ($i = $pluginIdx + 1; $i -lt $lines.Count; $i++) {
-    if ($lines[$i] -match '^\s*prepend_previewers\s*=\s*\[\s*$') {
-      # find its matching ']'
-      for ($j = $i + 1; $j -lt $lines.Count; $j++) {
-        if ($lines[$j] -match '^\s*\]\s*$') { $insertAt = $j; break }
+function Find-SectionRange {
+  param([System.Collections.Generic.List[string]]$Arr, [string]$HeaderPattern)
+  $start = -1
+  for ($i = 0; $i -lt $Arr.Count; $i++) {
+    if ($Arr[$i] -match $HeaderPattern) { $start = $i; break }
+  }
+  if ($start -lt 0) { return @(-1, -1) }
+  $end = $Arr.Count
+  for ($i = $start + 1; $i -lt $Arr.Count; $i++) {
+    if ($Arr[$i] -match '^\s*\[[^\]]+\]\s*$') { $end = $i; break }
+  }
+  return @($start, $end)
+}
+
+function Upsert-PluginArrayRule {
+  param(
+    [System.Collections.Generic.List[string]]$Arr,
+    [string]$KeyName,
+    [string]$RuleLine
+  )
+  $range = Find-SectionRange -Arr $Arr -HeaderPattern '^\s*\[plugin\]\s*$'
+  $pStart = $range[0]
+  $pEnd = $range[1]
+  if ($pStart -lt 0) {
+    $Arr.Add('')
+    $Arr.Add('[plugin]')
+    $Arr.Add("$KeyName = [")
+    $Arr.Add($RuleLine)
+    $Arr.Add(']')
+    return
+  }
+
+  $arrStart = -1
+  $arrClose = -1
+  for ($i = $pStart + 1; $i -lt $pEnd; $i++) {
+    if ($Arr[$i] -match "^\s*$KeyName\s*=\s*\[\s*$") {
+      $arrStart = $i
+      for ($j = $i + 1; $j -lt $pEnd; $j++) {
+        if ($Arr[$j] -match '^\s*\]\s*$') { $arrClose = $j; break }
       }
       break
     }
   }
-  if ($insertAt -ge 0) {
-    # Insert rules right before the array's closing ']' (at $insertAt).
-    # The last existing element must end with a comma so the array stays
-    # well-formed: [a, b, <rules> ].
-    for ($i = 0; $i -lt $insertAt; $i++) { $out.Add($lines[$i]) }
-    if ($out.Count -gt 0 -and $out[$out.Count - 1] -notmatch ',\s*$' -and $out[$out.Count - 1] -notmatch '^\s*$') {
-      $out[$out.Count - 1] = $out[$out.Count - 1] + ','
+
+  if ($arrClose -ge 0) {
+    # Ensure previous non-empty, non-comment item inside array ends with comma.
+    for ($k = $arrClose - 1; $k -gt $arrStart; $k--) {
+      $trimmed = $Arr[$k].Trim()
+      if ($trimmed -eq '' -or $trimmed.StartsWith('#')) { continue }
+      if ($trimmed -notmatch ',\s*$') {
+        $Arr[$k] = $Arr[$k] + ','
+      }
+      break
     }
-    foreach ($r in $rules) { $out.Add($r) }
-    for ($i = $insertAt; $i -lt $lines.Count; $i++) { $out.Add($lines[$i]) }
+    $Arr.Insert($arrClose, $RuleLine)
   } else {
-    # [plugin] exists but no prepend_previewers; add the key under it.
-    for ($i = 0; $i -le $pluginIdx; $i++) { $out.Add($lines[$i]) }
-    $out.Add('')
-    $out.Add('prepend_previewers = [')
-    foreach ($r in $rules) { $out.Add($r) }
-    $out.Add(']')
-    for ($i = $pluginIdx + 1; $i -lt $lines.Count; $i++) { $out.Add($lines[$i]) }
+    $insertPos = $pStart + 1
+    $Arr.Insert($insertPos, "$KeyName = [")
+    $Arr.Insert($insertPos + 1, $RuleLine)
+    $Arr.Insert($insertPos + 2, ']')
   }
-} else {
-  # No [plugin] table at all; append a new one.
-  foreach ($l in $lines) { $out.Add($l) }
-  $out.Add('')
-  $out.Add('[plugin]')
-  $out.Add('prepend_previewers = [')
-  foreach ($r in $rules) { $out.Add($r) }
-  $out.Add(']')
 }
 
-Set-Content -LiteralPath $Toml -Value $out -Encoding UTF8
-Write-Output "appended"
+Upsert-PluginArrayRule -Arr $lines -KeyName 'prepend_previewers' -RuleLine $rule
+Upsert-PluginArrayRule -Arr $lines -KeyName 'prepend_preloaders' -RuleLine $rule
+
+[System.IO.File]::WriteAllLines($Toml, $lines, (New-Object System.Text.UTF8Encoding($false)))
+Write-Output "configured"
 exit 0
