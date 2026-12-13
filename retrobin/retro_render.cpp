@@ -1,17 +1,8 @@
-/* retro_render.cpp - CLI renderer for the Yazi plugin.
+/* retro_render.cpp - CLI renderer for the Yazi plugin and command-line tools.
  *
- * Usage:
- *   retro_render <file> [options]
- *     --width N          target output width in pixels (scales to fit)
- *     --crop-y N         crop top offset in raster pixels
- *     --crop-h N         crop height in raster pixels
- *     --out <file.png>   write PNG (requires a PNG encoder; falls back to PPM)
- *     --mode text        write UTF-8 + ANSI text to stdout
- *     --skip N --lines M text window (rows)
- *     --time T           for animations: seek to T seconds then render
- *     --probe            print metadata to stdout as KEY=VALUE
+ * Run `retro_render --help` for full feature list, options, and examples.
  *
- * PNG output uses a tiny built-in encoder (zlib via a minimal deflate) so
+ * PNG output uses a tiny built-in encoder (zlib stored-deflate) so
  * the binary stays single-file with no external deps.
  */
 #include "retro_core.h"
@@ -20,6 +11,106 @@
 #include <cstdlib>
 #include <string>
 #include <vector>
+
+#define RR_STR2(x) #x
+#define RR_STR(x)  RR_STR2(x)
+#ifndef RETRO_VER_STR
+#  define RETRO_VER_STR 1.6.0
+#endif
+#define RR_VERSION RR_STR(RETRO_VER_STR)
+
+static void print_help(FILE* out) {
+    fprintf(out,
+        "retro_render %s - RetroArtCore CLI Renderer (Yazi & standalone)\n"
+        "\n"
+        "FEATURES\n"
+        "  - Unified C/C++ engine rendering retro text, ANSI, and vector art to\n"
+        "    32-bit RGBA PNG (built-in zero-dependency encoder), PPM, or ANSI text.\n"
+        "  - Supported formats:\n"
+        "      .nfo / .diz   CP437 static text art (SAUCE width-aware)\n"
+        "      .ans          ANSI X3.64 static art & SAUCE FileType=2 ANSImation\n"
+        "      .xb / .xbin   XBin binary snapshots (custom palette/font, RLE)\n"
+        "      .rip          Self-contained RIPscrip v1.54+ vector engine (640x400 EGA,\n"
+        "                    Borland .CHR fonts, 115.2 kbps replay & frame seeking)\n"
+        "      .vt / .large  VT100 terminal animations (G0/G1 SO/SI, DECSTBM, scan-lines)\n"
+        "      .cast         asciicast v2 NDJSON recordings\n"
+        "      .dur          Durdraw multi-frame gzip JSON animations\n"
+        "\n"
+        "USAGE\n"
+        "  retro_render <file> [OPTIONS]\n"
+        "  retro_render --help | -h | --version | -V\n"
+        "\n"
+        "OUTPUT OPTIONS\n"
+        "  --out <file.png>      Write rendered RGBA image as PNG (default: PPM to stdout)\n"
+        "  --mode text           Export UTF-8 + ANSI SGR text to stdout instead of image\n"
+        "  --skip <N>            Text mode: skip first N rows (default: 0)\n"
+        "  --lines <M>           Text mode: emit at most M rows (0 = all)\n"
+        "  --probe               Print document metadata (KEY=VALUE) and exit\n"
+        "\n"
+        "GEOMETRY & CROP OPTIONS\n"
+        "  --width <N>           Scale output image width to N pixels (preserves aspect)\n"
+        "  --crop-y <N>          Crop starting at raster Y offset N pixels (default: 0)\n"
+        "  --crop-h <N>          Crop height to N raster pixels (0 = to bottom)\n"
+        "\n"
+        "ANIMATION & PLAYBACK OPTIONS\n"
+        "  --preview             Smart preview mode: pick a visible representative frame\n"
+        "                        for animated .vt/.cast/.ans/.dur/.rip (ideal for Yazi)\n"
+        "  --percent <0.0..1.0>  Seek animated stream directly to fractional position\n"
+        "  --time <T>            For frame-based formats (.dur/.rip/0x1A .ans): seek to\n"
+        "                        frame index T; for raw .vt/.cast: advance T seconds\n"
+        "  --advance <N>         Advance playback by N additional 100 ms ticks\n"
+        "  --baud <BPS>          Override virtual serial baud rate (300..921600 bps;\n"
+        "                        default: 14400 for VT/ANS, 115200 for RIP)\n"
+        "\n"
+        "VT100 / DEC RENDERING TUNING\n"
+        "  --dec-double          Enable true 2x DEC double-width/height rows (ESC # 3/4/6)\n"
+        "  --scan-scale <1..8>   DEC scan-line thickness in px (compiled default: 1)\n"
+        "  --scan-dash <5..100>  DEC U+23BA-23BD dash width %% (compiled default: 45)\n"
+        "  --scan-align <0|1>    Dash alignment: 1=flush-left (default), 0=centred\n"
+        "  --cell-width <N>      Override character cell width in px (0 = native 8)\n"
+        "  --cell-height <N>     Override character cell height in px (0 = native 16)\n"
+        "\n"
+        "GENERAL OPTIONS\n"
+        "  -h, --help            Print this help message and exit\n"
+        "  -V, --version         Print version information and exit\n"
+        "\n"
+        "EXAMPLES\n"
+        "  1. Render static NFO / ANS / XBin / RIP art to PNG:\n"
+        "       retro_render examples/BEAR.RIP --out bear.png\n"
+        "       retro_render examples/AYL-SWE.NFO --out nfo.png\n"
+        "\n"
+        "  2. Smart Yazi preview for any format (never blank on .vt/.cast/.ans):\n"
+        "       retro_render examples/dont-worry.vt --preview --out preview.png\n"
+        "\n"
+        "  3. Scrub RIPscrip or VT100 animation to 50%% or specific time:\n"
+        "       retro_render examples/BEAR.RIP --percent 0.5 --out bear_mid.png\n"
+        "       retro_render examples/xmas.vt --time 28.0 --out xmas_jingle.png\n"
+        "\n"
+        "  4. Render Durdraw animation frame 2:\n"
+        "       retro_render examples/test.dur --time 2 --out dur_f2.png\n"
+        "\n"
+        "  5. Crop a tall ANSI banner for scrolled viewport preview:\n"
+        "       retro_render examples/belinda.ans --crop-y 320 --crop-h 640 --out slice.png\n"
+        "\n"
+        "  6. Export ANSI text window or inspect file metadata:\n"
+        "       retro_render examples/test1.diz --mode text --skip 0 --lines 24\n"
+        "       retro_render examples/BEAR.RIP --probe\n",
+        RR_VERSION);
+}
+
+static bool raster_has_visible_content(const RetroContext* ctx) {
+    int W = retro_get_width(ctx), H = retro_get_height(ctx);
+    const uint8_t* px = retro_get_pixels(ctx);
+    if (!px || W <= 0 || H <= 0) return false;
+    uint8_t b0 = px[0], g0 = px[1], r0 = px[2];
+    size_t total = (size_t)W * H;
+    size_t step = total > 4096 ? total / 4096 : 1;
+    for (size_t i = 0; i < total; i += step) {
+        if (px[i * 4 + 0] != b0 || px[i * 4 + 1] != g0 || px[i * 4 + 2] != r0)
+            return true;
+    }
+    return false;
+}
 
 /* ------------------------------------------------------------------ */
 /* Minimal PNG encoder (8-bit RGBA, no interlace, stored-deflate)      */
@@ -135,15 +226,27 @@ static int write_png(const char* path, const uint8_t* rgba, int w, int h) {
 /* ------------------------------------------------------------------ */
 int main(int argc, char** argv) {
     setbuf(stderr, NULL);
+    for (int i = 1; i < argc; i++) {
+        if (!strcmp(argv[i], "--help") || !strcmp(argv[i], "-h")) {
+            print_help(stdout);
+            return 0;
+        }
+        if (!strcmp(argv[i], "--version") || !strcmp(argv[i], "-V")) {
+            printf("retro_render %s\n", RR_VERSION);
+            return 0;
+        }
+    }
     if (argc < 2) {
-        fprintf(stderr, "usage: retro_render <file> [--width N] [--crop-y N] [--crop-h N] [--out f.png] [--mode text] [--skip N --lines M] [--time T] [--probe]\n");
+        print_help(stderr);
         return 1;
     }
 
     int outW = 0, cropY = 0, cropH = 0, skip = 0, lines = 0;
     double timeSec = -1.0;
+    double percentArg = -1.0;
+    int baudArg = 0;
     int advanceTicks = 0;
-    bool modeText = false, probe = false;
+    bool modeText = false, probe = false, previewMode = false;
     int decDouble = -1;
     int scanScale = -1;  /* -1 = keep retrocore compiled golden default */
     int scanDash = -1;
@@ -160,6 +263,9 @@ int main(int argc, char** argv) {
         else if (!strcmp(argv[i], "--skip") && i + 1 < argc) skip = atoi(argv[++i]);
         else if (!strcmp(argv[i], "--lines") && i + 1 < argc) lines = atoi(argv[++i]);
         else if (!strcmp(argv[i], "--time") && i + 1 < argc) timeSec = atof(argv[++i]);
+        else if (!strcmp(argv[i], "--percent") && i + 1 < argc) percentArg = atof(argv[++i]);
+        else if (!strcmp(argv[i], "--baud") && i + 1 < argc) baudArg = atoi(argv[++i]);
+        else if (!strcmp(argv[i], "--preview")) previewMode = true;
         else if (!strcmp(argv[i], "--advance") && i + 1 < argc) advanceTicks = atoi(argv[++i]);
         else if (!strcmp(argv[i], "--probe")) probe = true;
         else if (!strcmp(argv[i], "--dec-double")) decDouble = 1;
@@ -183,18 +289,43 @@ int main(int argc, char** argv) {
     if (scanAlign >= 0) retro_set_scan_line_align(ctx, scanAlign);
     if (cellWidth > 0) retro_set_cell_width(ctx, cellWidth);
     if (cellHeight > 0) retro_set_cell_height(ctx, cellHeight);
+    if (baudArg > 0) retro_set_baud_rate(ctx, baudArg);
 
-    if (timeSec >= 0 && retro_is_animated(ctx)) {
+    if (percentArg >= 0.0 && retro_is_animated(ctx)) {
+        retro_seek_percent(ctx, percentArg);
+    } else if (timeSec >= 0 && retro_is_animated(ctx)) {
         int frames = retro_get_frame_count(ctx);
         if (frames > 0) {
-            /* Has explicit 0x1A frame separators: seek by frame. */
+            /* Has explicit frame markers (Durdraw / RIP / 0x1A .ans): seek by frame. */
             retro_seek_frame(ctx, (int)timeSec);
         } else {
-            /* Raw VT stream (no frame markers): feed ticks up to timeSec.
-               (Previously scaled by a hard-coded /60 duration, which missed
-               content — e.g. the bullet trail — that appears at a different
-               point in the stream than timeSec/60.) */
+            /* Raw VT/CAST stream: feed ticks up to timeSec. */
             for (double t = 0; t < timeSec; t += 0.1) retro_tick(ctx, 0.1);
+        }
+    } else if (previewMode && retro_is_animated(ctx)) {
+        /* Smart preview: RIP already loads at 100% (final frame); framed
+           animations (.dur / 0x1A .ans) seek to frame 0; raw VT/CAST streams
+           probe representative positions so previews are never blank. */
+        if (retro_get_format(ctx) != RETRO_FMT_RIP) {
+            int frames = retro_get_frame_count(ctx);
+            if (frames > 0) {
+                retro_seek_frame(ctx, 0);
+                if (!raster_has_visible_content(ctx) && frames > 1) {
+                    int candidates[] = { frames / 2, 1, frames - 1 };
+                    for (int f : candidates) {
+                        if (f >= 0 && f < frames) {
+                            retro_seek_frame(ctx, f);
+                            if (raster_has_visible_content(ctx)) break;
+                        }
+                    }
+                }
+            } else {
+                static const double probes[] = {0.85, 0.50, 0.25, 0.10, 0.99};
+                for (double p : probes) {
+                    retro_seek_percent(ctx, p);
+                    if (raster_has_visible_content(ctx)) break;
+                }
+            }
         }
     }
     for (int i = 0; i < advanceTicks; i++) {
@@ -202,12 +333,13 @@ int main(int argc, char** argv) {
     }
 
     if (probe) {
-        printf("cols=%d\nrows=%d\nwidth=%d\nheight=%d\nanimated=%d\nice=%d\nfont_w=%d\nfont_h=%d\nframes=%d\n",
+        printf("format=%d\ncols=%d\nrows=%d\nwidth=%d\nheight=%d\nanimated=%d\nice=%d\nfont_w=%d\nfont_h=%d\nframes=%d\nbaud=%d\n",
+               retro_get_format(ctx),
                retro_get_cols(ctx), retro_get_rows(ctx),
                retro_get_width(ctx), retro_get_height(ctx),
                retro_is_animated(ctx), retro_is_ice_colors(ctx),
                retro_get_font_width(ctx), retro_get_font_height(ctx),
-               retro_get_frame_count(ctx));
+               retro_get_frame_count(ctx), retro_get_baud_rate(ctx));
         retro_destroy(ctx);
         return 0;
     }

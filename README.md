@@ -47,32 +47,40 @@ retrocore/              Shared engine (static lib, C ABI)
   src/retro_rip_fonts.h Embedded Borland .CHR vector fonts
 docs/CHANGELOG.md       Release changelog (v1.0.0 .. v1.6.0)
 docs/RIP_playback_design.md  RIPscrip baud-rate playback & frame-seek design + test report
-  build.bat             Builds retrocore.lib + retro_probe.exe
+  build.bat             Windows: builds retrocore.lib + retro_probe.exe
+  build.sh              Linux/macOS: builds libretrocore.a + retro_probe
 retroview/              Total Commander Lister plugin
   retroview.c           WLX v2.13 implementation, DIB + StretchBlt, zoom/pan
   retroview.def         Exported WLX symbols
   build.bat             Builds RetroArtView.wlx64
-retrobin/               Yazi plugin (cross-platform)
-  retro_render.cpp      CLI: renders any format to PNG / ANSI text
-  retro-art.yazi/init.lua  Yazi preview plugin
+retrobin/               Yazi plugin & CLI tools (cross-platform)
+  retro_render.cpp      CLI: renders any format to PNG / ANSI text (`--help` for full docs)
+  retro-art.yazi/
+    main.lua            Yazi 25.x / 26.x previewer & preloader plugin
+    init.lua            Compatibility shim for older Yazi releases
+  yazi_pkg/             Self-contained release package scripts (install/status/uninstall)
+  test_yazi_plugin.py   Cross-platform 5-suite (82-case) Yazi & CLI test framework
+  test_yazi_lua.lua     Headless LuaJIT Yazi runtime harness
   build.bat             Windows: builds retro_render.exe
-  build.sh              Linux/macOS: builds retro_render (ELF)
+  build.sh              Linux/macOS: builds retrocore + retro_render (ELF)
 ```
 
-## Auto-install scripts
+## Packaging & install scripts
 
 | Script | Platform | Purpose |
 |--------|----------|---------|
 | `install_tc.bat` | Windows | Build `retroview` + package `dist/RetroArtView-<ver>.zip` auto-install package |
-| `install_yazi.bat` | Windows | Build + install `retro_render.exe`, copy plugin, configure `yazi.toml` |
-| `install_yazi.sh` | Linux/macOS | Build + install `retro_render`, copy plugin, configure `yazi.toml` |
+| `package_yazi.bat` | Windows | Build core/CLI + package standalone `dist/retro-art-yazi-<ver>-win-x64.zip` |
+| `package_yazi.sh` | Linux/macOS | Build core/CLI + package standalone `dist/retro-art-yazi-<ver>-<os>-<arch>.tar.gz` |
+| `install_yazi.bat` | Windows | One-shot build, package, and install Yazi plugin + CLI binaries |
+| `install_yazi.sh` | Linux/macOS | One-shot build, package, and install Yazi plugin + CLI binaries |
 | `install_tc.sh` | Linux/macOS | Note: TC is Windows-only (no-op) |
-| `install_yazi_rules.ps1` | Windows | Helper: merge previewer rules into `yazi.toml` (avoids duplicate `[plugin]`) |
 | `make_tc_install.ps1` | Windows | Helper: write `pluginst.inf` (UTF-16 LE) + zip the TC auto-install package |
 
-Both Yazi installers merge the previewer rules into an existing `[plugin]`
-table (never creating a duplicate, which TOML forbids) and can be re-run
-safely (they detect an existing `retro-art` entry and skip).
+Both Yazi release managers merge `prepend_previewers` and `prepend_preloaders`
+into an existing `[plugin]` table (never creating a duplicate, which TOML
+forbids), strip any legacy `run = "retro-art"` rules on upgrade, and write
+UTF-8 without BOM.
 
 ## Build
 
@@ -102,11 +110,12 @@ cd retrobin && ./build.sh        → build/retro_render (ELF)
 `build.sh` compiles the core + CLI together with `-std=c++17`, no external
 libraries. Set `CXX` to pick a compiler (`CXX=g++ ./build.sh`).
 
-### One-shot installers
+### One-shot packaging & install
 
 - Windows Total Commander: `install_tc.bat` → `dist/RetroArtView-<ver>.zip`
-- Windows Yazi: `install_yazi.bat`
-- Linux Yazi: `./install_yazi.sh`
+- Windows Yazi release package: `package_yazi.bat` → `dist/retro-art-yazi-<ver>-win-x64.zip`
+- Linux/macOS Yazi release package: `./package_yazi.sh` → `dist/retro-art-yazi-<ver>-<os>-<arch>.tar.gz`
+- Dev one-shot build + install: `install_yazi.bat` (Windows) / `./install_yazi.sh` (Linux/macOS)
 
 ## Install
 
@@ -172,22 +181,67 @@ Toggling fit returns to a true **1:1 (100%)** view, and the last fit/1:1
 choice is remembered in the plugin ini for the next window. Animation canvases
 are locked to their final size so the viewport does not resize mid-playback.
 
-### Yazi
+### Yazi (v25.x / v26.x)
 
-1. Copy `retrobin\retro-art.yazi` to `~/.config/yazi/plugins/`.
-2. Put `retro_render.exe` on your `PATH` (or edit `RETRO_RENDER` in `init.lua`).
-3. Register the previewer in `~/.config/yazi/yazi.toml`:
+#### 1. Build a self-contained release package (optional)
 
-   ```toml
-   [plugin]
-   prepend_previewers = [
-     { name = "*.nfo", run = "retro-art" },
-     { name = "*.ans", run = "retro-art" },
-     { name = "*.xb",  run = "retro-art" },
-     { name = "*.rip", run = "retro-art" },
-     { name = "*.cast",run = "retro-art" },
-   ]
-   ```
+- **Windows:** run `package_yazi.bat` → produces `dist/retro-art-yazi-<ver>-win-x64.zip`
+- **Linux / macOS:** run `./package_yazi.sh` → produces `dist/retro-art-yazi-<ver>-<os>-<arch>.tar.gz`
+
+Each release archive is completely self-contained (`bin/retro_render`,
+`bin/retro_probe`, `plugin/retro-art.yazi/{main.lua,init.lua,VERSION}`,
+offline test `samples/`, and `install` / `status` / `uninstall` scripts).
+
+#### 2. Install, check status/test, and uninstall from the release package
+
+**Windows** (extract `retro-art-yazi-<ver>-win-x64.zip` and run inside the extracted folder):
+```bat
+install.bat                  :: Install CLI binaries, plugin, and yazi.toml rules
+install.bat --init           :: Same, auto-creating %APPDATA%\yazi\config if missing
+status.bat                   :: Print version, check config, and run live PNG self-test
+uninstall.bat                :: Cleanly remove plugin, yazi.toml rules, and CLI binaries
+```
+
+**Linux / macOS** (extract `retro-art-yazi-<ver>-<os>-<arch>.tar.gz` and run inside the extracted folder):
+```bash
+tar -xzf retro-art-yazi-<ver>-linux-x86_64.tar.gz
+cd retro-art-yazi-<ver>-linux-x86_64
+./install.sh                 # Install CLI binaries, plugin, and yazi.toml rules
+./install.sh --init          # Same, auto-creating ~/.config/yazi if missing
+./status.sh                  # Print version, check config, and run live PNG self-test
+./uninstall.sh               # Cleanly remove plugin, yazi.toml rules, and CLI binaries
+```
+
+> **Missing Yazi config directory:** If the default Yazi config directory
+> (`%APPDATA%\yazi\config` on Windows, `~/.config/yazi` on Linux/macOS) does
+> not exist, `install` exits cleanly with code `2` and prints clear hints:
+> initialize Yazi once, re-run with `--init`, or specify a custom directory via
+> `--yazi-dir <path>` (or environment variable `YAZI_CONFIG_HOME`). You can
+> also override the binary install path with `--bin-dir <path>`.
+
+#### 3. Manual configuration reference (`yazi.toml`)
+
+```toml
+[plugin]
+prepend_preloaders = [
+  { url = "*.{nfo,NFO,diz,DIZ,ans,ANS,xb,XB,xbin,XBIN,rip,RIP,cast,CAST,vt,VT,dur,DUR,large,LARGE}", run = "retro-art" },
+]
+prepend_previewers = [
+  { url = "*.{nfo,NFO,diz,DIZ,ans,ANS,xb,XB,xbin,XBIN,rip,RIP,cast,CAST,vt,VT,dur,DUR,large,LARGE}", run = "retro-art" },
+]
+```
+
+#### 4. CLI usage & `--help`
+
+Both CLI executables provide built-in documentation, parameter explanations,
+and concrete examples:
+
+```bash
+retro_render --help          # Full renderer features, options, and examples
+retro_render --version
+retro_probe  --help          # Metadata & diagnostic inspector options
+retro_probe  --version
+```
 
 ## Core API (retrocore/include/retro_core.h)
 
@@ -215,9 +269,20 @@ size_t retro_export_text(const RetroContext*, char* out, size_t cap,
 
 ## Testing
 
-`retrocore\build\retro_probe.exe <file> [--text] [--out f.ppm]` (Windows) or
-`retrobin\build\retro_render <file> --probe` (Linux) dumps metadata and can
-render to PPM/PNG for inspection. Example outputs in `examples/`.
+- **Yazi plugin, CLI & release package test framework (Windows & Linux, 82 cases):**
+  ```bash
+  python3 retrobin/test_yazi_plugin.py
+  ```
+  Covers CLI `--help`/`--version` & options, local Yazi installation, real
+  LuaJIT `main.lua` execution (`preload`/`peek`/`seek`/cache invalidation),
+  all 10 supported formats across every file in `examples/` + `.xbin`/`.cast`,
+  and the full release-package lifecycle (extract, missing-dir hint,
+  `install --init`, idempotent upgrade, `status` self-test, `uninstall`).
+  See `docs/Yazi_插件测试框架与全格式验证报告.md` for full test tables and results.
+- **Quick CLI inspection:**
+  `retrocore\build\retro_probe.exe <file> [--text] [--out f.ppm]` (Windows) or
+  `retrobin/build/retro_render <file> --probe` (Linux) dumps metadata and can
+  render to PPM/PNG for inspection. Example outputs in `examples/`.
 
 ### Rendering regression standard (golden master)
 

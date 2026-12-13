@@ -9,6 +9,7 @@
 #include "retro_internal.h"
 #include "retro_font.h"
 #include "retro_dur.h"
+#include "retro_json.h"
 
 #include <cstring>
 #include <cstdio>
@@ -178,6 +179,17 @@ RetroKind retro_sniff(const uint8_t* data, size_t len) {
     }
     if (data[0] == '[' || (len >= 4 && data[0] == ' ' && data[1] == '{'))
         return RetroKind::Cast;
+    /* asciicast v2 NDJSON header: starts with '{"version":' (optional whitespace). */
+    {
+        size_t i = 0;
+        while (i < len && (data[i] == ' ' || data[i] == '\t' || data[i] == '\r' || data[i] == '\n')) i++;
+        if (i < len && data[i] == '{') {
+            size_t scan = (len - i < 256) ? (len - i) : 256;
+            std::string hdr((const char*)(data + i), scan);
+            if (hdr.find("\"version\"") != std::string::npos)
+                return RetroKind::Cast;
+        }
+    }
     return RetroKind::Ans; /* ANS / NFO both go through the ANSI state machine */
 }
 
@@ -387,25 +399,78 @@ static int parse_rip(RetroContext* c, const uint8_t* data, size_t len) {
 /* CAST (asciicast v2) parser                                          */
 /* ------------------------------------------------------------------ */
 static int parse_cast(RetroContext* c, const uint8_t* data, size_t len) {
-    /* Minimal asciicast: read the JSON header line for cols/rows, then
-       accumulate the "o" payloads into the stream with their timestamps. */
-    (void)len;
-    /* Treat the whole file as one payload stream; the header is skipped by
-       finding the first newline and the stream feeds the ANSI emulator. */
-    size_t nl = 0;
-    while (nl < len && data[nl] != '\n') nl++;
-    size_t body = nl + 1;
-    c->stream.assign(data + body, data + len);
-    c->streamPos = 0;
-    c->cols = 80;
-    c->rows = 25;
+    /* Parse asciicast v2 NDJSON:
+       Line 1: JSON header object {"version": 2, "width": 80, "height": 24, ...}
+       Lines 2+: JSON event arrays [time, "o", "<ANSI/terminal output>"] */
+    int cols = 80, rows = 24;
+    double maxT = 0.0;
+    c->stream.clear();
+    c->vtSnapshots.clear();
+    c->vtSnapshotsBuilt = false;
+
+    size_t pos = 0;
+    bool firstLine = true;
+    while (pos < len) {
+        size_t end = pos;
+        while (end < len && data[end] != '\n') end++;
+        size_t lineLen = end - pos;
+        if (lineLen > 0 && data[pos + lineLen - 1] == '\r') lineLen--;
+        std::string line((const char*)(data + pos), lineLen);
+        pos = (end < len) ? (end + 1) : len;
+
+        /* Skip blank lines. */
+        size_t ns = line.find_first_not_of(" \t");
+        if (ns == std::string::npos) continue;
+
+        Json j;
+        if (!json_parse(line, j)) {
+            firstLine = false;
+            continue;
+        }
+        if (firstLine && j.isObj()) {
+            firstLine = false;
+            if (const Json* w = j.get("width")) {
+                int wv = (int)w->asNum(80);
+                if (wv >= 1 && wv <= 4096) cols = wv;
+            }
+            if (const Json* h = j.get("height")) {
+                int hv = (int)h->asNum(24);
+                if (hv >= 1 && hv <= 512) rows = hv;
+            }
+            continue;
+        }
+        firstLine = false;
+        if (j.isArr() && j.size() >= 3 &&
+            j.arr[1].type == Json::JStr && j.arr[1].asStr() == "o" &&
+            j.arr[2].type == Json::JStr) {
+            double t = j.arr[0].asNum(0.0);
+            if (t > maxT) maxT = t;
+            const std::string& payload = j.arr[2].asStr();
+            c->stream.insert(c->stream.end(), payload.begin(), payload.end());
+        }
+    }
+
+    init_palette(c);
+    c->animDefFg = 7;
+    c->palette[7] = {0xCC, 0xCC, 0xCC};
+    c->cols = cols;
+    c->rows = rows;
+    c->fixedCols = cols;
+    c->fixedRows = rows;
+    c->isFixedScreen = true;
     c->fontW = 8; c->fontH = 16;
-    c->grid.clear();
+    c->streamPos = 0;
+    c->streamByteFrac = 0.0;
+    c->streamDur = maxT;
+    c->grid.assign((size_t)cols * rows, RetroCell{32, c->animDefFg, 0, 0});
     c->term = RetroTerm();
     c->term.decDouble = c->decDouble ? 1 : 0;
+    c->term.defFg = c->animDefFg; c->term.defBg = 0;
+    c->term.fg = c->term.defFg; c->term.bg = c->term.defBg;
+    c->term.fixed = 1;
     c->animated = true;
-    c->streamDur = 0.0;
     c->kind = RetroKind::Cast;
+    c->format = RETRO_FMT_CAST;
     return 1;
 }
 
@@ -993,6 +1058,12 @@ int retro_load_file(RetroContext* c, const wchar_t* path, RetroFormat hint) {
                  (path[plen - 2] == L'u' || path[plen - 2] == L'U') &&
                  (path[plen - 1] == L'r' || path[plen - 1] == L'R'))
             hint = RETRO_FMT_DUR;
+        else if (plen >= 5 && (path[plen - 5] == L'.') &&
+                 (path[plen - 4] == L'c' || path[plen - 4] == L'C') &&
+                 (path[plen - 3] == L'a' || path[plen - 3] == L'A') &&
+                 (path[plen - 2] == L's' || path[plen - 2] == L'S') &&
+                 (path[plen - 1] == L't' || path[plen - 1] == L'T'))
+            hint = RETRO_FMT_CAST;
     }
     return retro_load_memory(c, buf.data(), buf.size(), hint);
 #else
@@ -1038,6 +1109,9 @@ static RetroFormat hint_from_path(const char* path, RetroFormat hint) {
         return RETRO_FMT_NFO;
     if (a1 == 'd' && a2 == 'u' && a3 == 'r' && dot[4] == '\0')
         return RETRO_FMT_DUR;
+    if (a1 == 'c' && a2 == 'a' && a3 == 's' &&
+        (char)tolower((unsigned char)dot[4]) == 't' && dot[5] == '\0')
+        return RETRO_FMT_CAST;
     return hint;
 }
 

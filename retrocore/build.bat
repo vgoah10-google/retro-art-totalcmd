@@ -26,7 +26,11 @@ cl /nologo /O2 /W3 /EHsc /std:c++17 /DUNICODE /D_UNICODE /D_CRT_SECURE_NO_WARNIN
 cl /nologo /O2 /W3 /EHsc /std:c++17 /DUNICODE /D_UNICODE /D_CRT_SECURE_NO_WARNINGS ^
    /c src\retro_rip.cpp /Fo:build\retro_rip.obj /Iinclude /Isrc || exit /b 1
 lib /nologo /out:build\retrocore.lib build\retro_core.obj build\retro_ansi.obj build\retro_gzip.obj build\retro_json.obj build\retro_dur.obj build\retro_rip.obj || exit /b 1
-cl /nologo /O2 /W3 /EHsc /std:c++17 /DUNICODE /D_UNICODE /D_CRT_SECURE_NO_WARNINGS ^
+set "VER=1.6.0"
+if exist "..\VERSION" (
+    for /f "usebackq delims=" %%v in ("..\VERSION") do set "VER=%%v"
+)
+cl /nologo /O2 /W3 /EHsc /std:c++17 /DUNICODE /D_UNICODE /D_CRT_SECURE_NO_WARNINGS /DRETRO_VER_STR=%VER% ^
    probe.cpp build\retrocore.lib /Fe:build\retro_probe.exe /Fo:build\probe.obj /Iinclude || exit /b 1
 echo.
 echo [OK] Built build\retrocore.lib and build\retro_probe.exe
