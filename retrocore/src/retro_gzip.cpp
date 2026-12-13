@@ -124,7 +124,7 @@ bool retro_gzip_inflate(const uint8_t* src, size_t srcLen, std::vector<uint8_t>&
         int bfinal = (int)br.bits(1);
         int btype = (int)br.bits(2);
         if (btype == 0) { /* stored */
-            br.bits((8 - br.bitcnt) & 7);
+            br.bits(br.bitcnt & 7);
             uint32_t len = br.bits(16), nlen = br.bits(16);
             if ((len ^ 0xFFFF) != nlen) return false;
             for (uint32_t i = 0; i < len; i++) {

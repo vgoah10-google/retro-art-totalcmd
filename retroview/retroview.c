@@ -1,6 +1,6 @@
 /* retroview.c - RetroArtView, a Total Commander Lister (WLX) plugin.
  *
- * Renders retro art files (NFO / ANS / XBin / RIP / CAST) as a zoomable
+ * Renders retro art files (NFO / DIZ / ANS / XBin / RIP / CAST / VT / DUR) as a zoomable
  * image using the shared RetroArtCore engine. The core produces a unified
  * BGRA pixel framebuffer; this plugin blits it to a Win32 window with
  * StretchBlt (HALFTONE when shrinking, COLORONCOLOR when enlarging to keep
@@ -54,7 +54,7 @@
 #define RAV_STR2(x)   #x
 #define RAV_STR(x)    RAV_STR2(x)
 #ifndef RAV_VER_STR
-#  define RAV_VER_STR 1.6.0
+#  define RAV_VER_STR 1.7.0
 #endif
 #define RAV_VERSION_A RAV_STR(RAV_VER_STR)
 
@@ -872,9 +872,9 @@ static void showAbout(HWND hwnd) {
     MultiByteToWideChar(CP_ACP, 0, RAV_VERSION_A, -1, verW, 32);
 #endif
     swprintf(msg, 512,
-        L"RetroArtView (retroart) %s\n\n"
+        L"RetroArtView (retroart) v%s\n\n"
         L"A Total Commander Lister plugin that renders retro text art:\n"
-        L"NFO \u00b7 ANS \u00b7 XBin \u00b7 RIP \u00b7 ASCii CAST \u00b7 VT \u00b7 DUR\n\n"
+        L"NFO \u00b7 DIZ \u00b7 ANS \u00b7 XBin \u00b7 RIP \u00b7 ASCii CAST \u00b7 VT \u00b7 DUR\n\n"
         L"Powered by the shared RetroArtCore engine.\n"
         L"\u00a9 SenseTime \u2014 released under the MIT License.",
         verW);
@@ -1240,7 +1240,7 @@ void __stdcall ListCloseWindow(HWND ListWin) {
 }
 
 void __stdcall ListGetDetectString(char* DetectString, int maxlen) {
-    const char* s = "EXT=\"NFO\" | EXT=\"ANS\" | EXT=\"XB\" | EXT=\"RIP\" | EXT=\"CAST\" | EXT=\"DIZ\" | EXT=\"VT\"";
+    const char* s = "EXT=\"NFO\" | EXT=\"ANS\" | EXT=\"XB\" | EXT=\"XBIN\" | EXT=\"RIP\" | EXT=\"CAST\" | EXT=\"DIZ\" | EXT=\"VT\" | EXT=\"DUR\" | EXT=\"LARGE\"";
     if (maxlen > 0) {
         strncpy(DetectString, s, (size_t)maxlen - 1);
         DetectString[maxlen - 1] = '\0';

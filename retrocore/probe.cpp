@@ -9,7 +9,7 @@
 #define RP_STR2(x) #x
 #define RP_STR(x)  RP_STR2(x)
 #ifndef RETRO_VER_STR
-#  define RETRO_VER_STR 1.6.0
+#  define RETRO_VER_STR 1.7.0
 #endif
 #define RP_VERSION RP_STR(RETRO_VER_STR)
 
