@@ -106,7 +106,7 @@ static uint32_t dec_graphics(uint8_t c) {
 static void put_cell(RetroTerm* t, std::vector<RetroCell>& grid,
                      int* cols, int* rows, int x, int y, uint32_t code) {
     uint8_t activeCharset = t->gl ? t->g1 : t->g0;
-    if (activeCharset == 1) code = dec_graphics(code);
+    if (activeCharset == 1 && code < 0x80) code = dec_graphics((uint8_t)code);
     if (x < 0 || y < 0) return;
     if (t->fixed) {
         /* Fixed VT screen: the canvas is a terminal viewport that scrolls;
@@ -163,6 +163,18 @@ static void apply_sgr(RetroTerm* t, const int* p, int np) {
             t->fg = (uint8_t)(idx | 8);
         } else if (v >= 100 && v <= 107) {
             t->bg = (uint8_t)(ansi_to_vga((uint8_t)(v - 100)) | 8);
+        } else if (v == 38 && k + 2 < np && p[k + 1] == 5) {
+            int n = p[k + 2];
+            if (n >= 0 && n < 8) t->fg = (uint8_t)ansi_to_vga((uint8_t)n);
+            else if (n >= 8 && n < 16) t->fg = (uint8_t)(ansi_to_vga((uint8_t)(n - 8)) | 8);
+            else if (n >= 16 && n <= 255) t->fg = (uint8_t)n;
+            k += 2;
+        } else if (v == 48 && k + 2 < np && p[k + 1] == 5) {
+            int n = p[k + 2];
+            if (n >= 0 && n < 8) t->bg = (uint8_t)ansi_to_vga((uint8_t)n);
+            else if (n >= 8 && n < 16) t->bg = (uint8_t)(ansi_to_vga((uint8_t)(n - 8)) | 8);
+            else if (n >= 16 && n <= 255) t->bg = (uint8_t)n;
+            k += 2;
         } else if (v == 39) {
             t->fg = t->defFg;
         } else if (v == 49) {
@@ -445,6 +457,37 @@ int retro_ansi_feed(RetroTerm* t, std::vector<RetroCell>& grid,
         if (b == 0x08) { if (t->cx > 0) t->cx--; i++; continue; }
         if (b == 0x09) { t->cx = (t->cx / 8 + 1) * 8; i++; continue; }
         if (b < 0x20) { i++; continue; }
+
+        if (t->utf8Mode && b >= 0x80) {
+            size_t seqLen = 0;
+            uint32_t cp = 0;
+            if ((b & 0xE0) == 0xC0)      seqLen = 2;
+            else if ((b & 0xF0) == 0xE0) seqLen = 3;
+            else if ((b & 0xF8) == 0xF0) seqLen = 4;
+            if (seqLen >= 2) {
+                if (i + seqLen > n) {
+                    t->pending.assign(p + i, p + n);
+                    break;
+                }
+                if (seqLen == 2) {
+                    cp = ((uint32_t)(b & 0x1F) << 6) | (p[i + 1] & 0x3F);
+                } else if (seqLen == 3) {
+                    cp = ((uint32_t)(b & 0x0F) << 12) |
+                         ((uint32_t)(p[i + 1] & 0x3F) << 6) |
+                         (p[i + 2] & 0x3F);
+                } else {
+                    cp = ((uint32_t)(b & 0x07) << 18) |
+                         ((uint32_t)(p[i + 1] & 0x3F) << 12) |
+                         ((uint32_t)(p[i + 2] & 0x3F) << 6) |
+                         (p[i + 3] & 0x3F);
+                }
+                uint32_t code = retro_unicode_to_cell_code(cp);
+                put_cell(t, grid, gridCols, gridRows, t->cx, t->cy, code);
+                t->cx++;
+                i += seqLen;
+                continue;
+            }
+        }
 
         put_cell(t, grid, gridCols, gridRows, t->cx, t->cy, b);
         /* Always advance 1 cell, matching theattyr/vt100 (which advances by

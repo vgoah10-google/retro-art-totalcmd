@@ -38,7 +38,7 @@ mkdir "%PKG_DIR%\plugin\retro-art.yazi"
 mkdir "%PKG_DIR%\samples"
 
 copy /y VERSION "%PKG_DIR%\VERSION" >nul
-copy /y retrobin\yazi_pkg\README.txt "%PKG_DIR%\README.txt" >nul
+powershell -NoProfile -ExecutionPolicy Bypass -Command "$t = Get-Content -LiteralPath 'retrobin\yazi_pkg\README.txt' -Raw -Encoding UTF8; $t = $t.Replace('@VERSION@', '%VER%'); $enc = New-Object System.Text.UTF8Encoding($false); [System.IO.File]::WriteAllText('%PKG_DIR%\README.txt', $t, $enc); [System.IO.File]::WriteAllText('%PKG_DIR%\README.md', $t, $enc)"
 copy /y retrobin\yazi_pkg\install.bat "%PKG_DIR%\" >nul
 copy /y retrobin\yazi_pkg\status.bat "%PKG_DIR%\" >nul
 copy /y retrobin\yazi_pkg\uninstall.bat "%PKG_DIR%\" >nul

@@ -50,8 +50,8 @@ if not exist "%PKG%" (
 )
 copy /y retroview\build\RetroArtView.wlx64 "%PKG%\" >nul
 if errorlevel 1 ( echo [ERROR] could not copy plugin. & exit /b 1 )
-copy /y README.md "%PKG%\README.md" >nul
-if errorlevel 1 ( echo [WARN] could not copy README.md. )
+powershell -NoProfile -ExecutionPolicy Bypass -Command "$t = Get-Content -LiteralPath 'retroview\README_TC.md' -Raw -Encoding UTF8; $t = $t.Replace('@VERSION@', '%VER%'); [System.IO.File]::WriteAllText('%PKG%\README.md', $t, (New-Object System.Text.UTF8Encoding($false)))"
+if errorlevel 1 ( echo [WARN] could not generate README.md. )
 copy /y retroview\RetroArtView.ini.example "%PKG%\RetroArtView.ini.example" >nul
 if errorlevel 1 ( echo [WARN] could not copy ini example. )
 

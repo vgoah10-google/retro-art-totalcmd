@@ -45,10 +45,31 @@ struct P {
                         if (i + 4 <= s.size()) {
                             unsigned cp = (unsigned)strtoul(s.substr(i, 4).c_str(), nullptr, 16);
                             i += 4;
-                            /* Encode as UTF-8. */
-                            if (cp < 0x80) v += (char)cp;
-                            else if (cp < 0x800) { v += (char)(0xC0|(cp>>6)); v += (char)(0x80|(cp&0x3F)); }
-                            else { v += (char)(0xE0|(cp>>12)); v += (char)(0x80|((cp>>6)&0x3F)); v += (char)(0x80|(cp&0x3F)); }
+                            /* Decode UTF-16 surrogate pair (\uD800-\uDBFF followed by \uDC00-\uDFFF). */
+                            if (cp >= 0xD800 && cp <= 0xDBFF && i + 6 <= s.size() &&
+                                s[i] == '\\' && s[i + 1] == 'u') {
+                                unsigned lo = (unsigned)strtoul(s.substr(i + 2, 4).c_str(), nullptr, 16);
+                                if (lo >= 0xDC00 && lo <= 0xDFFF) {
+                                    cp = 0x10000u + ((cp - 0xD800u) << 10) + (lo - 0xDC00u);
+                                    i += 6;
+                                }
+                            }
+                            /* Encode as UTF-8 (1..4 bytes). */
+                            if (cp < 0x80) {
+                                v += (char)cp;
+                            } else if (cp < 0x800) {
+                                v += (char)(0xC0 | (cp >> 6));
+                                v += (char)(0x80 | (cp & 0x3F));
+                            } else if (cp < 0x10000) {
+                                v += (char)(0xE0 | (cp >> 12));
+                                v += (char)(0x80 | ((cp >> 6) & 0x3F));
+                                v += (char)(0x80 | (cp & 0x3F));
+                            } else if (cp <= 0x10FFFF) {
+                                v += (char)(0xF0 | (cp >> 18));
+                                v += (char)(0x80 | ((cp >> 12) & 0x3F));
+                                v += (char)(0x80 | ((cp >> 6) & 0x3F));
+                                v += (char)(0x80 | (cp & 0x3F));
+                            }
                         }
                         break;
                     }

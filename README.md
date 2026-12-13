@@ -1,5 +1,7 @@
 # RetroArt - Unified Retro Art Engine for Total Commander & Yazi
 
+> **Version: `v1.7.0`** (single-source `VERSION` synced with Git tags, Total Commander `About RetroArtView`, CLI `--version`, and release packages)
+
 A single **C/C++ core engine** (`retrocore`) that parses retro text/vector art
 formats and rasterizes them into a shared 32-bit BGRA pixel framebuffer,
 driving **two frontends**:
@@ -24,12 +26,12 @@ This matches the architecture in `docs/what.md`:
 | Format | Type | Notes |
 |--------|------|-------|
 | `.nfo` / `.diz` | Static | CP437 text, wrapped at SAUCE width |
-| `.ans` | Static + **animated** | ANSI X3.64 state machine; SAUCE `FileType=2` → ANSImation |
-| `.xb` | Static | XBin binary snapshot (custom palette/font, RLE) |
+| `.ans` | Static + **animated** + **UTF-8** | ANSI X3.64 state machine; SAUCE `FileType=2` → ANSImation; auto-detected UTF-8 ANSI (e.g. Durdraw exports) + 256-color SGR (`38;5;N` / `48;5;N`) |
+| `.xb` / `.xbin` | Static | XBin binary snapshot (custom palette/font, RLE) |
 | `.rip` | Static + **playable** | Self-contained RIPscrip v1.54+ vector engine (`101/104 >= 90%` on RIPtermJS corpus) — 640×400 EGA (4:3), Borland `.CHR` stroked fonts, BGI primitives/fill patterns/floodfill; loads full-speed immediately, replays from start at 115.2 kbps (`9.6k..460.8k`), supports exact command-frame seeking |
-| `.cast` | **animated** | asciicast v2 NDJSON timeline |
-| `.vt` | **animated** | VT100 stream, played as a timeline animation |
-| `.dur` | **animated** | Durdraw movie (gzip JSON; per-frame contents + colorMap) |
+| `.cast` | **animated** | asciicast v2 NDJSON timeline (JSON header + event stream decoder) |
+| `.vt` / `.large` | **animated** | VT100 terminal animation stream (G0/G1 `SO`/`SI`, DECSTBM, scan-lines) |
+| `.dur` | Static + **animated** | Durdraw full format support (v5–v8, gzip & plain JSON, 16/256-color palettes & legacy upgrades, Unicode Block/Mosaic/Legacy Computing sextants & wedges, per-frame variable delays) |
 
 ## Project layout
 
@@ -128,8 +130,8 @@ into `plugins\wlx\RetroArtView\` automatically.
 
 **Manual:** copy `retroview\build\RetroArtView.wlx64` to your Total Commander
 plugins directory, then add it as a Lister plugin (`Configuration > Options >
-Lister > Add`). The `ListGetDetectString` registers `.nfo/.ans/.xb/.rip/
-.cast/.diz/.vt`.
+Lister > Add`). The `ListGetDetectString` registers `.nfo/.ans/.xb/.xbin/.rip/
+.cast/.diz/.vt/.dur/.large`.
 
 Ini options (`[Settings]` section of the plugin ini):
 

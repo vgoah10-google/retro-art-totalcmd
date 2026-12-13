@@ -111,6 +111,8 @@ struct RetroContext {
 
     /* Durdraw frame animation (.dur) */
     std::vector<std::vector<RetroCell>> durFrames;
+    std::vector<double> durFrameStart; /* cumulative start time (sec) of each frame */
+    double durTotalTime = 0.0;         /* total movie duration honoring per-frame delay */
     double fps = 6.0;
 
     /* RIPscrip (RIPlib backend): set when parse_rip has produced the final
@@ -468,10 +470,45 @@ static int parse_cast(RetroContext* c, const uint8_t* data, size_t len) {
     c->term.defFg = c->animDefFg; c->term.defBg = 0;
     c->term.fg = c->term.defFg; c->term.bg = c->term.defBg;
     c->term.fixed = 1;
+    c->term.utf8Mode = 1;
     c->animated = true;
     c->kind = RetroKind::Cast;
     c->format = RETRO_FMT_CAST;
     return 1;
+}
+
+/* Return true only if data is strictly valid UTF-8 and contains either a
+   UTF-8 BOM (EF BB BF) or at least one 3- or 4-byte UTF-8 sequence (e.g.
+   Unicode block/box/geometric/mosaic glyphs >= U+0800). Requiring >= 3-byte
+   sequences prevents accidental 2-byte CP437 pairs (such as 0xC4 0xB3) from
+   ever being misclassified as UTF-8. */
+static bool is_strict_multibyte_utf8(const uint8_t* data, size_t len) {
+    bool hasBom = (len >= 3 && data[0] == 0xEF && data[1] == 0xBB && data[2] == 0xBF);
+    bool has3or4 = false;
+    size_t i = hasBom ? 3 : 0;
+    while (i < len) {
+        uint8_t b = data[i];
+        if (b < 0x80) { i++; continue; }
+        size_t need = 0;
+        uint32_t cp = 0;
+        if ((b & 0xE0) == 0xC0)      { need = 2; cp = b & 0x1F; }
+        else if ((b & 0xF0) == 0xE0) { need = 3; cp = b & 0x0F; }
+        else if ((b & 0xF8) == 0xF0) { need = 4; cp = b & 0x07; }
+        else return false;
+        if (i + need > len) return false;
+        for (size_t k = 1; k < need; k++) {
+            if ((data[i + k] & 0xC0) != 0x80) return false;
+            cp = (cp << 6) | (data[i + k] & 0x3F);
+        }
+        /* Reject overlong encodings & surrogates. */
+        if ((need == 2 && cp < 0x80) ||
+            (need == 3 && (cp < 0x800 || (cp >= 0xD800 && cp <= 0xDFFF))) ||
+            (need == 4 && (cp < 0x10000 || cp > 0x10FFFF)))
+            return false;
+        if (need >= 3) has3or4 = true;
+        i += need;
+    }
+    return hasBom || has3or4;
 }
 
 /* ------------------------------------------------------------------ */
@@ -498,7 +535,16 @@ static int parse_ans_static(RetroContext* c, const uint8_t* data, size_t len,
         term.defBg = 0;
     }
     term.fg = term.defFg; term.bg = term.defBg;
-    retro_ansi_feed(&term, grid, &gc, &gr, data, len);
+    const uint8_t* feedData = data;
+    size_t feedLen = len;
+    if (!isNfo && is_strict_multibyte_utf8(data, len)) {
+        term.utf8Mode = 1;
+        if (feedLen >= 3 && feedData[0] == 0xEF && feedData[1] == 0xBB && feedData[2] == 0xBF) {
+            feedData += 3;
+            feedLen -= 3;
+        }
+    }
+    retro_ansi_feed(&term, grid, &gc, &gr, feedData, feedLen);
 
     /* NFO: box-drawing / block characters are "art" (iNFekt's light-blue
        art colour), everything else is black text, and the canvas background
@@ -665,6 +711,257 @@ static void fix_anim_canvas(RetroContext* c) {
     c->grid.assign((size_t)fc * fr, RetroCell{32, c->animDefFg, 0, 0});
 }
 
+/* Procedural pixel-exact renderer for Unicode block/geometric/legacy mosaic
+   glyphs (cell.code >= 0x100, excluding DEC scan lines U+23BA-23BD / U+2500
+   which have their own dedicated handler). Returns true if drawn. */
+static bool draw_unicode_block_glyph(uint8_t* pixels, int w, int h,
+                                     int px, int py, int cellW, int ch,
+                                     uint32_t code, RetroRGB fgc) {
+    auto plot = [&](int lx, int ly) {
+        int gx = px + lx, gy = py + ly;
+        if (gx < 0 || gx >= w || gy < 0 || gy >= h) return;
+        size_t idx = ((size_t)gy * w + gx) * 4;
+        pixels[idx + 0] = fgc.b;
+        pixels[idx + 1] = fgc.g;
+        pixels[idx + 2] = fgc.r;
+        pixels[idx + 3] = 255;
+    };
+    auto fill_rect = [&](int x0, int y0, int x1, int y1) {
+        if (x0 < 0) x0 = 0;
+        if (y0 < 0) y0 = 0;
+        if (x1 > cellW) x1 = cellW;
+        if (y1 > ch) y1 = ch;
+        for (int ly = y0; ly < y1; ly++)
+            for (int lx = x0; lx < x1; lx++)
+                plot(lx, ly);
+    };
+
+    /* 1. Unicode Block Elements (U+2580..U+259F) */
+    if (code == 0x2580) { /* ▀ upper half */
+        fill_rect(0, 0, cellW, ch / 2);
+        return true;
+    }
+    if (code >= 0x2581 && code <= 0x2588) { /* ▁..█ lower 1/8..8/8 */
+        int n = (int)(code - 0x2580);
+        int bh = (n * ch + 4) / 8;
+        if (bh < 1) bh = 1;
+        if (n == 8) bh = ch;
+        fill_rect(0, ch - bh, cellW, ch);
+        return true;
+    }
+    if (code >= 0x2589 && code <= 0x258F) { /* ▉..▏ left 7/8..1/8 */
+        int n = 8 - (int)(code - 0x2588);
+        int bw = (n * cellW + 4) / 8;
+        if (bw < 1) bw = 1;
+        fill_rect(0, 0, bw, ch);
+        return true;
+    }
+    if (code == 0x2590) { /* ▐ right half */
+        fill_rect(cellW / 2, 0, cellW, ch);
+        return true;
+    }
+    if (code == 0x2594) { /* ▔ upper 1/8 */
+        int bh = (ch + 4) / 8; if (bh < 1) bh = 1;
+        fill_rect(0, 0, cellW, bh);
+        return true;
+    }
+    if (code == 0x2595) { /* ▕ right 1/8 */
+        int bw = (cellW + 4) / 8; if (bw < 1) bw = 1;
+        fill_rect(cellW - bw, 0, cellW, ch);
+        return true;
+    }
+    if (code >= 0x2596 && code <= 0x259F) { /* 2x2 quadrants: bit0=UL,1=UR,2=LL,3=LR */
+        static const uint8_t qmask[10] = {
+            0x4, 0x8, 0x1, 0xD, 0x9, 0x7, 0xB, 0x2, 0x6, 0xE
+        };
+        uint8_t m = qmask[code - 0x2596];
+        int mx = cellW / 2, my = ch / 2;
+        if (m & 0x1) fill_rect(0,  0,  mx,    my);
+        if (m & 0x2) fill_rect(mx, 0,  cellW, my);
+        if (m & 0x4) fill_rect(0,  my, mx,    ch);
+        if (m & 0x8) fill_rect(mx, my, cellW, ch);
+        return true;
+    }
+
+    /* 2. Box diagonals (U+2571..U+2573) */
+    if (code == 0x2571 || code == 0x2572 || code == 0x2573) {
+        for (int ly = 0; ly < ch; ly++) {
+            int x_slash = (cellW - 1) - (ly * (cellW - 1) + (ch - 1) / 2) / (ch > 1 ? ch - 1 : 1);
+            int x_back  = (ly * (cellW - 1) + (ch - 1) / 2) / (ch > 1 ? ch - 1 : 1);
+            if (code == 0x2571 || code == 0x2573) plot(x_slash, ly);
+            if (code == 0x2572 || code == 0x2573) plot(x_back, ly);
+        }
+        return true;
+    }
+
+    /* 3. Geometric right triangles (U+25E2..U+25E5: ◢ ◣ ◤ ◥) */
+    if (code >= 0x25E2 && code <= 0x25E5) {
+        for (int ly = 0; ly < ch; ly++) {
+            double v = (ly + 0.5) / (double)ch;
+            for (int lx = 0; lx < cellW; lx++) {
+                double u = (lx + 0.5) / (double)cellW;
+                bool inside = false;
+                if (code == 0x25E2) inside = (u + v >= 1.0);      /* ◢ lower right */
+                else if (code == 0x25E3) inside = (u <= v);       /* ◣ lower left */
+                else if (code == 0x25E4) inside = (u + v <= 1.0); /* ◤ upper left */
+                else if (code == 0x25E5) inside = (u >= v);       /* ◥ upper right */
+                if (inside) plot(lx, ly);
+            }
+        }
+        return true;
+    }
+
+    /* 4. Starbursts (U+2733 ✳, U+2734 ✴) */
+    if (code == 0x2733 || code == 0x2734) {
+        int cx = cellW / 2, cy = ch / 2;
+        int rx = cellW / 2 - 1; if (rx < 1) rx = 1;
+        int ry = ch / 3; if (ry < 2) ry = 2;
+        for (int d = -rx; d <= rx; d++) plot(cx + d, cy);
+        for (int d = -ry; d <= ry; d++) plot(cx, cy + d);
+        int dr = (rx < ry ? rx : ry);
+        for (int d = -dr; d <= dr; d++) {
+            plot(cx + d, cy + d);
+            plot(cx + d, cy - d);
+        }
+        return true;
+    }
+
+    /* 5. Unicode 13.0 Symbols for Legacy Computing: Block Sextants (U+1FB00..U+1FB3B) */
+    if (code >= 0x1FB00 && code <= 0x1FB3B) {
+        int m = (int)(code - 0x1FB00) + 1;
+        if (m >= 21) m++;
+        if (m >= 42) m++;
+        int xs[3] = { 0, cellW / 2, cellW };
+        int ys[4] = { 0, ch / 3, (ch * 2) / 3, ch };
+        for (int row = 0; row < 3; row++) {
+            for (int col = 0; col < 2; col++) {
+                if (m & (1 << (row * 2 + col)))
+                    fill_rect(xs[col], ys[row], xs[col + 1], ys[row + 1]);
+            }
+        }
+        return true;
+    }
+
+    /* 6. Smooth Mosaic Diagonal Wedges (U+1FB3C..U+1FB6F, Unicode 13.0).
+       U+1FB3C..U+1FB51 (22 glyphs) fill the LOWER side of 22 canonical cut
+       lines (always directed left-to-right, x0 < x1); U+1FB52..U+1FB67 fill
+       the exact UPPER complement of the same 22 cut lines. */
+    if (code >= 0x1FB3C && code <= 0x1FB67) {
+        static const double kCut[22][4] = {
+            {0.0, 2.0/3.0, 0.5, 1.0},     /* 0: 3C/52 LML -> LC */
+            {0.0, 2.0/3.0, 1.0, 1.0},     /* 1: 3D/53 LML -> LR */
+            {0.0, 1.0/3.0, 0.5, 1.0},     /* 2: 3E/54 UML -> LC */
+            {0.0, 1.0/3.0, 1.0, 1.0},     /* 3: 3F/55 UML -> LR */
+            {0.0, 0.0,     0.5, 1.0},     /* 4: 40/56 UL  -> LC */
+            {0.0, 1.0/3.0, 0.5, 0.0},     /* 5: 41/57 UML -> UC */
+            {0.0, 1.0/3.0, 1.0, 0.0},     /* 6: 42/58 UML -> UR */
+            {0.0, 2.0/3.0, 0.5, 0.0},     /* 7: 43/59 LML -> UC */
+            {0.0, 2.0/3.0, 1.0, 0.0},     /* 8: 44/5A LML -> UR */
+            {0.0, 1.0,     0.5, 0.0},     /* 9: 45/5B LL  -> UC */
+            {0.0, 2.0/3.0, 1.0, 1.0/3.0}, /* 10: 46/5C LML -> UMR */
+            {0.5, 1.0,     1.0, 2.0/3.0}, /* 11: 47/5D LC  -> LMR */
+            {0.0, 1.0,     1.0, 2.0/3.0}, /* 12: 48/5E LL  -> LMR */
+            {0.5, 1.0,     1.0, 1.0/3.0}, /* 13: 49/5F LC  -> UMR */
+            {0.0, 1.0,     1.0, 1.0/3.0}, /* 14: 4A/60 LL  -> UMR */
+            {0.5, 1.0,     1.0, 0.0},     /* 15: 4B/61 LC  -> UR */
+            {0.5, 0.0,     1.0, 1.0/3.0}, /* 16: 4C/62 UC  -> UMR */
+            {0.0, 0.0,     1.0, 1.0/3.0}, /* 17: 4D/63 UL  -> UMR */
+            {0.5, 0.0,     1.0, 2.0/3.0}, /* 18: 4E/64 UC  -> LMR */
+            {0.0, 0.0,     1.0, 2.0/3.0}, /* 19: 4F/65 UL  -> LMR */
+            {0.5, 0.0,     1.0, 1.0},     /* 20: 50/66 UC  -> LR */
+            {0.0, 1.0/3.0, 1.0, 2.0/3.0}, /* 21: 51/67 UML -> LMR */
+        };
+        bool upper = (code >= 0x1FB52);
+        int idx = upper ? (int)(code - 0x1FB52) : (int)(code - 0x1FB3C);
+        double x0 = kCut[idx][0], y0 = kCut[idx][1];
+        double x1 = kCut[idx][2], y1 = kCut[idx][3];
+        for (int ly = 0; ly < ch; ly++) {
+            double v = (ly + 0.5) / (double)ch;
+            for (int lx = 0; lx < cellW; lx++) {
+                double u = (lx + 0.5) / (double)cellW;
+                /* Since x1 > x0, cross >= 0 is strictly BELOW the cut line. */
+                double cross = (x1 - x0) * (v - y0) - (y1 - y0) * (u - x0);
+                if (upper ? (cross <= 0.0) : (cross >= 0.0)) plot(lx, ly);
+            }
+        }
+        return true;
+    }
+    if (code >= 0x1FB68 && code <= 0x1FB6F) {
+        /* 1FB68..6B: upper/right/lower/left triangular quarters;
+           1FB6C..6F: left/upper/right/lower triangular wedges. */
+        int k = (int)(code - 0x1FB68);
+        bool invert = (k < 4);
+        int dir = k & 3;
+        for (int ly = 0; ly < ch; ly++) {
+            double v = (ly + 0.5) / (double)ch;
+            for (int lx = 0; lx < cellW; lx++) {
+                double u = (lx + 0.5) / (double)cellW;
+                bool tri = false;
+                if (dir == 0)      tri = (u <= v && u + v <= 1.0);       /* left */
+                else if (dir == 1) tri = (u >= v && u + v <= 1.0);       /* upper */
+                else if (dir == 2) tri = (u >= v && u + v >= 1.0);       /* right */
+                else               tri = (u <= v && u + v >= 1.0);       /* lower */
+                if (invert ? !tri : tri) plot(lx, ly);
+            }
+        }
+        return true;
+    }
+
+    /* 7. Legacy Computing 1/8th lines & blocks (U+1FB70..U+1FB8B) */
+    if (code >= 0x1FB70 && code <= 0x1FB75) { /* vertical 1/8 stripe 2..7 */
+        int k = (int)(code - 0x1FB70) + 1;
+        int x0 = (k * cellW) / 8;
+        int x1 = ((k + 1) * cellW) / 8;
+        if (x1 <= x0) x1 = x0 + 1;
+        fill_rect(x0, 0, x1, ch);
+        return true;
+    }
+    if (code >= 0x1FB76 && code <= 0x1FB7B) { /* horizontal 1/8 stripe 2..7 */
+        int k = (int)(code - 0x1FB76) + 1;
+        int y0 = (k * ch) / 8;
+        int y1 = ((k + 1) * ch) / 8;
+        if (y1 <= y0) y1 = y0 + 1;
+        fill_rect(0, y0, cellW, y1);
+        return true;
+    }
+    if (code >= 0x1FB7C && code <= 0x1FB81) { /* 1/8 edge combinations */
+        int bw = (cellW + 4) / 8; if (bw < 1) bw = 1;
+        int bh = (ch + 4) / 8;    if (bh < 1) bh = 1;
+        if (code == 0x1FB7C || code == 0x1FB7D || code == 0x1FB80) fill_rect(0, 0, bw, ch);
+        if (code == 0x1FB7E || code == 0x1FB7F || code == 0x1FB81) fill_rect(cellW - bw, 0, cellW, ch);
+        if (code == 0x1FB7D || code == 0x1FB7E || code == 0x1FB80) fill_rect(0, 0, cellW, bh);
+        if (code == 0x1FB7C || code == 0x1FB7F || code == 0x1FB81) fill_rect(0, ch - bh, cellW, ch);
+        return true;
+    }
+    if (code >= 0x1FB82 && code <= 0x1FB86) { /* upper 2/8..7/8 blocks */
+        static const int nums[5] = {2, 3, 5, 6, 7};
+        int bh = (nums[code - 0x1FB82] * ch + 4) / 8;
+        if (bh < 1) bh = 1;
+        fill_rect(0, 0, cellW, bh);
+        return true;
+    }
+    if (code >= 0x1FB87 && code <= 0x1FB8B) { /* right 2/8..7/8 blocks */
+        static const int nums[5] = {2, 3, 5, 6, 7};
+        int bw = (nums[code - 0x1FB87] * cellW + 4) / 8;
+        if (bw < 1) bw = 1;
+        fill_rect(cellW - bw, 0, cellW, ch);
+        return true;
+    }
+    if (code == 0x1FB9A) { /* upper-and-lower triangular half block */
+        for (int ly = 0; ly < ch; ly++) {
+            double v = (ly + 0.5) / (double)ch;
+            for (int lx = 0; lx < cellW; lx++) {
+                double u = (lx + 0.5) / (double)cellW;
+                bool top = (u >= v && u + v <= 1.0);
+                bool bot = (u <= v && u + v >= 1.0);
+                if (top || bot) plot(lx, ly);
+            }
+        }
+        return true;
+    }
+    return false;
+}
+
 /* ------------------------------------------------------------------ */
 /* Rasterizer: grid -> BGRA                                            */
 /* ------------------------------------------------------------------ */
@@ -778,6 +1075,14 @@ static void rasterize(RetroContext* c) {
                the threshold must be 0x100, not 0x2500, or they fall into the
                font branch and index far past the 256-entry font (segfault). */
             if (cell.code >= 0x100) {
+                int cellW = cw * rx;
+                if (cell.code != 0x23BA && cell.code != 0x23BB &&
+                    cell.code != 0x23BC && cell.code != 0x23BD &&
+                    cell.code != 0x2500) {
+                    draw_unicode_block_glyph(c->pixels.data(), w, h, px, py,
+                                             cellW, ch, cell.code, fgc);
+                    continue;
+                }
                 /* DEC horizontal scan lines (ESC ( 0 bytes o/p/q/r/s ->
                    U+23BA, U+23BB, U+2500, U+23BC, U+23BD).
                    Real terminal fonts place the 5 scan levels inside the
@@ -810,7 +1115,6 @@ static void rasterize(RetroContext* c) {
                      Terminal) on BOTH curves and straight rails. ASCII '-'
                      and '=' take the CP437 glyph branch above and are never
                      affected. */
-                int cellW = cw * rx;
                 int dashPct = (cell.code == 0x2500) ? 100 : c->scanLineDash;
                 if (dashPct < 5) dashPct = 5;
                 if (dashPct > 100) dashPct = 100;
@@ -942,9 +1246,19 @@ int retro_load_memory(RetroContext* c, const uint8_t* data, size_t len,
         default: kind = retro_sniff(data, len);
     }
 
-    /* Durdraw .dur: gzip-compressed JSON with explicit frames. */
-    if (hint == RETRO_FMT_DUR ||
-        (hint == RETRO_FMT_AUTO && len >= 2 && data[0] == 0x1F && data[1] == 0x8B)) {
+    /* Durdraw .dur: gzip-compressed OR plain uncompressed JSON with "DurMovie". */
+    bool looksLikeDur = (hint == RETRO_FMT_DUR) ||
+                        (hint == RETRO_FMT_AUTO && len >= 2 && data[0] == 0x1F && data[1] == 0x8B);
+    if (!looksLikeDur && hint == RETRO_FMT_AUTO && len >= 16) {
+        size_t i = 0;
+        while (i < len && (data[i] == ' ' || data[i] == '\t' || data[i] == '\r' || data[i] == '\n')) i++;
+        if (i < len && data[i] == '{') {
+            size_t scan = (len - i < 128) ? (len - i) : 128;
+            std::string hdr((const char*)(data + i), scan);
+            if (hdr.find("\"DurMovie\"") != std::string::npos) looksLikeDur = true;
+        }
+    }
+    if (looksLikeDur) {
         DurMovieData d;
         if (parse_dur(data, len, d)) {
             c->cols = d.cols;
@@ -952,7 +1266,17 @@ int retro_load_memory(RetroContext* c, const uint8_t* data, size_t len,
             c->fontW = 8; c->fontH = 16;
             c->fps = d.fps;
             c->durFrames.clear();
-            for (auto& f : d.frames) c->durFrames.push_back(std::move(f.cells));
+            c->durFrameStart.clear();
+            double accT = 0.0;
+            double defaultDur = (d.fps > 0.0) ? (1.0 / d.fps) : (1.0 / 6.0);
+            for (auto& f : d.frames) {
+                c->durFrameStart.push_back(accT);
+                accT += (f.delay > 0.0) ? f.delay : defaultDur;
+                c->durFrames.push_back(std::move(f.cells));
+            }
+            c->durTotalTime = accT;
+            c->streamT = 0.0;
+            c->streamDur = accT;
             c->animated = !c->durFrames.empty() && c->durFrames.size() > 1;
             c->kind = RetroKind::Ans;
             c->format = RETRO_FMT_DUR;
@@ -960,6 +1284,7 @@ int retro_load_memory(RetroContext* c, const uint8_t* data, size_t len,
             if (!c->durFrames.empty()) {
                 c->grid = c->durFrames[0];
                 c->durFrame = 0;
+                c->streamPos = 0;
             }
             rasterize(c);
             return 1;
@@ -1227,14 +1552,14 @@ int retro_tick(RetroContext* c, double delta_seconds) {
         return changed ? 1 : 0;
     }
 
-    /* Durdraw: frame-based refresh at the movie's framerate. */
+    /* Durdraw: frame-based refresh honoring per-frame delay & movie framerate. */
     if (!c->durFrames.empty()) {
         c->streamT += delta_seconds;
         int n = (int)c->durFrames.size();
-        int f = (int)(c->streamT * c->fps);
-        if (f >= n) {
-            f = n - 1;
+        if (c->durTotalTime <= 0.0 || c->streamT >= c->durTotalTime) {
+            int f = n - 1;
             if (f < 0) f = 0;
+            c->streamT = c->durTotalTime;
             if (f != c->durFrame) {
                 c->grid = c->durFrames[f];
                 c->durFrame = f;
@@ -1243,6 +1568,10 @@ int retro_tick(RetroContext* c, double delta_seconds) {
             }
             c->streamPos = (size_t)f;
             return 2; /* reached the end */
+        }
+        int f = 0;
+        for (int i = n - 1; i >= 0; i--) {
+            if (c->streamT >= c->durFrameStart[i]) { f = i; break; }
         }
         if (f != c->durFrame) {
             c->grid = c->durFrames[f];
@@ -1300,6 +1629,7 @@ static void build_vt_snapshots(RetroContext* c) {
     c->term.defFg = c->animDefFg; c->term.defBg = 0;
     c->term.fg = c->term.defFg; c->term.bg = c->term.defBg;
     c->term.fixed = 1;
+    c->term.utf8Mode = 1;
     size_t pos = 0;
     const size_t n = c->stream.size();
     /* Pass &c->cols / &c->rows (NOT locals) so retro_ansi_feed's fixed-screen
@@ -1338,16 +1668,28 @@ void retro_seek_percent(RetroContext* c, double percent) {
         c->dirty = true;
         return;
     }
-    /* Durdraw: frame-based seek. */
+    /* Durdraw: time-proportional frame seek (honors per-frame variable delay). */
     if (!c->durFrames.empty()) {
         int n = (int)c->durFrames.size();
-        int f = (int)(percent * n);
+        int f = 0;
+        double targetT = percent * c->durTotalTime;
+        if (percent >= 1.0 - 1e-9) {
+            f = n - 1;
+            targetT = c->durTotalTime;
+        } else if (percent <= 0.0) {
+            f = 0;
+            targetT = 0.0;
+        } else {
+            for (int i = n - 1; i >= 0; i--) {
+                if (targetT >= c->durFrameStart[i]) { f = i; break; }
+            }
+        }
         if (f >= n) f = n - 1;
         if (f < 0) f = 0;
         c->grid = c->durFrames[f];
         c->durFrame = f;
         c->streamPos = (size_t)f;
-        c->streamT = (double)f / c->fps;
+        c->streamT = targetT;
         rasterize(c);
         c->dirty = true;
         return;
@@ -1433,8 +1775,13 @@ double retro_get_percent(const RetroContext* c) {
         if (total == 0) return 1.0;
         return (double)retro_rip_get_stream_pos(c->rip) / (double)total;
     }
-    if (!c->durFrames.empty())
-        return (double)c->durFrame / (double)c->durFrames.size();
+    if (!c->durFrames.empty()) {
+        if (c->durTotalTime <= 0.0) return 1.0;
+        double p = c->streamT / c->durTotalTime;
+        if (p < 0.0) p = 0.0;
+        if (p > 1.0) p = 1.0;
+        return p;
+    }
     if (c->stream.empty()) return 0.0;
     return (double)c->streamPos / (double)c->stream.size();
 }
@@ -1467,6 +1814,7 @@ void retro_seek_frame(RetroContext* c, int frame) {
         c->grid = c->durFrames[frame];
         c->durFrame = frame;
         c->streamPos = (size_t)frame;
+        c->streamT = (frame < (int)c->durFrameStart.size()) ? c->durFrameStart[frame] : 0.0;
         rasterize(c);
         c->dirty = true;
         return;
@@ -1571,14 +1919,26 @@ size_t retro_export_text(const RetroContext* c, char* out, size_t outcap,
             /* Codepoints >= 0x100 are direct Unicode (DEC scan lines
                U+23BA-23BD are BELOW U+2500, so the threshold is 0x100). */
             if (cell.code >= 0x100) {
-                /* Unicode box/half-block glyph: emit its UTF-8 encoding so
-                   DEC scan-line heights (the bullet's varying line heights)
-                   survive text export. */
-                char u[4];
-                u[0] = (char)(0xE0 | (cell.code >> 12));
-                u[1] = (char)(0x80 | ((cell.code >> 6) & 0x3F));
-                u[2] = (char)(0x80 | (cell.code & 0x3F));
-                u[3] = '\0';
+                /* Direct Unicode glyph: emit 2-, 3-, or 4-byte UTF-8. */
+                char u[5];
+                if (cell.code < 0x800) {
+                    u[0] = (char)(0xC0 | (cell.code >> 6));
+                    u[1] = (char)(0x80 | (cell.code & 0x3F));
+                    u[2] = '\0';
+                } else if (cell.code < 0x10000) {
+                    u[0] = (char)(0xE0 | (cell.code >> 12));
+                    u[1] = (char)(0x80 | ((cell.code >> 6) & 0x3F));
+                    u[2] = (char)(0x80 | (cell.code & 0x3F));
+                    u[3] = '\0';
+                } else if (cell.code <= 0x10FFFF) {
+                    u[0] = (char)(0xF0 | (cell.code >> 18));
+                    u[1] = (char)(0x80 | ((cell.code >> 12) & 0x3F));
+                    u[2] = (char)(0x80 | ((cell.code >> 6) & 0x3F));
+                    u[3] = (char)(0x80 | (cell.code & 0x3F));
+                    u[4] = '\0';
+                } else {
+                    u[0] = ' '; u[1] = '\0';
+                }
                 append_char(buf, u);
             } else {
                 append_char(buf, unicode[cell.code]);

@@ -35,7 +35,8 @@ rm -rf "$STAGE_ROOT" "$OUT_TGZ"
 mkdir -p "$PKG_DIR/bin" "$PKG_DIR/plugin/retro-art.yazi" "$PKG_DIR/samples"
 
 cp -f VERSION "$PKG_DIR/VERSION"
-cp -f retrobin/yazi_pkg/README.txt "$PKG_DIR/README.txt"
+sed "s/@VERSION@/${VER}/g" retrobin/yazi_pkg/README.txt | tr -d '\r' > "$PKG_DIR/README.txt"
+cp -f "$PKG_DIR/README.txt" "$PKG_DIR/README.md"
 
 for shf in install.sh status.sh uninstall.sh yazi_manage.sh; do
   tr -d '\r' < "retrobin/yazi_pkg/$shf" > "$PKG_DIR/$shf"

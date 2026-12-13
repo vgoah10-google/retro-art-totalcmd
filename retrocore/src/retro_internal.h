@@ -60,6 +60,7 @@ struct RetroTerm {
     int originMode = 0;          /* DECOM (?6): CUP coords relative to scrollTop */
     int fixed = 0;               /* 1 = fixed screen that scrolls (VT animation);
                                     0 = growable canvas (NFO/ANS static). */
+    int utf8Mode = 0;            /* 1 = decode UTF-8 multi-byte codepoints (UTF-8 .ans / .cast) */
     /* DEC line attributes (ESC # 3/4/6) are a property of the *row*, not the
        cursor: they persist for the line and are re-read per cell written on
        it. Indexed by cursor row; entries default to RETRO_LINE_NORMAL.
@@ -129,6 +130,10 @@ void   retro_rip_seek_byte(RipPlayback* p, size_t targetByte,
                            std::vector<uint8_t>& outPixels);
 void   retro_rip_seek_frame(RipPlayback* p, int frame,
                             std::vector<uint8_t>& outPixels);
+
+/* Map a Unicode codepoint to a CP437 byte (<0x100) or direct procedural
+   Unicode glyph (>=0x100). Defined in retro_dur.cpp, shared with retro_ansi.cpp. */
+uint32_t retro_unicode_to_cell_code(uint32_t cp);
 
 /* Feed one byte to the ANSI emulator. Writes visible cells into `grid`
    (resizing it as needed). Returns 1 if the grid changed. */

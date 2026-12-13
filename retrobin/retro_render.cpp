@@ -15,7 +15,7 @@
 #define RR_STR2(x) #x
 #define RR_STR(x)  RR_STR2(x)
 #ifndef RETRO_VER_STR
-#  define RETRO_VER_STR 1.6.0
+#  define RETRO_VER_STR 1.7.0
 #endif
 #define RR_VERSION RR_STR(RETRO_VER_STR)
 
