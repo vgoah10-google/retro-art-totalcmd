@@ -33,39 +33,6 @@ This matches the architecture in `docs/what.md`:
 | `.vt` / `.large` | **animated** | VT100 terminal animation stream (G0/G1 `SO`/`SI`, DECSTBM, scan-lines) |
 | `.dur` | Static + **animated** | Durdraw full format support (v5–v8, gzip & plain JSON, 16/256-color palettes & legacy upgrades, Unicode Block/Mosaic/Legacy Computing sextants & wedges, per-frame variable delays) |
 
-## Project layout
-
-```
-VERSION                 Single source of truth for RetroArtView release version (About + dist ZIP)
-retrocore/              Shared engine (static lib, C ABI)
-  include/retro_core.h  Public C API
-  src/retro_core.cpp    Context, format dispatch, rasterizer, animation
-  src/retro_ansi.cpp    ANSI X3.64 terminal state machine (NFO/ANS/CAST)
-  src/retro_dur.cpp     Durdraw .dur parser (gzip + JSON + frames)
-  src/retro_gzip.cpp    Minimal gzip inflate (RFC 1951/1952)
-  src/retro_json.cpp    Minimal JSON DOM parser
-  src/retro_font.h      Embedded CP437 8x16 font (from moebius CP437.F16)
-  src/retro_rip.cpp     Self-contained RIPscrip engine + snapshot-based playback/seek
-  src/retro_rip_fonts.h Embedded Borland .CHR vector fonts
-docs/CHANGELOG.md       Release changelog (v1.0.0 .. v1.6.0)
-docs/RIP_playback_design.md  RIPscrip baud-rate playback & frame-seek design + test report
-  build.bat             Windows: builds retrocore.lib + retro_probe.exe
-  build.sh              Linux/macOS: builds libretrocore.a + retro_probe
-retroview/              Total Commander Lister plugin
-  retroview.c           WLX v2.13 implementation, DIB + StretchBlt, zoom/pan
-  retroview.def         Exported WLX symbols
-  build.bat             Builds RetroArtView.wlx64
-retrobin/               Yazi plugin & CLI tools (cross-platform)
-  retro_render.cpp      CLI: renders any format to PNG / ANSI text (`--help` for full docs)
-  retro-art.yazi/
-    main.lua            Yazi 25.x / 26.x previewer & preloader plugin
-    init.lua            Compatibility shim for older Yazi releases
-  yazi_pkg/             Self-contained release package scripts (install/status/uninstall)
-  test_yazi_plugin.py   Cross-platform 5-suite (82-case) Yazi & CLI test framework
-  test_yazi_lua.lua     Headless LuaJIT Yazi runtime harness
-  build.bat             Windows: builds retro_render.exe
-  build.sh              Linux/macOS: builds retrocore + retro_render (ELF)
-```
 
 ## Packaging & install scripts
 
@@ -286,7 +253,7 @@ size_t retro_export_text(const RetroContext*, char* out, size_t cap,
   `retrobin/build/retro_render <file> --probe` (Linux) dumps metadata and can
   render to PPM/PNG for inspection. Example outputs in `examples/`.
 
-### Rendering regression standard (golden master)
+### Rendering regression standard
 
 `python retrocore/test/regr_render.py` renders every `examples/` file with the
 golden defaults and compares each output byte-for-byte against a committed
